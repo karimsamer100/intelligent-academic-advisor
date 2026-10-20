@@ -12,6 +12,10 @@ class ToolArgumentValidationError(ToolError):
         super().__init__(f"Invalid arguments for tool '{tool_name}'")
 
 
+class ToolMalformedCourseCodeError(ToolArgumentValidationError):
+    """A course-code argument has an invalid syntactic shape."""
+
+
 class ToolContextRequiredError(ToolError):
     """A tool requires trusted server-owned student context."""
 
@@ -24,6 +28,18 @@ class ToolDataUnavailableError(ToolError):
 
     def __init__(self, tool_name: str) -> None:
         super().__init__(f"Required trusted data is unavailable for tool '{tool_name}'")
+
+
+class ToolCourseNotFoundError(ToolDataUnavailableError):
+    """A well-formed course code is absent from the trusted scoped catalog."""
+
+    def __init__(self, tool_name: str, course_code: str) -> None:
+        self.course_code = course_code
+        super().__init__(tool_name)
+
+
+class ToolAcademicDataIncompleteError(ToolDataUnavailableError):
+    """A known academic operation lacks required structured coverage."""
 
 
 class ToolExecutionError(ToolError):
@@ -50,13 +66,19 @@ class UnknownToolError(ToolError):
 class ToolCompositionError(ToolError):
     """Required application dependencies cannot safely compose the tools."""
 
-    def __init__(self) -> None:
-        super().__init__("Academic tools could not be composed from configured data")
+    def __init__(self, detail: str | None = None) -> None:
+        message = "Academic tools could not be composed from configured data"
+        if detail:
+            message = f"{message}: {detail}"
+        super().__init__(message)
 
 
 __all__ = [
     "ToolArgumentValidationError",
+    "ToolMalformedCourseCodeError",
+    "ToolAcademicDataIncompleteError",
     "ToolContextRequiredError",
+    "ToolCourseNotFoundError",
     "ToolDataUnavailableError",
     "ToolDuplicateNameError",
     "ToolError",

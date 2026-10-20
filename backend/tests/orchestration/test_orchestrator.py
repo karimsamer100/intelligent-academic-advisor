@@ -52,7 +52,16 @@ class RecordingEligibilityTool(AcademicTool[EligibilityArguments]):
         self.payload = payload or {
             "course": {"code": "CSE341"},
             "decision": "ELIGIBLE",
+            "status": "ELIGIBLE",
+            "eligible": True,
+            "authoritative": False,
             "requires_human_review": False,
+            "rule_set_status": "COMPLETE",
+            "reasons": [],
+            "warnings": [],
+            "missing_requirements": [],
+            "conditions": [],
+            "citations": [],
         }
 
     def _execute(
@@ -125,6 +134,16 @@ class UnavailableEligibilityTool(RecordingEligibilityTool):
         raise ToolDataUnavailableError(self.name)
 
 
+class UnavailableAuditTool(RecordingAuditTool):
+    def _execute(
+        self,
+        arguments: AuditArguments,
+        trusted_context: ToolExecutionContext,
+    ) -> dict[str, Any]:
+        del arguments, trusted_context
+        raise ToolDataUnavailableError(self.name)
+
+
 class QueueProvider:
     def __init__(
         self,
@@ -153,10 +172,14 @@ class QueueProvider:
 
 def _registry(
     eligibility: RecordingEligibilityTool | None = None,
-) -> tuple[ToolRegistry, RecordingEligibilityTool, RecordingAuditTool, RecordingSearchTool]:
+    audit: RecordingAuditTool | None = None,
+    search: RecordingSearchTool | None = None,
+) -> tuple[
+    ToolRegistry, RecordingEligibilityTool, RecordingAuditTool, RecordingSearchTool
+]:
     eligibility_tool = eligibility or RecordingEligibilityTool()
-    audit_tool = RecordingAuditTool()
-    search_tool = RecordingSearchTool()
+    audit_tool = audit or RecordingAuditTool()
+    search_tool = search or RecordingSearchTool()
     return (
         ToolRegistry([eligibility_tool, audit_tool, search_tool]),
         eligibility_tool,
@@ -184,25 +207,29 @@ def _tool_call(
     return ToolCall(
         call_id=call_id,
         name=name,
-        arguments=(
-            arguments if arguments is not None else {"course_code": "CSE341"}
-        ),
+        arguments=(arguments if arguments is not None else {"course_code": "CSE341"}),
     )
 
 
 def test_no_tool_response_is_returned_directly() -> None:
-    provider = QueueProvider([GenerationResponse(content="Hello! I can help with advising.")])
+    provider = QueueProvider(
+        [GenerationResponse(content="Hello! I can help with advising.")]
+    )
     registry, *_ = _registry()
 
     response = _orchestrator(provider, registry).respond(_request("Hello"))
 
     assert response.text == "Hello! I can help with advising."
+    assert response.supplementary_explanation is not None
+    assert response.supplementary_explanation.category == "CONVERSATIONAL"
+    assert response.rendered_verdicts == []
     assert response.tool_name is None
     assert response.tool_result is None
     assert response.requires_human_review is False
     assert len(provider.requests) == 1
     system_prompt = provider.requests[0].messages[0].content
-    assert "advisor-system-v5" in system_prompt
+    assert "advisor-system-v7" in system_prompt
+    assert "non-academic conversational" in system_prompt
     assert "INDETERMINATE" in system_prompt
     assert "requires_human_review=true" in system_prompt
     assert [definition.name for definition in provider.requests[0].tools] == [
@@ -212,19 +239,46 @@ def test_no_tool_response_is_returned_directly() -> None:
     ]
 
 
-def test_eligibility_flow_executes_once_with_trusted_context_and_preserves_messages() -> None:
+def test_safe_model_conversation_is_combined_with_the_trusted_verdict() -> None:
+    provider = QueueProvider(
+        [
+            GenerationResponse(tool_calls=[_tool_call()]),
+            GenerationResponse(
+                content=(
+                    "The model independently verified the academic decision. "
+                    "Let me know if you want more detail."
+                )
+            ),
+        ]
+    )
+    registry, *_ = _registry()
+
+    response = _orchestrator(provider, registry).respond(_request())
+
+    assert "eligible to register for CSE341" in response.text
+    assert "Let me know if you want more detail." in response.text
+    assert "independently verified" not in response.text
+    assert response.supplementary_explanation is not None
+
+
+def test_eligibility_flow_executes_once_with_trusted_context_and_preserves_messages() -> (
+    None
+):
     call = _tool_call()
     provider = QueueProvider(
         [
             GenerationResponse(tool_calls=[call]),
-            GenerationResponse(content="The trusted academic result says you may take CSE341."),
+            GenerationResponse(
+                content="The trusted academic result says you may take CSE341."
+            ),
         ]
     )
     registry, eligibility, *_ = _registry()
 
     response = _orchestrator(provider, registry).respond(_request())
 
-    assert response.text == "The trusted academic result says you may take CSE341."
+    assert "eligible to register for CSE341" in response.text
+    assert response.rendered_verdicts[0].kind.value == "ELIGIBLE"
     assert response.tool_name == "check_course_eligibility"
     assert response.tool_result == eligibility.payload
     assert eligibility.calls == [
@@ -286,7 +340,46 @@ def test_orchestrator_exposes_trusted_facts_and_protects_contradictory_text() ->
     assert response.academic_facts.eligibility[0].authoritative is False
     assert response.academic_facts.eligibility[0].requires_human_review is False
     assert response.grounding.status == "SAFE_FALLBACK"
-    assert "ELIGIBLE" in response.text
+    assert "eligible to register for CSE341" in response.text
+    assert "not eligible to register" not in response.text
+    assert response.rendered_verdicts[0].academic_decision == "ELIGIBLE"
+
+
+def test_conditional_planning_result_is_not_rejected_by_model_permissive_wording() -> (
+    None
+):
+    eligibility = RecordingEligibilityTool(
+        payload={
+            "course": {"code": "CSE341", "name": "Algorithms"},
+            "decision": "CONDITIONAL",
+            "status": "CONDITIONAL",
+            "eligible": None,
+            "authoritative": False,
+            "requires_human_review": False,
+            "rule_set_status": "COMPLETE",
+            "reasons": [],
+            "warnings": [],
+            "missing_requirements": [],
+            "conditions": [{"type": "COURSE_PASSED", "course_code": "CSE221"}],
+            "citations": [],
+        }
+    )
+    provider = QueueProvider(
+        [
+            GenerationResponse(tool_calls=[_tool_call()]),
+            GenerationResponse(
+                content="You can take CSE341 if the reported condition is met."
+            ),
+        ]
+    )
+    registry, *_ = _registry(eligibility)
+
+    response = _orchestrator(provider, registry).respond(_request())
+
+    assert response.rendered_verdicts[0].kind.value == "CONDITIONAL"
+    assert "conditional" in response.text.lower()
+    assert "eligible to register" not in response.text.lower()
+    assert "not eligible to register" not in response.text.lower()
 
 
 def test_degree_audit_flow_preserves_indeterminate_human_review_result() -> None:
@@ -294,7 +387,9 @@ def test_degree_audit_flow_preserves_indeterminate_human_review_result() -> None
     provider = QueueProvider(
         [
             GenerationResponse(tool_calls=[call]),
-            GenerationResponse(content="The degree audit is indeterminate and needs review."),
+            GenerationResponse(
+                content="The degree audit is indeterminate and needs review."
+            ),
         ]
     )
     registry, _, audit, _ = _registry()
@@ -303,7 +398,8 @@ def test_degree_audit_flow_preserves_indeterminate_human_review_result() -> None
         _request("How much of my degree have I completed?")
     )
 
-    assert response.text == "The degree audit is indeterminate and needs review."
+    assert "trusted academic result" in response.text.lower()
+    assert response.rendered_verdicts == []
     assert response.tool_name == "degree_audit"
     assert response.tool_result == {
         "status": "INDETERMINATE",
@@ -314,7 +410,9 @@ def test_degree_audit_flow_preserves_indeterminate_human_review_result() -> None
     assert audit.calls == [ToolExecutionContext(student_id="student-001")]
 
 
-def test_official_document_flow_passes_evidence_and_citations_to_final_generation() -> None:
+def test_official_document_flow_passes_evidence_and_citations_to_final_generation() -> (
+    None
+):
     call = _tool_call(
         "search_official_documents",
         {"query": "maximum registered credit hours", "document_types": ["REGULATION"]},
@@ -331,7 +429,8 @@ def test_official_document_flow_passes_evidence_and_citations_to_final_generatio
         _request("What does Regulation 2023 say about credit hours?")
     )
 
-    assert response.text == "The official evidence is on page 42."
+    assert "documentary evidence" in response.text.lower()
+    assert "not a computed planning eligibility decision" in response.text.lower()
     assert response.tool_result is not None
     assert response.tool_result["citations"] == [
         {"source_id": "SRC-BYLAW-2023", "page": 42}
@@ -353,14 +452,17 @@ def test_multiple_initial_tool_calls_execute_in_order_and_preserve_transcript() 
                     _tool_call("degree_audit", {}, call_id="call-2"),
                 ]
             ),
-            GenerationResponse(content="The eligibility and audit results are available."),
+            GenerationResponse(
+                content="The eligibility and audit results are available."
+            ),
         ]
     )
     registry, eligibility, audit, search = _registry()
 
     response = _orchestrator(provider, registry).respond(_request())
 
-    assert response.text == "The eligibility and audit results are available."
+    assert "eligible to register for CSE341" in response.text
+    assert response.rendered_verdicts[0].source_tool == "check_course_eligibility"
     assert response.tool_name is None
     assert response.tool_result is None
     assert [record.tool_name for record in response.tool_executions] == [
@@ -398,7 +500,9 @@ def test_multiple_initial_tool_calls_execute_in_order_and_preserve_transcript() 
     assert provider.requests[1].tools
 
 
-def test_final_tool_call_is_rejected_and_the_tool_was_still_executed_only_once() -> None:
+def test_final_tool_call_is_rejected_and_the_tool_was_still_executed_only_once() -> (
+    None
+):
     first_call = _tool_call(call_id="call-1")
     repeated_call = _tool_call(call_id="call-2")
     provider = QueueProvider(
@@ -442,7 +546,9 @@ def test_missing_call_ids_are_generated_and_correlated_per_tool_result() -> None
     call_ids = [call.call_id for call in assistant.tool_calls]
     assert all(call_ids)
     assert len(set(call_ids)) == 2
-    assert [message.tool_call_id for message in provider.requests[1].messages[3:]] == call_ids
+    assert [
+        message.tool_call_id for message in provider.requests[1].messages[3:]
+    ] == call_ids
     assert [record.call_id for record in response.tool_executions] == call_ids
 
 
@@ -504,7 +610,9 @@ def test_maximum_tool_rounds_disable_later_execution_without_partial_batch() -> 
     provider = QueueProvider(
         [
             GenerationResponse(tool_calls=[_tool_call()]),
-            GenerationResponse(tool_calls=[_tool_call("degree_audit", {}, call_id="call-2")]),
+            GenerationResponse(
+                tool_calls=[_tool_call("degree_audit", {}, call_id="call-2")]
+            ),
         ]
     )
     registry, eligibility, audit, _ = _registry()
@@ -522,7 +630,7 @@ def test_maximum_tool_rounds_disable_later_execution_without_partial_batch() -> 
         "executed",
         "rejected",
     ]
-    assert "round limit" in response.text.lower()
+    assert "tool round limit" in response.text.lower()
     assert provider.requests[1].tools == []
 
 
@@ -635,7 +743,36 @@ def test_provider_failure_in_later_round_preserves_prior_tool_execution() -> Non
     assert len(eligibility.calls) == 1
     assert len(response.tool_executions) == 1
     assert response.tool_executions[0].status == "executed"
+    assert response.rendered_verdicts[0].academic_decision == "ELIGIBLE"
+    assert "eligible to register" in response.text.lower()
     assert "timed out" in response.text.lower()
+
+
+def test_partial_tool_failure_keeps_successful_rendered_verdicts() -> None:
+    provider = QueueProvider(
+        [
+            GenerationResponse(
+                tool_calls=[
+                    _tool_call(call_id="eligibility-1"),
+                    _tool_call("degree_audit", {}, call_id="audit-1"),
+                ]
+            )
+        ]
+    )
+    registry, _, _, _ = _registry(audit=UnavailableAuditTool())
+
+    response = _orchestrator(provider, registry).respond(_request())
+
+    assert [record.status for record in response.tool_executions] == [
+        "executed",
+        "failed",
+    ]
+    assert [verdict.source_tool for verdict in response.rendered_verdicts] == [
+        "check_course_eligibility"
+    ]
+    assert "eligible to register" in response.text.lower()
+    assert "degree audit" in response.text.lower()
+    assert "not treated as a negative" in response.text.lower()
 
 
 def test_unknown_tool_returns_safe_failure_without_a_second_generation() -> None:
@@ -646,7 +783,7 @@ def test_unknown_tool_returns_safe_failure_without_a_second_generation() -> None
 
     response = _orchestrator(provider, registry).respond(_request())
 
-    assert "unknown tool" in response.text.lower()
+    assert "academic tool" in response.text.lower()
     assert response.tool_name == "unknown_tool"
     assert response.tool_result == {
         "error": {
@@ -657,7 +794,9 @@ def test_unknown_tool_returns_safe_failure_without_a_second_generation() -> None
     assert len(provider.requests) == 1
 
 
-def test_malformed_arguments_are_rejected_and_cannot_override_trusted_student_id() -> None:
+def test_malformed_arguments_are_rejected_and_cannot_override_trusted_student_id() -> (
+    None
+):
     provider = QueueProvider(
         [
             GenerationResponse(
@@ -704,18 +843,19 @@ def test_provider_failures_return_safe_application_responses(
     assert response.tool_name is None
     assert response.tool_result is None
     assert response.requires_human_review is False
+    assert response.rendered_verdicts == []
+    assert "trusted academic result" in response.text.lower()
     assert len(provider.requests) == 1
 
 
 def test_tool_data_unavailable_does_not_produce_a_fabricated_success() -> None:
-    provider = QueueProvider(
-        [GenerationResponse(tool_calls=[_tool_call()])]
-    )
+    provider = QueueProvider([GenerationResponse(tool_calls=[_tool_call()])])
     registry, unavailable, *_ = _registry(UnavailableEligibilityTool())
 
     response = _orchestrator(provider, registry).respond(_request())
 
-    assert "academic data is unavailable" in response.text.lower()
+    assert "academic data" in response.text.lower()
+    assert "unavailable" in response.text.lower()
     assert response.tool_name == unavailable.name
     assert response.tool_result == {
         "error": {
@@ -723,4 +863,6 @@ def test_tool_data_unavailable_does_not_produce_a_fabricated_success() -> None:
             "message": "Required academic data is unavailable.",
         }
     }
+    assert response.rendered_verdicts == []
+    assert "academic data" in response.text.lower()
     assert len(provider.requests) == 1

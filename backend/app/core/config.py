@@ -13,11 +13,23 @@ from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.engine import URL, make_url
 
+from app.llm.contracts import ThinkingPolicy
+from app.llm.context_budget import ContextBudgetMode
+
 # backend/app/core/config.py -> parents[3] is the repository root.
 # Real environment variables always win over values in a .env file.
-_REPO_ROOT_ENV_FILE = Path(__file__).resolve().parents[3] / ".env"
+_REPO_ROOT = Path(__file__).resolve().parents[3]
+_REPO_ROOT_ENV_FILE = _REPO_ROOT / ".env"
+_DEFAULT_ACADEMIC_DATA_PATH = _REPO_ROOT / "data" / "academic"
+_LEGACY_ACADEMIC_PATH_BASE = _REPO_ROOT / "backend"
 
 _VALID_LOG_LEVELS = {"CRITICAL", "ERROR", "WARNING", "INFO", "DEBUG"}
+
+
+def _resolve_academic_path(value: Path, *, base: Path) -> Path:
+    """Resolve one configured academic root independently of process CWD."""
+
+    return (value if value.is_absolute() else base / value).resolve()
 
 
 class Settings(BaseSettings):
@@ -47,6 +59,9 @@ class Settings(BaseSettings):
     rag_top_k: int = Field(default=5, gt=0)
     rag_max_top_k: int = Field(default=20, gt=0)
     rag_min_score: float | None = None
+    # ``ACADEMIC_DATA_PATH`` is the explicit Planning dataset root.  The
+    # legacy foundation setting remains supported for external packages.
+    academic_data_path: Path | None = None
     academic_data_foundation_path: Path | None = None
     student_data_path: Path = Path("../data/students/students.json")
     documents_path: Path = Path("./data/documents")
@@ -69,6 +84,23 @@ class Settings(BaseSettings):
     # 8K is the conservative development baseline documented by the local LLM
     # evaluation guidance; deployments can override it for their hardware.
     llm_num_ctx: int = Field(default=8192, gt=0)
+
+    # --- optional B8 advisor policy ---------------------------------------
+    # All values are unset by default so current application behavior is
+    # preserved until an owner-approved policy is explicitly configured.
+    advisor_turn_timeout_seconds: float | None = Field(default=None, gt=0)
+    advisor_tool_selection_max_tokens: int | None = Field(default=None, gt=0)
+    advisor_repair_max_tokens: int | None = Field(default=None, gt=0)
+    advisor_final_max_tokens: int | None = Field(default=None, gt=0)
+    advisor_tool_selection_thinking: ThinkingPolicy = ThinkingPolicy.MODEL_DEFAULT
+    advisor_repair_thinking: ThinkingPolicy = ThinkingPolicy.MODEL_DEFAULT
+    advisor_final_thinking: ThinkingPolicy = ThinkingPolicy.MODEL_DEFAULT
+
+    # --- optional B9 context policy --------------------------------------
+    # Context handling remains disabled unless an owner explicitly opts in.
+    advisor_context_budget_mode: ContextBudgetMode = ContextBudgetMode.OFF
+    advisor_context_reserved_output_tokens: int | None = Field(default=None, gt=0)
+    advisor_context_max_evidence_chars: int | None = Field(default=None, gt=0)
 
     # --- logging / http ----------------------------------------------------
     log_level: str = "INFO"
@@ -114,10 +146,48 @@ class Settings(BaseSettings):
             raise ValueError("RAG_TOP_K must be <= RAG_MAX_TOP_K")
         return self
 
+    @model_validator(mode="after")
+    def _validate_academic_data_paths(self) -> "Settings":
+        if (
+            self.academic_data_path is not None
+            and self.academic_data_foundation_path is not None
+            and _resolve_academic_path(
+                self.academic_data_path,
+                base=_REPO_ROOT,
+            )
+            != _resolve_academic_path(
+                self.academic_data_foundation_path,
+                base=_LEGACY_ACADEMIC_PATH_BASE,
+            )
+        ):
+            raise ValueError(
+                "ACADEMIC_DATA_PATH and ACADEMIC_DATA_FOUNDATION_PATH conflict; "
+                "configure only one academic Planning dataset root"
+            )
+        return self
+
     # --- derived values ----------------------------------------------------
     @property
     def is_production(self) -> bool:
         return self.app_env == "production"
+
+    @property
+    def resolved_academic_data_path(self) -> Path:
+        """Return the absolute Planning dataset root selected for this run.
+
+        New relative paths are repository-root relative.  The legacy setting
+        keeps its historical backend-working-directory convention so existing
+        external foundation configurations remain usable during migration.
+        """
+
+        if self.academic_data_path is not None:
+            return _resolve_academic_path(self.academic_data_path, base=_REPO_ROOT)
+        if self.academic_data_foundation_path is not None:
+            return _resolve_academic_path(
+                self.academic_data_foundation_path,
+                base=_LEGACY_ACADEMIC_PATH_BASE,
+            )
+        return _DEFAULT_ACADEMIC_DATA_PATH
 
     @property
     def docs_enabled(self) -> bool:

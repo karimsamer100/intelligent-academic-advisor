@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import math
+import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -171,6 +172,7 @@ def load_academic_records(
     source_root: Path,
     *,
     manifest_path: Path | None = None,
+    content_fingerprint: str | None = None,
 ) -> LoadedAcademicRecords:
     diagnostics: list[AcademicDataDiagnostic] = []
     source_ids = _load_source_ids(source_root / "source_registry.json", diagnostics)
@@ -201,6 +203,7 @@ def load_academic_records(
     dataset_version = _load_manifest(
         manifest_path or source_root / "dataset_manifest.json",
         diagnostics,
+        content_fingerprint=content_fingerprint,
     )
     return LoadedAcademicRecords(
         courses=tuple(courses),
@@ -841,6 +844,8 @@ def _load_uel_mappings(
 def _load_manifest(
     path: Path,
     diagnostics: list[AcademicDataDiagnostic],
+    *,
+    content_fingerprint: str | None = None,
 ) -> DatasetVersion | None:
     if not path.is_file():
         diagnostics.append(
@@ -877,6 +882,28 @@ def _load_manifest(
             )
         )
         return None
+
+    declared_content_fingerprint = value.get("content_fingerprint")
+    if declared_content_fingerprint is not None and (
+        not isinstance(declared_content_fingerprint, str)
+        or re.fullmatch(r"[0-9a-fA-F]{64}", declared_content_fingerprint) is None
+        or (
+            content_fingerprint is not None
+            and declared_content_fingerprint.lower() != content_fingerprint
+        )
+    ):
+        diagnostics.append(
+            _diagnostic(
+                AcademicDataDiagnosticCode.DATASET_FINGERPRINT_INVALID,
+                planning_code=PlanningErrorCode.INVALID_REQUEST,
+                field="content_fingerprint",
+                detail=(
+                    "manifest content_fingerprint does not match the canonical "
+                    "academic dataset fingerprint"
+                ),
+                requires_human_review=True,
+            )
+        )
     version = value["dataset_version"].strip()
     if not version:
         diagnostics.append(

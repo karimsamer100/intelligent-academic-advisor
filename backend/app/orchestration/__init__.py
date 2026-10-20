@@ -14,6 +14,7 @@ from app.orchestration.contracts import (
     AdvisorToolExecution,
 )
 from app.orchestration.orchestrator import (
+    AdvisorGenerationPhase,
     AdvisorOrchestrationLimits,
     AdvisorOrchestrator,
 )
@@ -22,6 +23,7 @@ __all__ = [
     "AdvisorApplication",
     "AdvisorAcademicFacts",
     "AdvisorGroundingAssessment",
+    "AdvisorGenerationPhase",
     "AdvisorOrchestrationLimits",
     "AdvisorOrchestrator",
     "AdvisorRequest",

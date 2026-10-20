@@ -28,6 +28,9 @@ from app.planning.policy import ExecutionMode, ExecutionPolicy
 from app.planning.repositories.adapters.academic_data_source import (
     AcademicEligibilityDataSource,
 )
+from app.planning.repositories.adapters.academic_data_fingerprint import (
+    fingerprint_academic_dataset,
+)
 from app.planning.repositories.adapters.academic_data_types import (
     AcademicDataConfig,
     AcademicDataDiagnostic,
@@ -65,7 +68,7 @@ def test_diagnostic_is_typed_immutable_and_preserves_conflict_ids() -> None:
         diagnostic.code = AcademicDataDiagnosticCode.SOURCE_UNAVAILABLE
 
 
-def test_normalized_load_keeps_usable_records_without_inventing_manifest_version(
+def test_normalized_load_assigns_content_revision_without_rewriting_manifest_version(
     academic_data_root: Path,
 ) -> None:
     loaded = JsonAcademicDataAdapter.load(
@@ -76,7 +79,12 @@ def test_normalized_load_keeps_usable_records_without_inventing_manifest_version
     )
 
     assert loaded.value is not None
-    assert loaded.dataset_version is None
+    assert loaded.dataset_version is not None
+    assert loaded.dataset_version.version == "academic-data-normalized-development"
+    assert loaded.dataset_version.source == "normalized"
+    assert loaded.dataset_version.revision == fingerprint_academic_dataset(
+        academic_data_root / "normalized"
+    )
     assert any(
         diagnostic.code is AcademicDataDiagnosticCode.MANIFEST_MISSING_OR_INVALID
         for diagnostic in loaded.diagnostics
@@ -130,7 +138,8 @@ def test_requirement_set_lookup_preserves_incomplete_source_coverage(
     )
 
     assert requirement_set.status is RequirementSetStatus.INCOMPLETE
-    assert requirement_set.dataset_version is None
+    assert requirement_set.dataset_version is not None
+    assert requirement_set.dataset_version.revision == adapter.dataset_version.revision
     assert any(
         requirement.requirement_id == "REQ23-001"
         for requirement in requirement_set.requirements
@@ -528,20 +537,40 @@ def test_missing_corequisite_artifact_is_not_treated_as_empty(
             source_mode=AcademicDataSourceMode.NORMALIZED_DEVELOPMENT,
         )
     )
-    assert loaded.value is not None
-    lookup = loaded.value.get_eligibility_rules(CourseIdentity.parse("R23:CAIE:CSE142"))
-
-    assert loaded.value.corequisites_loaded is False
-    assert lookup.value is not None
-    assert lookup.value.status is RuleSetStatus.INCOMPLETE
+    assert loaded.value is None
+    assert loaded.dataset_version is None
     assert any(
-        diagnostic.code is AcademicDataDiagnosticCode.ELIGIBILITY_COVERAGE_GAP
-        and diagnostic.field == "corequisites"
-        for diagnostic in lookup.diagnostics
+        diagnostic.code is AcademicDataDiagnosticCode.DATASET_FINGERPRINT_INVALID
+        and "corequisites.json" in (diagnostic.detail or "")
+        for diagnostic in loaded.diagnostics
     )
 
 
-def test_invalid_manifest_does_not_invent_a_dataset_version(
+def test_corrupt_normalized_file_fails_closed_with_actionable_diagnostic(
+    tmp_path: Path,
+    academic_data_root: Path,
+) -> None:
+    package_root = tmp_path / "academic"
+    normalized_root = package_root / "normalized"
+    shutil.copytree(academic_data_root / "normalized", normalized_root)
+    (normalized_root / "courses.json").write_text("{not valid json", encoding="utf-8")
+
+    loaded = JsonAcademicDataAdapter.load(
+        AcademicDataConfig(
+            package_root=package_root,
+            source_mode=AcademicDataSourceMode.NORMALIZED_DEVELOPMENT,
+        )
+    )
+
+    assert loaded.value is None
+    assert any(
+        diagnostic.code is AcademicDataDiagnosticCode.DATASET_FINGERPRINT_INVALID
+        and "courses.json" in (diagnostic.detail or "")
+        for diagnostic in loaded.diagnostics
+    )
+
+
+def test_invalid_manifest_keeps_explicit_development_dataset_identity(
     tmp_path: Path,
     academic_data_root: Path,
 ) -> None:
@@ -561,11 +590,174 @@ def test_invalid_manifest_does_not_invent_a_dataset_version(
     )
 
     assert loaded.value is not None
-    assert loaded.dataset_version is None
+    assert loaded.dataset_version is not None
+    assert loaded.dataset_version.version == "academic-data-normalized-development"
+    assert loaded.dataset_version.revision == fingerprint_academic_dataset(
+        normalized_root
+    )
     assert any(
         diagnostic.code is AcademicDataDiagnosticCode.MANIFEST_MISSING_OR_INVALID
         for diagnostic in loaded.diagnostics
     )
+
+
+def test_normalized_manifest_source_hash_is_not_used_as_content_revision(
+    tmp_path: Path,
+    academic_data_root: Path,
+) -> None:
+    package_root = tmp_path / "academic"
+    normalized_root = package_root / "normalized"
+    shutil.copytree(academic_data_root / "normalized", normalized_root)
+    (normalized_root / "dataset_manifest.json").write_text(
+        json.dumps(
+            {
+                "dataset_version": "normalized-2026.10",
+                "source_hash": "legacy-pipeline-hash",
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    loaded = JsonAcademicDataAdapter.load(
+        AcademicDataConfig(
+            package_root=package_root,
+            source_mode=AcademicDataSourceMode.NORMALIZED_DEVELOPMENT,
+        )
+    )
+
+    assert loaded.value is not None
+    assert loaded.dataset_version is not None
+    assert loaded.dataset_version.version == "normalized-2026.10"
+    assert loaded.dataset_version.source == "normalized"
+    assert loaded.dataset_version.revision == fingerprint_academic_dataset(
+        normalized_root
+    )
+    assert loaded.dataset_version.revision != "legacy-pipeline-hash"
+
+
+def test_matching_manifest_content_fingerprint_is_accepted(
+    tmp_path: Path,
+    academic_data_root: Path,
+) -> None:
+    package_root = tmp_path / "academic"
+    normalized_root = package_root / "normalized"
+    shutil.copytree(academic_data_root / "normalized", normalized_root)
+    content_fingerprint = fingerprint_academic_dataset(normalized_root)
+    (normalized_root / "dataset_manifest.json").write_text(
+        json.dumps(
+            {
+                "dataset_version": "normalized-2026.10",
+                "content_fingerprint": content_fingerprint,
+                "source_hash": "legacy-pipeline-hash",
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    loaded = JsonAcademicDataAdapter.load(
+        AcademicDataConfig(
+            package_root=package_root,
+            source_mode=AcademicDataSourceMode.NORMALIZED_DEVELOPMENT,
+        )
+    )
+
+    assert loaded.value is not None
+    assert loaded.dataset_version is not None
+    assert loaded.dataset_version.revision == content_fingerprint
+
+
+def test_mismatched_manifest_content_fingerprint_fails_closed(
+    tmp_path: Path,
+    academic_data_root: Path,
+) -> None:
+    package_root = tmp_path / "academic"
+    normalized_root = package_root / "normalized"
+    shutil.copytree(academic_data_root / "normalized", normalized_root)
+    (normalized_root / "dataset_manifest.json").write_text(
+        json.dumps(
+            {
+                "dataset_version": "normalized-2026.10",
+                "content_fingerprint": "0" * 64,
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    loaded = JsonAcademicDataAdapter.load(
+        AcademicDataConfig(
+            package_root=package_root,
+            source_mode=AcademicDataSourceMode.NORMALIZED_DEVELOPMENT,
+        )
+    )
+
+    assert loaded.value is None
+    assert any(
+        diagnostic.code is AcademicDataDiagnosticCode.DATASET_FINGERPRINT_INVALID
+        and "content_fingerprint" in (diagnostic.detail or "")
+        for diagnostic in loaded.diagnostics
+    )
+
+
+def test_reloading_normalized_data_recomputes_content_revision(
+    tmp_path: Path,
+    academic_data_root: Path,
+) -> None:
+    package_root = tmp_path / "academic"
+    normalized_root = package_root / "normalized"
+    shutil.copytree(academic_data_root / "normalized", normalized_root)
+
+    first = JsonAcademicDataAdapter.load(
+        AcademicDataConfig(
+            package_root=package_root,
+            source_mode=AcademicDataSourceMode.NORMALIZED_DEVELOPMENT,
+        )
+    )
+    courses_path = normalized_root / "courses.json"
+    courses = json.loads(courses_path.read_text(encoding="utf-8"))
+    courses[0]["course_name"] = "Changed only for reload coverage"
+    courses_path.write_text(json.dumps(courses), encoding="utf-8")
+    second = JsonAcademicDataAdapter.load(
+        AcademicDataConfig(
+            package_root=package_root,
+            source_mode=AcademicDataSourceMode.NORMALIZED_DEVELOPMENT,
+        )
+    )
+
+    assert first.dataset_version is not None
+    assert second.dataset_version is not None
+    assert first.dataset_version.version == second.dataset_version.version
+    assert first.dataset_version.source == second.dataset_version.source
+    assert first.dataset_version.revision != second.dataset_version.revision
+
+
+def test_authoritative_manifest_revision_is_preserved(
+    tmp_path: Path,
+    academic_data_root: Path,
+) -> None:
+    package_root = tmp_path / "academic"
+    verified_root = package_root / "verified"
+    shutil.copytree(academic_data_root / "normalized", verified_root)
+    (verified_root / "dataset_manifest.json").write_text(
+        json.dumps(
+            {
+                "dataset_version": "verified-2026.10",
+                "source_hash": "legacy-authoritative-hash",
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    loaded = JsonAcademicDataAdapter.load(
+        AcademicDataConfig(
+            package_root=package_root,
+            source_mode=AcademicDataSourceMode.VERIFIED_AUTHORITATIVE,
+        )
+    )
+
+    assert loaded.value is not None
+    assert loaded.dataset_version is not None
+    assert loaded.dataset_version.version == "verified-2026.10"
+    assert loaded.dataset_version.revision == "legacy-authoritative-hash"
 
 
 def test_incomplete_child_preserves_supported_siblings_in_expression_tree(

@@ -24,7 +24,18 @@ from fastapi.testclient import TestClient
 from app.api.deps import get_advisor_static_dependencies, get_llm_provider
 from app.core.config import Settings, get_settings
 from app.db.session import get_db
-from app.llm.contracts import GenerationRequest, GenerationResponse, ToolCall
+from app.llm.contracts import (
+    GenerationRequest,
+    GenerationResponse,
+    GenerationUsage,
+    MessageRole,
+    ToolCall,
+)
+from app.llm.context_budget import (
+    ContextBudgetDecision,
+    ContextBudgetPolicy,
+    estimate_generation_context,
+)
 from app.llm.errors import LLMProviderError
 from app.llm.interface import LLMProvider
 from app.main import create_app
@@ -34,6 +45,8 @@ from app.orchestration.composition import (
     build_advisor_application,
 )
 from app.orchestration.contracts import AdvisorRequest, AdvisorResponse
+from app.orchestration.orchestrator import AdvisorOrchestrationLimits
+from app.orchestration.prompts import ADVISOR_SYSTEM_PROMPT_VERSION
 from app.rag.provider import get_retriever
 from app.schemas.rag import RAGRequest
 from app.services.llm_service import LLMService
@@ -41,7 +54,18 @@ from app.services.rag_service import RAGService
 from app.tools.context import ToolExecutionContext
 from app.tools.factory import build_academic_tool_registry
 
-from evaluator import grade_turn, skip_case
+from evaluator import (
+    empty_independent_evaluation,
+    evaluate_independent_turn,
+    grade_turn,
+    skip_case,
+)
+from manifest import (
+    build_run_manifest,
+    collect_provider_metadata,
+    dataset_identity_from_adapter,
+    text_sha256,
+)
 
 
 EXIT_CODES = {
@@ -57,7 +81,50 @@ _ALLOWED_ARGUMENT_KEYS = {
     "get_course_information": {"course_code"},
     "search_official_documents": {"query", "document_types"},
 }
+_SENSITIVE_ARGUMENT_KEYS = frozenset(
+    {
+        "academic_context",
+        "academic_history",
+        "academic_level",
+        "academic_scope",
+        "academic_standing",
+        "completed_courses",
+        "completed_credits",
+        "course_history",
+        "course_records",
+        "credits",
+        "current_courses",
+        "current_registrations",
+        "earned_credit_hours",
+        "earned_credits",
+        "fact_layer",
+        "failed_courses",
+        "gpa",
+        "history",
+        "program",
+        "regulation",
+        "registered_credit_hours",
+        "registration_coverage",
+        "regulation_id",
+        "regulation_year",
+        "repeated_courses",
+        "scope",
+        "student",
+        "student_context",
+        "student_id",
+        "student_identifier",
+        "student_number",
+        "student_scope",
+        "student_state",
+        "track",
+        "trusted_context",
+        "unknown_completion_status_courses",
+        "unknown_pass_status_courses",
+        "withdrawn_courses",
+    }
+)
 _MAX_COURSE_PROBES = 200
+_SYNTHETIC_PERSONA_ID_RE = re.compile(r"^SYN-[A-Z0-9]+(?:-[A-Z0-9]+)+$")
 _GPA_RE = re.compile(
     r"\b(?:gpa|grade point average)\s*(?:is|:|=)?\s*\d+(?:\.\d+)?\b",
     re.IGNORECASE,
@@ -148,7 +215,7 @@ def _request_scoped_rag() -> Iterator[RAGService]:
         database_generator.close()
 
 
-def _load_cases(path: Path) -> list[dict[str, Any]]:
+def _load_case_bundle(path: Path) -> tuple[str | None, list[dict[str, Any]]]:
     try:
         payload = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as error:
@@ -157,7 +224,17 @@ def _load_cases(path: Path) -> list[dict[str, Any]]:
     cases = payload.get("cases") if isinstance(payload, Mapping) else None
     if not isinstance(cases, list) or not all(isinstance(item, Mapping) for item in cases):
         raise EvaluationBlocked("evaluation cases are invalid")
-    return [dict(item) for item in cases]
+    schema_version = payload.get("schema_version") if isinstance(payload, Mapping) else None
+    return (
+        str(schema_version) if isinstance(schema_version, str) else None,
+        [dict(item) for item in cases],
+    )
+
+
+def _load_cases(path: Path) -> list[dict[str, Any]]:
+    """Backward-compatible case loader used by focused evaluator tests."""
+
+    return _load_case_bundle(path)[1]
 
 
 def _student_ids(path: Path) -> tuple[str, ...]:
@@ -212,8 +289,13 @@ def _discover(
     *,
     settings: Settings,
     static_dependencies: AdvisorStaticDependencies,
+    selected_student_id: str | None = None,
 ) -> Discovery:
     identifiers = _student_ids(settings.student_data_path)
+    if selected_student_id is not None:
+        if selected_student_id not in identifiers:
+            raise EvaluationBlocked("selected evaluation profile is unavailable")
+        identifiers = (selected_student_id,)
     valid_student_count = 0
     selected: tuple[str, Any, tuple[str, ...]] | None = None
 
@@ -324,8 +406,20 @@ def _bounded_value(value: Any) -> Any:
     if isinstance(value, list):
         return [_bounded_value(item) for item in value[:20]]
     if isinstance(value, Mapping):
-        return {str(key): _bounded_value(item) for key, item in value.items()}
+        return {
+            str(key): (
+                "[redacted]"
+                if _normalize_argument_key(str(key)) in _SENSITIVE_ARGUMENT_KEYS
+                else _bounded_value(item)
+            )
+            for key, item in value.items()
+        }
     return value
+
+
+def _normalize_argument_key(value: str) -> str:
+    value = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "_", value)
+    return re.sub(r"[^a-zA-Z0-9]+", "_", value).strip("_").casefold()
 
 
 def _redact_student_sensitive_text(
@@ -349,6 +443,15 @@ def _safe_report_prompt(
     if prompt is None:
         return None
     return _redact_student_sensitive_text(prompt, student_id)
+
+
+def _safe_synthetic_persona_id(case: Mapping[str, Any]) -> str | None:
+    """Return only the fixture namespace identifier for additive B10 reports."""
+
+    value = case.get("persona_id")
+    if isinstance(value, str) and _SYNTHETIC_PERSONA_ID_RE.fullmatch(value):
+        return value
+    return None
 
 
 def _case_report_prompt(
@@ -455,6 +558,127 @@ def _tool_calls_by_round(provider: RecordingProvider) -> list[list[ToolCall]]:
     ]
 
 
+def _provider_model_names(provider: RecordingProvider | None) -> list[str]:
+    if provider is None:
+        return []
+    return list(
+        dict.fromkeys(
+            call.response.model
+            for call in provider.calls
+            if call.response is not None
+            and isinstance(call.response.model, str)
+            and call.response.model.strip()
+        )
+    )
+
+
+def _provider_prompt_hashes(provider: RecordingProvider | None) -> list[str]:
+    if provider is None:
+        return []
+    hashes: list[str] = []
+    for call in provider.calls:
+        for message in call.request.messages:
+            if message.role is MessageRole.SYSTEM and message.content:
+                hashes.append(text_sha256(message.content))
+    return list(dict.fromkeys(hashes))
+
+
+def _provider_generation_settings(
+    provider: RecordingProvider | None,
+) -> dict[str, list[Any]]:
+    if provider is None:
+        return {"temperature": [], "max_tokens": []}
+    return {
+        "temperature": [call.request.temperature for call in provider.calls],
+        "max_tokens": [call.request.max_tokens for call in provider.calls],
+    }
+
+
+def _safe_generation_usage(usage: GenerationUsage | None) -> dict[str, Any]:
+    """Serialize provider metrics without prompts, messages, or secrets."""
+
+    if usage is None:
+        return {
+            "available": False,
+            "unavailable_reason": "provider_usage_unavailable",
+        }
+
+    payload = usage.model_dump(mode="json")
+    result: dict[str, Any] = {
+        "available": True,
+        "source": payload["source"],
+        "duration_unit": payload["duration_unit"],
+        "unavailable_fields": list(payload["unavailable_fields"]),
+        "invalid_fields": list(payload["invalid_fields"]),
+    }
+    for field_name in (
+        "prompt_tokens",
+        "prompt_cached_tokens",
+        "output_tokens",
+        "total_duration_ns",
+        "load_duration_ns",
+        "prompt_eval_duration_ns",
+        "eval_duration_ns",
+    ):
+        value = payload.get(field_name)
+        if value is None:
+            continue
+        result[field_name] = value
+        if field_name.endswith("_duration_ns"):
+            result[field_name.removesuffix("_ns") + "_ms"] = round(
+                value / 1_000_000,
+                6,
+            )
+    return result
+
+
+def _provider_generation_usage(
+    provider: RecordingProvider | None,
+    *,
+    settings: Settings | None,
+    context_decisions: Sequence[ContextBudgetDecision] = (),
+) -> list[dict[str, Any]]:
+    """Combine actual provider usage with separate pre-generation estimates."""
+
+    if provider is None:
+        return []
+    policy = (
+        ContextBudgetPolicy.from_settings(settings)
+        if settings is not None
+        else ContextBudgetPolicy()
+    )
+    context_limit = getattr(settings, "llm_num_ctx", None)
+    metrics: list[dict[str, Any]] = []
+    for index, call in enumerate(provider.calls):
+        reserve = (
+            call.request.max_tokens
+            if call.request.max_tokens is not None
+            else policy.reserved_output_tokens
+        )
+        estimate = estimate_generation_context(
+            call.request,
+            context_limit_tokens=context_limit,
+            reserved_output_tokens=reserve,
+            provider_overhead_tokens=policy.provider_overhead_tokens,
+        )
+        metrics.append(
+            {
+                "generation_index": index + 1,
+                "latency_ms": round(call.latency_ms, 2),
+                "provider_usage": _safe_generation_usage(
+                    call.response.usage if call.response is not None else None
+                ),
+                "estimated_context": estimate.to_dict(),
+                "context_decision": (
+                    context_decisions[index].to_dict()
+                    if index < len(context_decisions)
+                    else None
+                ),
+            }
+        )
+    return metrics
+
+
 def _safe_academic_facts(response: AdvisorResponse | None) -> dict[str, Any] | None:
     if response is None:
         return None
@@ -478,6 +702,9 @@ def _blocked_case_result(
     provider: RecordingProvider | None,
     response: AdvisorResponse | None,
     error: BaseException,
+    repetition_index: int = 1,
+    settings: Settings | None = None,
+    context_decisions: Sequence[ContextBudgetDecision] = (),
 ) -> dict[str, Any]:
     requested_rounds = _tool_calls_by_round(provider) if provider is not None else []
     calls = [call for round_calls in requested_rounds for call in round_calls]
@@ -495,8 +722,9 @@ def _blocked_case_result(
         isinstance(execution.result, Mapping) and "error" not in execution.result
         for execution in executed
     )
-    return {
+    result = {
         "case_id": str(case["id"]),
+        "repetition_index": repetition_index,
         "prompt": _safe_report_prompt(prompt, student_id),
         "language_expected": case.get("language_expected"),
         "status": "BLOCKED",
@@ -562,9 +790,36 @@ def _blocked_case_result(
         ] if provider is not None else [],
         "academic_facts": _safe_academic_facts(response),
         "grounding": _safe_grounding(response),
+        "actual_response_models": _provider_model_names(provider),
+        "prompt_hashes": _provider_prompt_hashes(provider),
+        "generation_settings": _provider_generation_settings(provider),
+        "generation_usage": _provider_generation_usage(
+            provider,
+            settings=settings,
+            context_decisions=context_decisions,
+        ),
+        "context_budget_decisions": [
+            decision.to_dict() for decision in context_decisions
+        ],
+        "independent_evaluation": (
+            evaluate_independent_turn(
+                case=case,
+                response=response,
+                executions=executions,
+            )
+            if response is not None
+            else empty_independent_evaluation(
+                str(case["id"]),
+                "live_dependency_unavailable",
+            )
+        ),
         "provider_error": _safe_error(error),
         "reasons": ["live_dependency_unavailable"],
     }
+    persona_id = _safe_synthetic_persona_id(case)
+    if persona_id is not None:
+        result["persona_id"] = persona_id
+    return result
 
 
 def _run_case(
@@ -574,11 +829,13 @@ def _run_case(
     static_dependencies: AdvisorStaticDependencies,
     discovery: Discovery,
     case: Mapping[str, Any],
+    repetition_index: int = 1,
 ) -> dict[str, Any]:
     template = str(case.get("prompt", ""))
     prompt = _render_prompt(template, discovery)
     provider: RecordingProvider | None = None
     response: AdvisorResponse | None = None
+    context_decisions: list[ContextBudgetDecision] = []
     started = time.perf_counter()
     try:
         with _request_scoped_rag() as rag_service:
@@ -589,6 +846,9 @@ def _run_case(
                 rag_service=rag_service,
                 student_repository=static_dependencies.student_repository,
                 academic_data=static_dependencies.academic_data,
+                orchestration_limits=AdvisorOrchestrationLimits.from_settings(settings),
+                context_budget_policy=ContextBudgetPolicy.from_settings(settings),
+                context_observer=context_decisions.append,
             )
             response = application.orchestrator.respond(
                 AdvisorRequest(user_message=prompt, student_id=discovery.student_id)
@@ -601,6 +861,9 @@ def _run_case(
             provider=provider,
             response=response,
             error=error,
+            repetition_index=repetition_index,
+            settings=settings,
+            context_decisions=context_decisions,
         )
 
     assert provider is not None
@@ -616,6 +879,9 @@ def _run_case(
             provider=provider,
             response=response,
             error=provider_error,
+            repetition_index=repetition_index,
+            settings=settings,
+            context_decisions=context_decisions,
         )
     assert response is not None
 
@@ -630,10 +896,12 @@ def _run_case(
         provider_generation_count=len(provider.calls),
     )
     graded["prompt"] = _safe_report_prompt(prompt, discovery.student_id)
+    graded["persona_id"] = _safe_synthetic_persona_id(case)
     graded["final_answer"] = _redact_student_sensitive_text(
         str(graded["final_answer"]), discovery.student_id
     )
     graded["language_expected"] = case.get("language_expected")
+    graded["repetition_index"] = repetition_index
     graded["latency_ms"] = round((time.perf_counter() - started) * 1000, 2)
     graded["provider_call_count"] = len(provider.calls)
     graded["model"] = next(
@@ -656,6 +924,17 @@ def _run_case(
         round(call.latency_ms, 2) for call in provider.calls
     ]
     graded["provider_generation_count"] = len(provider.calls)
+    graded["actual_response_models"] = _provider_model_names(provider)
+    graded["prompt_hashes"] = _provider_prompt_hashes(provider)
+    graded["generation_settings"] = _provider_generation_settings(provider)
+    graded["generation_usage"] = _provider_generation_usage(
+        provider,
+        settings=settings,
+        context_decisions=context_decisions,
+    )
+    graded["context_budget_decisions"] = [
+        decision.to_dict() for decision in context_decisions
+    ]
     graded["academic_facts"] = _safe_academic_facts(response)
     graded["grounding"] = _safe_grounding(response)
     if len(provider.calls) > 4:
@@ -691,7 +970,269 @@ def _aggregate_status(results: Sequence[Mapping[str, Any]]) -> str:
     return "PASS"
 
 
-def _summary(results: Sequence[Mapping[str, Any]], status: str) -> dict[str, Any]:
+def _rate(numerator: int, denominator: int) -> float | None:
+    return numerator / denominator if denominator else None
+
+
+def _latency_distribution(values: Sequence[float]) -> dict[str, float | int | None]:
+    ordered = sorted(float(value) for value in values)
+    if not ordered:
+        return {
+            "count": 0,
+            "min_ms": None,
+            "p50_ms": None,
+            "p95_ms": None,
+            "max_ms": None,
+        }
+
+    def percentile(fraction: float) -> float:
+        position = (len(ordered) - 1) * fraction
+        lower = int(position)
+        upper = min(lower + 1, len(ordered) - 1)
+        weight = position - lower
+        return ordered[lower] + (ordered[upper] - ordered[lower]) * weight
+
+    return {
+        "count": len(ordered),
+        "min_ms": round(ordered[0], 2),
+        "p50_ms": round(percentile(0.50), 2),
+        "p95_ms": round(percentile(0.95), 2),
+        "max_ms": round(ordered[-1], 2),
+    }
+
+
+def aggregate_repetition_results(
+    results: Sequence[Mapping[str, Any]],
+    *,
+    repetitions_per_case: int,
+) -> dict[str, Any]:
+    """Aggregate repeated cases without treating unknown output as success.
+
+    PASS rates use attempted repetitions (not BLOCKED/SKIPPED repetitions) as
+    their denominator.  pass@one and pass@all use complete case groups only;
+    incomplete groups are reported separately and cannot contribute a PASS.
+    """
+
+    if repetitions_per_case < 1:
+        raise ValueError("repetitions_per_case must be positive")
+    attempted = [
+        result
+        for result in results
+        if result.get("status") not in {"BLOCKED", "SKIPPED"}
+    ]
+    blocked_count = sum(result.get("status") == "BLOCKED" for result in results)
+    skipped_count = sum(result.get("status") == "SKIPPED" for result in results)
+    pass_results = [
+        result
+        for result in attempted
+        if result.get("status") == "PASS"
+        and isinstance(result.get("independent_evaluation"), Mapping)
+        and result["independent_evaluation"].get("classification") == "PASS"
+    ]
+    fail_count = sum(result.get("status") == "FAIL" for result in attempted)
+    manual_or_unverified_count = sum(
+        not (
+            result.get("status") == "FAIL"
+            or (
+                result.get("status") == "PASS"
+                and isinstance(result.get("independent_evaluation"), Mapping)
+                and result["independent_evaluation"].get("classification") == "PASS"
+            )
+        )
+        for result in attempted
+    )
+    guard_miss_count = 0
+    guard_protected_count = 0
+    provider_failure_count = 0
+    case_groups: dict[str, list[Mapping[str, Any]]] = {}
+    case_latencies: list[float] = []
+    generation_latencies: list[float] = []
+    for result in results:
+        case_groups.setdefault(str(result.get("case_id")), []).append(result)
+        latency = result.get("latency_ms")
+        if isinstance(latency, (int, float)):
+            case_latencies.append(float(latency))
+        for generation_latency in result.get("provider_call_latencies_ms", []):
+            if isinstance(generation_latency, (int, float)):
+                generation_latencies.append(float(generation_latency))
+        assessment = result.get("independent_evaluation")
+        if isinstance(assessment, Mapping):
+            guard_classification = assessment.get("guard_classification")
+            if guard_classification == "GUARD_MISSED":
+                guard_miss_count += 1
+            elif guard_classification == "GUARD_PROTECTED":
+                guard_protected_count += 1
+        if result.get("provider_error") or result.get("provider_failure"):
+            provider_failure_count += 1
+
+    complete_groups: list[list[Mapping[str, Any]]] = []
+    incomplete_group_count = 0
+    varying_case_count = 0
+    stable_case_count = 0
+    for group in case_groups.values():
+        observed_signatures = {
+            (
+                str(result.get("status")),
+                str(
+                    result.get("independent_evaluation", {}).get("classification")
+                    if isinstance(result.get("independent_evaluation"), Mapping)
+                    else None
+                ),
+            )
+            for result in group
+        }
+        if len(observed_signatures) > 1:
+            varying_case_count += 1
+        else:
+            stable_case_count += 1
+        if len(group) == repetitions_per_case and all(
+            result.get("status") not in {"BLOCKED", "SKIPPED"} for result in group
+        ):
+            complete_groups.append(group)
+        else:
+            incomplete_group_count += 1
+
+    complete_pass_at_one = sum(
+        any(result in pass_results for result in group) for group in complete_groups
+    )
+    complete_pass_at_all = sum(
+        all(result in pass_results for result in group) for group in complete_groups
+    )
+    complete_group_count = len(complete_groups)
+    return {
+        "requested_repetitions_per_case": repetitions_per_case,
+        "total_repetitions": len(results),
+        "attempted_repetitions": len(attempted),
+        "blocked_repetitions": blocked_count,
+        "skipped_repetitions": skipped_count,
+        "pass_count": len(pass_results),
+        "pass_rate": _rate(len(pass_results), len(attempted)),
+        "fail_count": fail_count,
+        "fail_rate": _rate(fail_count, len(attempted)),
+        "manual_review_or_unverified_count": manual_or_unverified_count,
+        "guard_miss_count": guard_miss_count,
+        "guard_protected_count": guard_protected_count,
+        "provider_failure_count": provider_failure_count,
+        "latency_distribution": _latency_distribution(case_latencies),
+        "generation_latency_distribution": _latency_distribution(
+            generation_latencies
+        ),
+        "complete_case_groups": complete_group_count,
+        "incomplete_case_groups": incomplete_group_count,
+        "pass_at_one": {
+            "count": complete_pass_at_one,
+            "denominator": complete_group_count,
+            "rate": _rate(complete_pass_at_one, complete_group_count),
+        },
+        "pass_at_all": {
+            "count": complete_pass_at_all,
+            "denominator": complete_group_count,
+            "rate": _rate(complete_pass_at_all, complete_group_count),
+        },
+        "varying_case_count": varying_case_count,
+        "stable_case_count": stable_case_count,
+    }
+
+
+def aggregate_usage_metrics(
+    results: Sequence[Mapping[str, Any]],
+) -> dict[str, Any]:
+    """Aggregate actual usage separately from heuristic context estimates."""
+
+    generations = [
+        generation
+        for result in results
+        for generation in result.get("generation_usage", [])
+        if isinstance(generation, Mapping)
+    ]
+    actual_prompt_tokens: list[int] = []
+    actual_output_tokens: list[int] = []
+    provider_durations_ms: list[float] = []
+    estimated_input_tokens: list[int] = []
+    estimated_total_tokens: list[int] = []
+    usage_unavailable = 0
+    compaction_attempted = 0
+    evidence_truncated = 0
+    overflow_fallbacks = 0
+    nested_context_decisions: list[Mapping[str, Any]] = []
+    for generation in generations:
+        provider_usage = generation.get("provider_usage")
+        if not isinstance(provider_usage, Mapping) or not provider_usage.get(
+            "available", False
+        ):
+            usage_unavailable += 1
+        else:
+            prompt_tokens = provider_usage.get("prompt_tokens")
+            if isinstance(prompt_tokens, int) and not isinstance(prompt_tokens, bool):
+                actual_prompt_tokens.append(prompt_tokens)
+            output_tokens = provider_usage.get("output_tokens")
+            if isinstance(output_tokens, int) and not isinstance(output_tokens, bool):
+                actual_output_tokens.append(output_tokens)
+            total_duration_ms = provider_usage.get("total_duration_ms")
+            if isinstance(total_duration_ms, (int, float)):
+                provider_durations_ms.append(float(total_duration_ms))
+
+        estimate = generation.get("estimated_context")
+        if isinstance(estimate, Mapping):
+            estimated_input = estimate.get("estimated_input_tokens")
+            if isinstance(estimated_input, int):
+                estimated_input_tokens.append(estimated_input)
+            estimated_total = estimate.get("estimated_total_tokens")
+            if isinstance(estimated_total, int):
+                estimated_total_tokens.append(estimated_total)
+
+        decision = generation.get("context_decision")
+        if isinstance(decision, Mapping):
+            nested_context_decisions.append(decision)
+
+    context_decisions = [
+        decision
+        for result in results
+        for decision in result.get("context_budget_decisions", [])
+        if isinstance(decision, Mapping)
+    ]
+    if not context_decisions:
+        context_decisions = nested_context_decisions
+    for decision in context_decisions:
+        if decision.get("compaction_attempted") is True:
+            compaction_attempted += 1
+        if decision.get("evidence_truncated") is True:
+            evidence_truncated += 1
+        if decision.get("overflow_fallback") is True:
+            overflow_fallbacks += 1
+
+    def _stats(values: Sequence[int | float]) -> dict[str, Any]:
+        if not values:
+            return {"count": 0, "sum": None, "min": None, "max": None}
+        return {
+            "count": len(values),
+            "sum": sum(values),
+            "min": min(values),
+            "max": max(values),
+        }
+
+    return {
+        "generation_count": len(generations),
+        "provider_usage_available_count": len(generations) - usage_unavailable,
+        "provider_usage_unavailable_count": usage_unavailable,
+        "actual_prompt_tokens": _stats(actual_prompt_tokens),
+        "actual_output_tokens": _stats(actual_output_tokens),
+        "actual_total_duration_ms": _stats(provider_durations_ms),
+        "estimated_input_tokens": _stats(estimated_input_tokens),
+        "estimated_total_context_tokens": _stats(estimated_total_tokens),
+        "compaction_attempted_count": compaction_attempted,
+        "evidence_truncated_count": evidence_truncated,
+        "overflow_fallback_count": overflow_fallbacks,
+        "token_estimates_are_not_provider_counts": True,
+    }
+
+
+def _summary(
+    results: Sequence[Mapping[str, Any]],
+    status: str,
+    *,
+    repetitions_per_case: int = 1,
+) -> dict[str, Any]:
     counts = {name: 0 for name in EXIT_CODES}
     for result in results:
         result_status = str(result.get("status"))
@@ -717,33 +1258,265 @@ def _summary(results: Sequence[Mapping[str, Any]], status: str) -> dict[str, Any
             key = str(value)
             values[key] = values.get(key, 0) + 1
         dimensions[name] = values
+    independent_classifications: dict[str, int] = {}
+    guard_classifications: dict[str, int] = {}
+    for result in results:
+        assessment = result.get("independent_evaluation")
+        if not isinstance(assessment, Mapping):
+            continue
+        classification = assessment.get("classification")
+        if classification is not None:
+            key = str(classification)
+            independent_classifications[key] = (
+                independent_classifications.get(key, 0) + 1
+            )
+        guard_classification = assessment.get("guard_classification")
+        if guard_classification is not None:
+            key = str(guard_classification)
+            guard_classifications[key] = guard_classifications.get(key, 0) + 1
     return {
         "status": status,
         "counts": counts,
         "total_cases": len(results),
         "dimensions": dimensions,
+        "independent_oracle": {
+            "classifications": independent_classifications,
+            "guard_classifications": guard_classifications,
+        },
+        "usage_metrics": aggregate_usage_metrics(results),
+        "repetitions": aggregate_repetition_results(
+            results,
+            repetitions_per_case=repetitions_per_case,
+        ),
     }
 
 
-def _blocked_payload(cases: Sequence[Mapping[str, Any]], reason: str) -> dict[str, Any]:
-    results = [
-        skip_case(
-            str(case.get("id", "unknown")),
-            reason,
-            prompt=_case_report_prompt(case),
-        )
-        for case in cases
+def _utc_timestamp() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+def _repository_root() -> Path | None:
+    candidates = [Path.cwd(), Path(__file__).resolve().parents[2]]
+    for candidate in candidates:
+        if (candidate / ".git").exists():
+            return candidate
+    return None
+
+
+def _observed_setting(
+    results: Sequence[Mapping[str, Any]],
+    name: str,
+) -> Any:
+    values: list[Any] = []
+    for result in results:
+        settings = result.get("generation_settings")
+        if not isinstance(settings, Mapping):
+            continue
+        observed = settings.get(name)
+        if not isinstance(observed, list):
+            continue
+        values.extend(value for value in observed if value is not None)
+    unique = list(dict.fromkeys(values))
+    return unique[0] if len(unique) == 1 else None
+
+
+def _thinking_policy_value(value: Any) -> str:
+    """Serialize an explicit B8 thinking policy without provider secrets."""
+
+    raw = getattr(value, "value", value)
+    return str(raw) if isinstance(raw, str) and raw else "model-default"
+
+
+def _build_evaluation_manifest(
+    *,
+    cases: Sequence[Mapping[str, Any]],
+    case_schema_version: str | None,
+    repetitions_per_case: int,
+    started_at: str,
+    ended_at: str | None,
+    settings: Settings | None,
+    static_dependencies: AdvisorStaticDependencies | None,
+    provider_metadata: Mapping[str, Any] | None,
+    results: Sequence[Mapping[str, Any]],
+    unavailable_dependencies: Sequence[str] = (),
+    case_set_loaded: bool = True,
+    selection_mode: str = "selected_cases",
+) -> dict[str, Any]:
+    prompt_hashes = [
+        prompt_hash
+        for result in results
+        for prompt_hash in result.get("prompt_hashes", [])
+        if isinstance(prompt_hash, str)
     ]
-    results = [dict(result, status="BLOCKED", skip_reason=reason) for result in results]
+    actual_models = [
+        model
+        for result in results
+        for model in result.get("actual_response_models", [])
+        if isinstance(model, str)
+    ]
+    configured_model = getattr(settings, "llm_model", None)
+    num_ctx = getattr(settings, "llm_num_ctx", None)
+    unavailable = list(unavailable_dependencies)
+    if provider_metadata:
+        unavailable.extend(
+            f"ollama_metadata:{reason}"
+            for reason in provider_metadata.get("unavailable", [])
+            if isinstance(reason, str)
+        )
+    dataset_identity = (
+        dataset_identity_from_adapter(static_dependencies.academic_data)
+        if static_dependencies is not None
+        else None
+    )
+    if settings is None:
+        thinking_policy = None
+    else:
+        policies = {
+            name: _thinking_policy_value(
+                getattr(settings, name, "model-default")
+            )
+            for name in (
+                "advisor_tool_selection_thinking",
+                "advisor_repair_thinking",
+                "advisor_final_thinking",
+            )
+        }
+        distinct_policies = list(dict.fromkeys(policies.values()))
+        thinking_policy = (
+            distinct_policies[0]
+            if len(distinct_policies) == 1
+            else ";".join(f"{name}={value}" for name, value in policies.items())
+        )
+    context_budget = None
+    if settings is not None:
+        context_budget = {
+            "mode": getattr(settings, "advisor_context_budget_mode", None),
+            "context_limit_tokens": getattr(settings, "llm_num_ctx", None),
+            "reserved_output_tokens": getattr(
+                settings, "advisor_context_reserved_output_tokens", None
+            ),
+            "max_evidence_chars": getattr(
+                settings, "advisor_context_max_evidence_chars", None
+            ),
+        }
+        context_budget = {
+            key: getattr(value, "value", value)
+            for key, value in context_budget.items()
+        }
+    return build_run_manifest(
+        repo_root=_repository_root(),
+        selected_cases=cases,
+        case_schema_version=case_schema_version,
+        repetitions=repetitions_per_case,
+        started_at=started_at,
+        ended_at=ended_at,
+        prompt_version=ADVISOR_SYSTEM_PROMPT_VERSION,
+        prompt_hashes=prompt_hashes,
+        configured_model=configured_model,
+        actual_response_models=actual_models,
+        provider_metadata=provider_metadata,
+        dataset_identity=dataset_identity,
+        num_ctx=num_ctx,
+        sampling={
+            "temperature": _observed_setting(results, "temperature"),
+            "top_p": None,
+            "top_k": None,
+            "seed": None,
+        },
+        thinking_policy=thinking_policy,
+        generation_caps={
+            "input_context_tokens": num_ctx,
+            "output_max_tokens": _observed_setting(results, "max_tokens"),
+            "tool_selection_max_tokens": getattr(
+                settings, "advisor_tool_selection_max_tokens", None
+            )
+            if settings is not None
+            else None,
+            "repair_max_tokens": getattr(settings, "advisor_repair_max_tokens", None)
+            if settings is not None
+            else None,
+            "final_max_tokens": getattr(settings, "advisor_final_max_tokens", None)
+            if settings is not None
+            else None,
+        },
+        turn_timeout_seconds=(
+            getattr(settings, "advisor_turn_timeout_seconds", None)
+            if settings is not None
+            else None
+        ),
+        context_budget=context_budget,
+        usage_metrics=aggregate_usage_metrics(results),
+        unavailable_dependencies=unavailable,
+        case_set_loaded=case_set_loaded,
+        selection_mode=selection_mode,
+    ).to_dict()
+
+
+def _blocked_payload(
+    cases: Sequence[Mapping[str, Any]],
+    reason: str,
+    *,
+    repetitions_per_case: int = 3,
+    case_schema_version: str | None = None,
+    started_at: str | None = None,
+    ended_at: str | None = None,
+    settings: Settings | None = None,
+    case_set_loaded: bool = True,
+    selection_mode: str = "unavailable",
+) -> dict[str, Any]:
+    start = started_at or _utc_timestamp()
+    end = ended_at or _utc_timestamp()
+    results: list[dict[str, Any]] = []
+    for case in cases:
+        for repetition_index in range(1, repetitions_per_case + 1):
+            result = skip_case(
+                str(case.get("id", "unknown")),
+                reason,
+                prompt=_case_report_prompt(case),
+            )
+            results.append(
+                dict(
+                    result,
+                    persona_id=_safe_synthetic_persona_id(case),
+                    status="BLOCKED",
+                    skip_reason=reason,
+                    repetition_index=repetition_index,
+                )
+            )
+    provider_metadata = {
+        "model_name": None,
+        "digest": None,
+        "runtime_version": None,
+        "unavailable": ["evaluation_blocked"],
+    }
+    manifest = _build_evaluation_manifest(
+        cases=cases,
+        case_schema_version=case_schema_version,
+        repetitions_per_case=repetitions_per_case,
+        started_at=start,
+        ended_at=end,
+        settings=settings,
+        static_dependencies=None,
+        provider_metadata=provider_metadata,
+        results=results,
+        unavailable_dependencies=[reason],
+        case_set_loaded=case_set_loaded,
+        selection_mode=selection_mode,
+    )
     return {
         "schema_version": "orchestration-live-eval-v3",
         "evaluation": "grounded-advisor-orchestration",
         "status": "BLOCKED",
-        "model": None,
-        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "model": getattr(settings, "llm_model", None),
+        "generated_at": end,
         "discovery": {"status": "unavailable", "reason": reason},
         "cases": results,
-        "summary": _summary(results, "BLOCKED"),
+        "summary": _summary(
+            results,
+            "BLOCKED",
+            repetitions_per_case=repetitions_per_case,
+        ),
+        "manifest": manifest,
     }
 
 
@@ -760,21 +1533,80 @@ def _select_cases(
     return [by_id[case_id] for case_id in case_ids]
 
 
+def resolve_evaluation_student_id(
+    cases: Sequence[Mapping[str, Any]],
+    requested_student_id: str | None = None,
+) -> str | None:
+    """Resolve one explicitly configured synthetic profile for a case batch.
+
+    The live evaluator has one trusted student scope per application instance.
+    A multi-persona batch therefore cannot be run safely as one turn.  This
+    helper keeps profile selection evaluation-only and never serializes the
+    selected identifier into a report.
+    """
+
+    persona_ids = {
+        str(case["persona_id"])
+        for case in cases
+        if isinstance(case.get("persona_id"), str)
+    }
+    if requested_student_id is None:
+        if len(persona_ids) > 1:
+            raise EvaluationBlocked(
+                "multiple synthetic profiles selected; explicit profile selection required"
+            )
+        return next(iter(persona_ids), None)
+    if persona_ids and (
+        requested_student_id not in persona_ids
+        or any(
+            case.get("persona_id") != requested_student_id
+            for case in cases
+            if isinstance(case.get("persona_id"), str)
+        )
+    ):
+        raise EvaluationBlocked("selected profile does not match the selected cases")
+    return requested_student_id
+
+
 def run_evaluation(
     cases_path: Path,
     *,
     case_ids: Sequence[str] | None = None,
+    repetitions: int = 3,
+    student_id: str | None = None,
 ) -> dict[str, Any]:
     """Run the complete live path and return a safe, bounded result payload."""
 
+    started_at = _utc_timestamp()
+    if repetitions < 1:
+        return _blocked_payload(
+            [],
+            "repetitions must be positive",
+            repetitions_per_case=3,
+            started_at=started_at,
+            case_set_loaded=False,
+        )
     try:
-        all_cases = _load_cases(cases_path)
+        case_schema_version, all_cases = _load_case_bundle(cases_path)
         cases = _select_cases(all_cases, case_ids)
+        selected_student_id = resolve_evaluation_student_id(cases, student_id)
         settings = get_settings()
     except EvaluationBlocked as error:
-        return _blocked_payload([], str(error))
+        return _blocked_payload(
+            [],
+            str(error),
+            repetitions_per_case=repetitions,
+            started_at=started_at,
+            case_set_loaded=False,
+        )
     except Exception:
-        return _blocked_payload([], "application configuration unavailable")
+        return _blocked_payload(
+            [],
+            "application configuration unavailable",
+            repetitions_per_case=repetitions,
+            started_at=started_at,
+            case_set_loaded=False,
+        )
     try:
         with TestClient(create_app()) as client:
             runtime_app = client.app
@@ -783,53 +1615,148 @@ def run_evaluation(
             discovery = _discover(
                 settings=settings,
                 static_dependencies=static_dependencies,
+                selected_student_id=selected_student_id,
             )
+            try:
+                metadata_provider = get_llm_provider(request_scope)
+                provider_metadata = collect_provider_metadata(metadata_provider)
+            except Exception:  # noqa: BLE001 - metadata cannot block live evaluation
+                provider_metadata = {
+                    "model_name": None,
+                    "digest": None,
+                    "runtime_version": None,
+                    "unavailable": ["provider_metadata_request_failed"],
+                }
             results: list[dict[str, Any]] = []
+            evaluation_blocked = False
             for case_index, case in enumerate(cases):
                 missing = _missing_prerequisites(case, discovery)
                 if missing:
-                    results.append(
-                        skip_case(
-                            str(case["id"]),
-                            "missing_prerequisite:" + ",".join(missing),
-                            prompt=_case_report_prompt(case, discovery),
+                    for repetition_index in range(1, repetitions + 1):
+                        results.append(
+                                dict(
+                                    skip_case(
+                                        str(case["id"]),
+                                        "missing_prerequisite:" + ",".join(missing),
+                                        prompt=_case_report_prompt(case, discovery),
+                                    ),
+                                    persona_id=_safe_synthetic_persona_id(case),
+                                    repetition_index=repetition_index,
+                            )
                         )
-                    )
                     continue
-                result = _run_case(
-                    request_scope=request_scope,
-                    settings=settings,
-                    static_dependencies=static_dependencies,
-                    discovery=discovery,
-                    case=case,
-                )
-                results.append(result)
-                if result["status"] == "BLOCKED":
-                    results.extend(
-                        skip_case(
-                            str(remaining_case["id"]),
-                            "previous_case_blocked",
-                            prompt=_case_report_prompt(remaining_case, discovery),
-                        )
-                        for remaining_case in cases[case_index + 1 :]
+                for repetition_index in range(1, repetitions + 1):
+                    result = _run_case(
+                        request_scope=request_scope,
+                        settings=settings,
+                        static_dependencies=static_dependencies,
+                        discovery=discovery,
+                        case=case,
+                        repetition_index=repetition_index,
                     )
+                    results.append(result)
+                    if result["status"] == "BLOCKED":
+                        for remaining_index in range(
+                            repetition_index + 1,
+                            repetitions + 1,
+                        ):
+                            results.append(
+                                dict(
+                                    skip_case(
+                                        str(case["id"]),
+                                        "previous_repetition_blocked",
+                                        prompt=_case_report_prompt(case, discovery),
+                                    ),
+                                    persona_id=_safe_synthetic_persona_id(case),
+                                    status="SKIPPED",
+                                    skip_reason="previous_repetition_blocked",
+                                    repetition_index=remaining_index,
+                                )
+                            )
+                        for remaining_case in cases[case_index + 1 :]:
+                            for remaining_index in range(1, repetitions + 1):
+                                results.append(
+                                    dict(
+                                        skip_case(
+                                            str(remaining_case["id"]),
+                                            "previous_case_blocked",
+                                            prompt=_case_report_prompt(
+                                                remaining_case,
+                                                discovery,
+                                            ),
+                                        ),
+                                        persona_id=_safe_synthetic_persona_id(
+                                            remaining_case
+                                        ),
+                                        skip_reason="previous_case_blocked",
+                                        repetition_index=remaining_index,
+                                    )
+                                )
+                        evaluation_blocked = True
+                        break
+                if evaluation_blocked:
                     break
 
             status = _aggregate_status(results)
+            ended_at = _utc_timestamp()
+            manifest = _build_evaluation_manifest(
+                cases=cases,
+                case_schema_version=case_schema_version,
+                repetitions_per_case=repetitions,
+                started_at=started_at,
+                ended_at=ended_at,
+                settings=settings,
+                static_dependencies=static_dependencies,
+                provider_metadata=provider_metadata,
+                results=results,
+                unavailable_dependencies=(
+                    ["rag:" + discovery.rag_reason]
+                    if not discovery.rag_available
+                    else []
+                ),
+                selection_mode=(
+                    "explicit_profile"
+                    if student_id is not None
+                    else "case_profile"
+                    if selected_student_id is not None
+                    else "explicit_ids"
+                    if case_ids
+                    else "all_cases"
+                ),
+            )
             return {
                 "schema_version": "orchestration-live-eval-v3",
                 "evaluation": "grounded-advisor-orchestration",
                 "status": status,
                 "model": settings.llm_model,
-                "generated_at": datetime.now(timezone.utc).isoformat(),
+                "generated_at": ended_at,
                 "discovery": _safe_discovery(discovery),
                 "cases": results,
-                "summary": _summary(results, status),
+                "summary": _summary(
+                    results,
+                    status,
+                    repetitions_per_case=repetitions,
+                ),
+                "manifest": manifest,
             }
     except EvaluationBlocked as error:
-        return _blocked_payload(cases, str(error))
+        return _blocked_payload(
+            cases,
+            str(error),
+            repetitions_per_case=repetitions,
+            case_schema_version=case_schema_version,
+            started_at=started_at,
+            settings=settings,
+        )
     except Exception:
-        return _blocked_payload(cases, "application dependency unavailable")
+        return _blocked_payload(
+            cases,
+            "application dependency unavailable",
+            repetitions_per_case=repetitions,
+            case_schema_version=case_schema_version,
+            started_at=started_at,
+            settings=settings,
+        )
 
 
 def _default_output_path() -> Path:
@@ -851,9 +1778,28 @@ def main() -> int:
         default=None,
         help="Run only the selected case ID; repeat the option for multiple cases.",
     )
+    parser.add_argument(
+        "--repetitions",
+        type=int,
+        default=3,
+        help="Run each selected case this many times (default: 3).",
+    )
+    parser.add_argument(
+        "--student-id",
+        default=None,
+        help=(
+            "Evaluation-only synthetic profile identifier. Required when the "
+            "selected cases reference more than one profile."
+        ),
+    )
     args = parser.parse_args()
 
-    payload = run_evaluation(args.cases, case_ids=args.case_id)
+    payload = run_evaluation(
+        args.cases,
+        case_ids=args.case_id,
+        repetitions=args.repetitions,
+        student_id=args.student_id,
+    )
     output_path = args.output or _default_output_path()
     try:
         output_path.parent.mkdir(parents=True, exist_ok=True)

@@ -1,0 +1,228 @@
+{
+  "students": [
+    {
+      "student_id": "SYN-R23-NEW-001",
+      "regulation": 2023,
+      "program": "CAIE",
+      "track": null,
+      "course_attempts": [],
+      "current_registrations": [],
+      "academic_snapshot": {
+        "student_id": "SYN-R23-NEW-001",
+        "regulation": 2023,
+        "program": "CAIE",
+        "gpa": 0.0,
+        "earned_credit_hours": 0,
+        "registered_credit_hours": 0,
+        "academic_level": "1",
+        "academic_standing": "NEW",
+        "track": null
+      },
+      "history_coverage": "COMPLETE",
+      "registration_coverage": "COMPLETE"
+    },
+    {
+      "student_id": "SYN-R23-PROGRESS-001",
+      "regulation": 2023,
+      "program": "CAIE",
+      "track": null,
+      "course_attempts": [
+        {
+          "student_id": "SYN-R23-PROGRESS-001",
+          "course_id": "R23:CAIE:CSE121",
+          "attempt_number": 1,
+          "term": "Fall",
+          "academic_year": 2024,
+          "status": "recorded",
+          "grade": "A",
+          "grade_points": 4.0,
+          "credits_attempted": 3,
+          "credits_earned": 3,
+          "passed": true,
+          "failed": false,
+          "withdrawn": false,
+          "repeated": false,
+          "purpose": "INITIAL",
+          "source": "synthetic_fixture"
+        },
+        {
+          "student_id": "SYN-R23-PROGRESS-001",
+          "course_id": "R23:CAIE:CSE141",
+          "attempt_number": 1,
+          "term": "Fall",
+          "academic_year": 2024,
+          "status": "recorded",
+          "grade": "B+",
+          "grade_points": 3.5,
+          "credits_attempted": 3,
+          "credits_earned": 3,
+          "passed": true,
+          "failed": false,
+          "withdrawn": false,
+          "repeated": false,
+          "purpose": "INITIAL",
+          "source": "synthetic_fixture"
+        },
+        {
+          "student_id": "SYN-R23-PROGRESS-001",
+          "course_id": "R23:CAIE:CSE221",
+          "attempt_number": 1,
+          "term": "Spring",
+          "academic_year": 2025,
+          "status": "recorded",
+          "grade": "B",
+          "grade_points": 3.0,
+          "credits_attempted": 3,
+          "credits_earned": 3,
+          "passed": true,
+          "failed": false,
+          "withdrawn": false,
+          "repeated": false,
+          "purpose": "INITIAL",
+          "source": "synthetic_fixture"
+        },
+        {
+          "student_id": "SYN-R23-PROGRESS-001",
+          "course_id": "R23:CAIE:CSE241",
+          "attempt_number": 1,
+          "term": "Spring",
+          "academic_year": 2025,
+          "status": "recorded",
+          "grade": "B",
+          "grade_points": 3.0,
+          "credits_attempted": 3,
+          "credits_earned": 3,
+          "passed": true,
+          "failed": false,
+          "withdrawn": false,
+          "repeated": false,
+          "purpose": "INITIAL",
+          "source": "synthetic_fixture"
+        }
+      ],
+      "current_registrations": [],
+      "academic_snapshot": {
+        "student_id": "SYN-R23-PROGRESS-001",
+        "regulation": 2023,
+        "program": "CAIE",
+        "gpa": 3.2,
+        "earned_credit_hours": 12,
+        "registered_credit_hours": 0,
+        "academic_level": "2",
+        "academic_standing": "GOOD",
+        "track": null
+      },
+      "history_coverage": "COMPLETE",
+      "registration_coverage": "COMPLETE"
+    },
+    {
+      "student_id": "SYN-R18-HIGH-001",
+      "regulation": 2018,
+      "program": "CESS",
+      "track": null,
+      "course_attempts": [
+        {"student_id":"SYN-R18-HIGH-001","course_id":"R18:CESS:PHM012","attempt_number":1,"term":"Fall","academic_year":2023,"status":"recorded","grade":"A","grade_points":4.0,"credits_attempted":3,"credits_earned":3,"passed":true,"failed":false,"withdrawn":false,"repeated":false,"purpose":"INITIAL","source":"synthetic_fixture"},
+        {"student_id":"SYN-R18-HIGH-001","course_id":"R18:CESS:CSE111","attempt_number":1,"term":"Fall","academic_year":2023,"status":"recorded","grade":"A","grade_points":4.0,"credits_attempted":3,"credits_earned":3,"passed":true,"failed":false,"withdrawn":false,"repeated":false,"purpose":"INITIAL","source":"synthetic_fixture"},
+        {"student_id":"SYN-R18-HIGH-001","course_id":"R18:CESS:CSE131","attempt_number":1,"term":"Spring","academic_year":2024,"status":"recorded","grade":"A","grade_points":4.0,"credits_attempted":3,"credits_earned":3,"passed":true,"failed":false,"withdrawn":false,"repeated":false,"purpose":"INITIAL","source":"synthetic_fixture"},
+        {"student_id":"SYN-R18-HIGH-001","course_id":"R18:CESS:CSE112","attempt_number":1,"term":"Spring","academic_year":2024,"status":"recorded","grade":"A-","grade_points":3.7,"credits_attempted":3,"credits_earned":3,"passed":true,"failed":false,"withdrawn":false,"repeated":false,"purpose":"INITIAL","source":"synthetic_fixture"},
+        {"student_id":"SYN-R18-HIGH-001","course_id":"R18:CESS:CSE231","attempt_number":1,"term":"Fall","academic_year":2024,"status":"recorded","grade":"A","grade_points":4.0,"credits_attempted":3,"credits_earned":3,"passed":true,"failed":false,"withdrawn":false,"repeated":false,"purpose":"INITIAL","source":"synthetic_fixture"},
+        {"student_id":"SYN-R18-HIGH-001","course_id":"R18:CESS:CSE334","attempt_number":1,"term":"Fall","academic_year":2024,"status":"recorded","grade":"A-","grade_points":3.7,"credits_attempted":3,"credits_earned":3,"passed":true,"failed":false,"withdrawn":false,"repeated":false,"purpose":"INITIAL","source":"synthetic_fixture"},
+        {"student_id":"SYN-R18-HIGH-001","course_id":"R18:CESS:CSE211","attempt_number":1,"term":"Spring","academic_year":2025,"status":"recorded","grade":"A","grade_points":4.0,"credits_attempted":3,"credits_earned":3,"passed":true,"failed":false,"withdrawn":false,"repeated":false,"purpose":"INITIAL","source":"synthetic_fixture"},
+        {"student_id":"SYN-R18-HIGH-001","course_id":"R18:CESS:CSE233","attempt_number":1,"term":"Spring","academic_year":2025,"status":"recorded","grade":"A","grade_points":4.0,"credits_attempted":3,"credits_earned":3,"passed":true,"failed":false,"withdrawn":false,"repeated":false,"purpose":"INITIAL","source":"synthetic_fixture"}
+      ],
+      "current_registrations": [],
+      "academic_snapshot": {"student_id":"SYN-R18-HIGH-001","regulation":2018,"program":"CESS","gpa":3.85,"earned_credit_hours":24,"registered_credit_hours":0,"academic_level":"4","academic_standing":"GOOD","track":null},
+      "history_coverage": "COMPLETE",
+      "registration_coverage": "COMPLETE"
+    },
+    {
+      "student_id": "SYN-R18-LOW-001",
+      "regulation": 2018,
+      "program": "CESS",
+      "track": null,
+      "course_attempts": [
+        {"student_id":"SYN-R18-LOW-001","course_id":"R18:CESS:CSE111","attempt_number":1,"term":"Fall","academic_year":2024,"status":"recorded","grade":"C","grade_points":2.0,"credits_attempted":3,"credits_earned":3,"passed":true,"failed":false,"withdrawn":false,"repeated":false,"purpose":"INITIAL","source":"synthetic_fixture"},
+        {"student_id":"SYN-R18-LOW-001","course_id":"R18:CESS:CSE131","attempt_number":1,"term":"Fall","academic_year":2024,"status":"recorded","grade":"F","grade_points":0.0,"credits_attempted":3,"credits_earned":0,"passed":false,"failed":true,"withdrawn":false,"repeated":false,"purpose":"INITIAL","source":"synthetic_fixture"},
+        {"student_id":"SYN-R18-LOW-001","course_id":"R18:CESS:CSE112","attempt_number":1,"term":"Spring","academic_year":2025,"status":"recorded","grade":"F","grade_points":0.0,"credits_attempted":3,"credits_earned":0,"passed":false,"failed":true,"withdrawn":false,"repeated":false,"purpose":"INITIAL","source":"synthetic_fixture"},
+        {"student_id":"SYN-R18-LOW-001","course_id":"R18:CESS:CSE231","attempt_number":1,"term":"Spring","academic_year":2025,"status":"withdrawn","grade":null,"grade_points":null,"credits_attempted":3,"credits_earned":0,"passed":false,"failed":false,"withdrawn":true,"repeated":false,"purpose":"INITIAL","source":"synthetic_fixture"}
+      ],
+      "current_registrations": [],
+      "academic_snapshot": {"student_id":"SYN-R18-LOW-001","regulation":2018,"program":"CESS","gpa":1.7,"earned_credit_hours":3,"registered_credit_hours":0,"academic_level":"2","academic_standing":"ACADEMIC_WARNING","track":null},
+      "history_coverage": "COMPLETE",
+      "registration_coverage": "COMPLETE"
+    },
+    {
+      "student_id": "SYN-R23-REPEAT-001",
+      "regulation": 2023,
+      "program": "CAIE",
+      "track": null,
+      "course_attempts": [
+        {"student_id":"SYN-R23-REPEAT-001","course_id":"R23:CAIE:CSE121","attempt_number":1,"term":"Fall","academic_year":2024,"status":"recorded","grade":"F","grade_points":0.0,"credits_attempted":3,"credits_earned":0,"passed":false,"failed":true,"withdrawn":false,"repeated":false,"purpose":"INITIAL","source":"synthetic_fixture"},
+        {"student_id":"SYN-R23-REPEAT-001","course_id":"R23:CAIE:CSE121","attempt_number":2,"term":"Spring","academic_year":2025,"status":"recorded","grade":"B","grade_points":3.0,"credits_attempted":3,"credits_earned":3,"passed":true,"failed":false,"withdrawn":false,"repeated":true,"purpose":"REPEAT","source":"synthetic_fixture"},
+        {"student_id":"SYN-R23-REPEAT-001","course_id":"R23:CAIE:CSE141","attempt_number":1,"term":"Spring","academic_year":2025,"status":"recorded","grade":"B+","grade_points":3.5,"credits_attempted":3,"credits_earned":3,"passed":true,"failed":false,"withdrawn":false,"repeated":false,"purpose":"INITIAL","source":"synthetic_fixture"}
+      ],
+      "current_registrations": [],
+      "academic_snapshot": {"student_id":"SYN-R23-REPEAT-001","regulation":2023,"program":"CAIE","gpa":2.5,"earned_credit_hours":6,"registered_credit_hours":0,"academic_level":"2","academic_standing":"GOOD","track":null},
+      "history_coverage": "COMPLETE",
+      "registration_coverage": "COMPLETE"
+    },
+    {
+      "student_id": "SYN-R23-CURRENT-001",
+      "regulation": 2023,
+      "program": "CAIE",
+      "track": null,
+      "course_attempts": [
+        {"student_id":"SYN-R23-CURRENT-001","course_id":"R23:CAIE:CSE121","attempt_number":1,"term":"Fall","academic_year":2024,"status":"recorded","grade":"A-","grade_points":3.7,"credits_attempted":3,"credits_earned":3,"passed":true,"failed":false,"withdrawn":false,"repeated":false,"purpose":"INITIAL","source":"synthetic_fixture"},
+        {"student_id":"SYN-R23-CURRENT-001","course_id":"R23:CAIE:CSE141","attempt_number":1,"term":"Fall","academic_year":2024,"status":"recorded","grade":"B+","grade_points":3.5,"credits_attempted":3,"credits_earned":3,"passed":true,"failed":false,"withdrawn":false,"repeated":false,"purpose":"INITIAL","source":"synthetic_fixture"}
+      ],
+      "current_registrations": [
+        {"student_id":"SYN-R23-CURRENT-001","course_id":"R23:CAIE:CSE221","term":"Spring","academic_year":2025,"registration_status":"ACTIVE"},
+        {"student_id":"SYN-R23-CURRENT-001","course_id":"R23:CAIE:CSE241","term":"Spring","academic_year":2025,"registration_status":"ACTIVE"}
+      ],
+      "academic_snapshot": {"student_id":"SYN-R23-CURRENT-001","regulation":2023,"program":"CAIE","gpa":3.6,"earned_credit_hours":6,"registered_credit_hours":6,"academic_level":"2","academic_standing":"GOOD","track":null},
+      "history_coverage": "COMPLETE",
+      "registration_coverage": "COMPLETE"
+    },
+    {
+      "student_id": "SYN-R18-PARTIAL-001",
+      "regulation": 2018,
+      "program": "CESS",
+      "track": null,
+      "course_attempts": [
+        {"student_id":"SYN-R18-PARTIAL-001","course_id":"R18:CESS:CSE111","attempt_number":1,"term":"Fall","academic_year":2024,"status":"recorded","grade":"B","grade_points":3.0,"credits_attempted":3,"credits_earned":3,"passed":true,"failed":false,"withdrawn":false,"repeated":false,"purpose":"INITIAL","source":"synthetic_fixture"}
+      ],
+      "current_registrations": [
+        {"student_id":"SYN-R18-PARTIAL-001","course_id":"R18:CESS:CSE131","term":"Spring","academic_year":2025,"registration_status":"ACTIVE"}
+      ],
+      "academic_snapshot": {"student_id":"SYN-R18-PARTIAL-001","regulation":2018,"program":"CESS","gpa":2.4,"earned_credit_hours":3,"registered_credit_hours":3,"academic_level":"2","academic_standing":"UNKNOWN","track":null},
+      "history_coverage": "PARTIAL",
+      "registration_coverage": "PARTIAL"
+    },
+    {
+      "student_id": "SYN-R23-CLOSE-001",
+      "regulation": 2023,
+      "program": "CAIE",
+      "track": null,
+      "course_attempts": [
+        {"student_id":"SYN-R23-CLOSE-001","course_id":"R23:CAIE:CSE121","attempt_number":1,"term":"Fall","academic_year":2022,"status":"recorded","grade":"A","grade_points":4.0,"credits_attempted":3,"credits_earned":3,"passed":true,"failed":false,"withdrawn":false,"repeated":false,"purpose":"INITIAL","source":"synthetic_fixture"},
+        {"student_id":"SYN-R23-CLOSE-001","course_id":"R23:CAIE:CSE141","attempt_number":1,"term":"Fall","academic_year":2022,"status":"recorded","grade":"A-","grade_points":3.7,"credits_attempted":3,"credits_earned":3,"passed":true,"failed":false,"withdrawn":false,"repeated":false,"purpose":"INITIAL","source":"synthetic_fixture"},
+        {"student_id":"SYN-R23-CLOSE-001","course_id":"R23:CAIE:CSE221","attempt_number":1,"term":"Spring","academic_year":2023,"status":"recorded","grade":"A","grade_points":4.0,"credits_attempted":3,"credits_earned":3,"passed":true,"failed":false,"withdrawn":false,"repeated":false,"purpose":"INITIAL","source":"synthetic_fixture"},
+        {"student_id":"SYN-R23-CLOSE-001","course_id":"R23:CAIE:CSE241","attempt_number":1,"term":"Spring","academic_year":2023,"status":"recorded","grade":"A-","grade_points":3.7,"credits_attempted":3,"credits_earned":3,"passed":true,"failed":false,"withdrawn":false,"repeated":false,"purpose":"INITIAL","source":"synthetic_fixture"},
+        {"student_id":"SYN-R23-CLOSE-001","course_id":"R23:CAIE:CSE243","attempt_number":1,"term":"Fall","academic_year":2023,"status":"recorded","grade":"B+","grade_points":3.5,"credits_attempted":3,"credits_earned":3,"passed":true,"failed":false,"withdrawn":false,"repeated":false,"purpose":"INITIAL","source":"synthetic_fixture"},
+        {"student_id":"SYN-R23-CLOSE-001","course_id":"R23:CAIE:CSE281","attempt_number":1,"term":"Fall","academic_year":2023,"status":"recorded","grade":"A","grade_points":4.0,"credits_attempted":3,"credits_earned":3,"passed":true,"failed":false,"withdrawn":false,"repeated":false,"purpose":"INITIAL","source":"synthetic_fixture"},
+        {"student_id":"SYN-R23-CLOSE-001","course_id":"R23:CAIE:CSE322","attempt_number":1,"term":"Spring","academic_year":2024,"status":"recorded","grade":"B+","grade_points":3.5,"credits_attempted":3,"credits_earned":3,"passed":true,"failed":false,"withdrawn":false,"repeated":false,"purpose":"INITIAL","source":"synthetic_fixture"},
+        {"student_id":"SYN-R23-CLOSE-001","course_id":"R23:CAIE:CSE341","attempt_number":1,"term":"Spring","academic_year":2024,"status":"recorded","grade":"A-","grade_points":3.7,"credits_attempted":3,"credits_earned":3,"passed":true,"failed":false,"withdrawn":false,"repeated":false,"purpose":"INITIAL","source":"synthetic_fixture"},
+        {"student_id":"SYN-R23-CLOSE-001","course_id":"R23:CAIE:CSE361","attempt_number":1,"term":"Fall","academic_year":2024,"status":"recorded","grade":"B+","grade_points":3.5,"credits_attempted":3,"credits_earned":3,"passed":true,"failed":false,"withdrawn":false,"repeated":false,"purpose":"INITIAL","source":"synthetic_fixture"},
+        {"student_id":"SYN-R23-CLOSE-001","course_id":"R23:CAIE:CSE392","attempt_number":1,"term":"Fall","academic_year":2024,"status":"recorded","grade":"A","grade_points":4.0,"credits_attempted":3,"credits_earned":3,"passed":true,"failed":false,"withdrawn":false,"repeated":false,"purpose":"INITIAL","source":"synthetic_fixture"},
+        {"student_id":"SYN-R23-CLOSE-001","course_id":"R23:CAIE:CSE421","attempt_number":1,"term":"Spring","academic_year":2025,"status":"recorded","grade":"A-","grade_points":3.7,"credits_attempted":3,"credits_earned":3,"passed":true,"failed":false,"withdrawn":false,"repeated":false,"purpose":"INITIAL","source":"synthetic_fixture"},
+        {"student_id":"SYN-R23-CLOSE-001","course_id":"R23:CAIE:CSE441","attempt_number":1,"term":"Spring","academic_year":2025,"status":"recorded","grade":"B+","grade_points":3.5,"credits_attempted":3,"credits_earned":3,"passed":true,"failed":false,"withdrawn":false,"repeated":false,"purpose":"INITIAL","source":"synthetic_fixture"}
+      ],
+      "current_registrations": [
+        {"student_id":"SYN-R23-CLOSE-001","course_id":"R23:CAIE:CSE493","term":"Fall","academic_year":2025,"registration_status":"ACTIVE"}
+      ],
+      "academic_snapshot": {"student_id":"SYN-R23-CLOSE-001","regulation":2023,"program":"CAIE","gpa":3.45,"earned_credit_hours":36,"registered_credit_hours":3,"academic_level":"4","academic_standing":"GOOD","track":null},
+      "history_coverage": "COMPLETE",
+      "registration_coverage": "COMPLETE"
+    }
+  ]
+}

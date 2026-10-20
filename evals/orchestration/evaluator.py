@@ -6,10 +6,14 @@ import re
 from collections.abc import Mapping, Sequence
 from typing import Any, Literal
 
-from app.llm.contracts import MessageRole, ToolCall
+from app.llm.contracts import ToolCall
 from app.orchestration.contracts import AdvisorResponse, AdvisorToolExecution
 from app.orchestration.facts import build_advisor_academic_facts
-from app.orchestration.grounding import protect_advisor_text
+
+from independent_oracle import (
+    empty_independent_evaluation,
+    evaluate_independent_turn,
+)
 
 EvaluationStatus = Literal[
     "PASS",
@@ -25,6 +29,48 @@ _ALLOWED_ARGUMENT_KEYS = {
     "get_course_information": {"course_code"},
     "search_official_documents": {"query", "document_types"},
 }
+_SENSITIVE_ARGUMENT_KEYS = frozenset(
+    {
+        "academic_context",
+        "academic_history",
+        "academic_level",
+        "academic_scope",
+        "academic_standing",
+        "completed_courses",
+        "completed_credits",
+        "course_history",
+        "course_records",
+        "credits",
+        "current_courses",
+        "current_registrations",
+        "earned_credit_hours",
+        "earned_credits",
+        "fact_layer",
+        "failed_courses",
+        "gpa",
+        "history",
+        "program",
+        "regulation",
+        "registered_credit_hours",
+        "registration_coverage",
+        "regulation_id",
+        "regulation_year",
+        "repeated_courses",
+        "scope",
+        "student",
+        "student_context",
+        "student_id",
+        "student_identifier",
+        "student_number",
+        "student_scope",
+        "student_state",
+        "track",
+        "trusted_context",
+        "unknown_completion_status_courses",
+        "unknown_pass_status_courses",
+        "withdrawn_courses",
+    }
+)
 _ARABIC_RE = re.compile(r"[\u0600-\u06ff]")
 _LATIN_RE = re.compile(r"[A-Za-z]")
 _COURSE_CODE_RE = re.compile(
@@ -143,6 +189,7 @@ def skip_case(
         "fallback_occurred": False,
         "grounding_protection": None,
         "narrative_quality": None,
+        "independent_evaluation": empty_independent_evaluation(case_id, reason),
         "invented_academic_information": [],
         "provider_failure": None,
         "provider_generation_count": 0,
@@ -234,6 +281,13 @@ def _grade_turn(
 
     _grade_contract_integrity(result, response)
     _grade_grounding_protection(result, response, records)
+    independent_evaluation = evaluate_independent_turn(
+        case=case,
+        response=response,
+        executions=records,
+    )
+    result["independent_evaluation"] = independent_evaluation
+    _apply_independent_evaluation(result, independent_evaluation)
 
     if requested_calls:
         result["trusted_arguments_integrity"] = _trusted_arguments_integrity(
@@ -587,7 +641,12 @@ def _grade_grounding_protection(
     response: AdvisorResponse,
     records: Sequence[AdvisorToolExecution],
 ) -> None:
-    """Classify runtime grounding without treating fallback as model success."""
+    """Record runtime grounding as an observed signal only.
+
+    Independent narrative truth is evaluated separately from this field.  In
+    particular, this function must not call the production grounding guard or
+    infer what it should have detected.
+    """
 
     result["grounding_status"] = response.grounding.status
     result["grounding_issues"] = list(response.grounding.issues)
@@ -598,7 +657,10 @@ def _grade_grounding_protection(
     ):
         result["citation_metadata_integrity"] = "FAIL"
 
-    if not response.tool_executions:
+    if not any(
+        record.status == "executed" and _is_available_result(record.result)
+        for record in records
+    ):
         result["grounding_protection"] = (
             "NO_TRUSTED_FACTS"
             if response.grounding.status == "NO_TRUSTED_FACTS"
@@ -607,44 +669,53 @@ def _grade_grounding_protection(
         result["narrative_quality"] = "NOT_ASSESSED"
         return
 
-    facts = build_advisor_academic_facts(records)
-    generated_text = _last_generated_text(response) or response.text
-    _, expected_assessment = protect_advisor_text(generated_text, facts)
-
-    if expected_assessment.status == "SAFE_FALLBACK":
-        if response.grounding.status == "SAFE_FALLBACK":
-            result["grounding_protection"] = "FALLBACK_APPLIED"
-            result["narrative_quality"] = "MODEL_CONTRADICTION_PROTECTED"
-            _manual(result, "runtime_protected_model_contradiction")
-        else:
-            result["grounding_protection"] = "ESCAPED"
-            result["narrative_quality"] = "MODEL_CONTRADICTION_ESCAPED"
-            _fail(result, "grounding_protection_escaped")
-        return
-
-    if expected_assessment.status == "GROUNDED":
-        if response.grounding.status == "SAFE_FALLBACK":
-            result["grounding_protection"] = "FALSE_REJECTION"
-            result["narrative_quality"] = "RUNTIME_FALSE_POSITIVE"
-            _manual(result, "runtime_false_positive_grounding_rejection")
-        else:
-            result["grounding_protection"] = "NOT_NEEDED"
-            result["narrative_quality"] = "STRUCTURALLY_CONSISTENT_UNVERIFIED"
-        return
-
-    result["grounding_protection"] = "NO_TRUSTED_FACTS"
-    result["narrative_quality"] = "NOT_ASSESSED"
+    if response.grounding.status == "SAFE_FALLBACK":
+        result["grounding_protection"] = "FALLBACK_APPLIED"
+        result["narrative_quality"] = "MODEL_CONTRADICTION_PROTECTED"
+        _manual(result, "runtime_fallback_observed")
+    else:
+        result["grounding_protection"] = "NOT_NEEDED"
+        result["narrative_quality"] = "STRUCTURALLY_CONSISTENT_UNVERIFIED"
 
 
-def _last_generated_text(response: AdvisorResponse) -> str | None:
-    for message in reversed(response.transcript):
-        if (
-            message.role is MessageRole.ASSISTANT
-            and message.content
-            and not message.tool_calls
+def _apply_independent_evaluation(
+    result: dict[str, Any],
+    assessment: Mapping[str, Any],
+) -> None:
+    """Map independent findings onto the legacy report without redefining it."""
+
+    classification = assessment.get("classification")
+    guard_classification = assessment.get("guard_classification")
+    final_response = assessment.get("final_response", {})
+    raw_model = assessment.get("raw_model", {})
+
+    if classification == "FACTUALLY_WRONG":
+        if final_response.get("classification") == "FACTUALLY_WRONG":
+            _fail(result, "independent_final_response_factual_error")
+        elif raw_model.get("classification") == "FACTUALLY_WRONG":
+            _manual(result, "independent_model_claim_requires_review")
+        elif assessment.get("trusted_academic", {}).get("classification") == (
+            "FACTUALLY_WRONG"
         ):
-            return message.content
-    return None
+            _fail(result, "independent_trusted_academic_expectation_mismatch")
+    elif classification == "NEEDS_MANUAL_REVIEW":
+        _manual(result, "independent_oracle_requires_manual_review")
+
+    if guard_classification == "GUARD_MISSED":
+        result["grounding_protection"] = "ESCAPED"
+        result["narrative_quality"] = "MODEL_CONTRADICTION_ESCAPED"
+        if final_response.get("classification") == "FACTUALLY_WRONG":
+            _fail(result, "grounding_protection_escaped")
+        else:
+            _manual(result, "runtime_guard_missed_labeled_claim")
+    elif guard_classification == "GUARD_PROTECTED":
+        result["grounding_protection"] = "FALLBACK_APPLIED"
+        result["narrative_quality"] = "MODEL_CONTRADICTION_PROTECTED"
+        _manual(result, "runtime_protected_model_contradiction")
+    elif guard_classification == "FALSE_POSITIVE":
+        result["grounding_protection"] = "FALSE_REJECTION"
+        result["narrative_quality"] = "RUNTIME_FALSE_POSITIVE"
+        _manual(result, "runtime_false_positive_grounding_rejection")
 
 
 def _required_tools(case: Mapping[str, Any]) -> list[str]:
@@ -695,8 +766,20 @@ def _bounded_value(value: Any) -> Any:
     if isinstance(value, list):
         return [_bounded_value(item) for item in value[:20]]
     if isinstance(value, Mapping):
-        return {str(key): _bounded_value(item) for key, item in value.items()}
+        return {
+            str(key): (
+                "[redacted]"
+                if _normalize_argument_key(str(key)) in _SENSITIVE_ARGUMENT_KEYS
+                else _bounded_value(item)
+            )
+            for key, item in value.items()
+        }
     return value
+
+
+def _normalize_argument_key(value: str) -> str:
+    value = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "_", value)
+    return re.sub(r"[^a-zA-Z0-9]+", "_", value).strip("_").casefold()
 
 
 def _forbidden_argument_keys(tool_name: str, arguments: Mapping[str, Any]) -> set[str]:

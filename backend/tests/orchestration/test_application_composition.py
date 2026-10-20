@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import shutil
 from pathlib import Path
 from typing import Any
 
@@ -20,6 +21,9 @@ from app.orchestration.composition import (
     build_advisor_static_dependencies,
 )
 from app.orchestration.contracts import AdvisorRequest
+from app.planning.repositories.adapters.academic_data_fingerprint import (
+    fingerprint_academic_dataset,
+)
 from app.rag import provider as rag_provider
 from app.rag.embeddings.hash_test_provider import HashTestEmbeddingProvider
 from app.rag.models.domain import ChunkDraft, DocumentMetadata, StoredChunk
@@ -64,7 +68,7 @@ def _settings() -> Settings:
     root = _repo_root()
     return Settings(
         _env_file=None,
-        academic_data_foundation_path=root / "data" / "academic_foundation",
+        academic_data_path=root / "data" / "academic",
         student_data_path=root / "data" / "students" / "students.json",
     )
 
@@ -425,11 +429,96 @@ def test_composed_orchestrator_executes_real_request_scoped_rag(
 def test_composition_fails_closed_when_academic_data_is_missing(tmp_path: Path) -> None:
     settings = Settings(
         _env_file=None,
-        academic_data_foundation_path=tmp_path / "missing-academic-data",
+        academic_data_path=tmp_path / "missing-academic-data",
         student_data_path=_settings().student_data_path,
     )
 
-    with pytest.raises(ToolCompositionError):
+    with pytest.raises(
+        ToolCompositionError,
+        match="normalized development dataset unavailable",
+    ):
+        build_advisor_static_dependencies(settings)
+
+
+def test_composition_uses_tracked_normalized_dataset_identity() -> None:
+    settings = Settings(
+        _env_file=None,
+        student_data_path=_settings().student_data_path,
+    )
+
+    static = build_advisor_static_dependencies(settings)
+
+    assert static.academic_data.source_mode.value == "NORMALIZED_DEVELOPMENT"
+    assert static.academic_data.dataset_version is not None
+    assert static.academic_data.dataset_version.version == (
+        "academic-data-normalized-development"
+    )
+    assert len(static.academic_data.dataset_version.revision or "") == 64
+    assert static.academic_data.dataset_version.source == "normalized"
+    assert (
+        static.planning_service._engine.eligibility_service.rule_evaluator.dataset_version
+        == static.academic_data.dataset_version
+    )
+
+
+def test_composition_accepts_explicit_external_normalized_package(
+    tmp_path: Path,
+) -> None:
+    external_package = tmp_path / "external-foundation"
+    shutil.copytree(
+        _repo_root() / "data" / "academic" / "normalized",
+        external_package / "normalized",
+    )
+    settings = Settings(
+        _env_file=None,
+        academic_data_path=external_package,
+        student_data_path=_settings().student_data_path,
+    )
+
+    static = build_advisor_static_dependencies(settings)
+
+    assert static.academic_data.source_mode.value == "NORMALIZED_DEVELOPMENT"
+    assert static.academic_data.dataset_version is not None
+    assert static.academic_data.dataset_version.revision == (
+        fingerprint_academic_dataset(external_package / "normalized")
+    )
+
+
+def test_repeated_composition_keeps_stable_dataset_identity() -> None:
+    first = build_advisor_static_dependencies(
+        Settings(
+            _env_file=None,
+            student_data_path=_settings().student_data_path,
+        )
+    )
+    second = build_advisor_static_dependencies(
+        Settings(
+            _env_file=None,
+            student_data_path=_settings().student_data_path,
+        )
+    )
+
+    assert first.academic_data.dataset_version == second.academic_data.dataset_version
+
+
+def test_composition_does_not_fall_back_to_verified_only_package(
+    tmp_path: Path,
+) -> None:
+    verified_only_package = tmp_path / "verified-only"
+    shutil.copytree(
+        _repo_root() / "data" / "academic" / "normalized",
+        verified_only_package / "verified",
+    )
+    settings = Settings(
+        _env_file=None,
+        academic_data_path=verified_only_package,
+        student_data_path=_settings().student_data_path,
+    )
+
+    with pytest.raises(
+        ToolCompositionError,
+        match="normalized development dataset unavailable",
+    ):
         build_advisor_static_dependencies(settings)
 
 

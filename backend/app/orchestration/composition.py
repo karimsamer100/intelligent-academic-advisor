@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from app.core.config import Settings
@@ -25,12 +26,16 @@ from app.planning.rules.evaluator import RuleEvaluator
 from app.services.llm_service import LLMService
 from app.services.planning_service import PlanningService
 from app.services.rag_service import RAGService
+from app.llm.context_budget import ContextBudgetDecision, ContextBudgetPolicy
 from app.tools.degree_audit import AcademicAuditDataSource
 from app.tools.errors import ToolCompositionError
 from app.tools.factory import build_academic_tool_registry
 from app.tools.registry import ToolRegistry
 
-from app.orchestration.orchestrator import AdvisorOrchestrator
+from app.orchestration.orchestrator import (
+    AdvisorOrchestrationLimits,
+    AdvisorOrchestrator,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -68,23 +73,35 @@ def build_advisor_static_dependencies(
 
     if not isinstance(settings, Settings):
         raise TypeError("settings must be a Settings instance")
-    if settings.academic_data_foundation_path is None:
-        raise ToolCompositionError()
+    academic_data_path = settings.resolved_academic_data_path
 
     try:
         load_result = JsonAcademicDataAdapter.load(
             AcademicDataConfig(
-                package_root=settings.academic_data_foundation_path,
+                package_root=academic_data_path,
                 source_mode=AcademicDataSourceMode.NORMALIZED_DEVELOPMENT,
                 requested_execution_mode=ExecutionMode.DEVELOPMENT,
             )
         )
-    except (OSError, TypeError, ValueError):
-        raise ToolCompositionError() from None
+    except (OSError, TypeError, ValueError) as exc:
+        raise ToolCompositionError(
+            f"failed to load normalized development dataset at "
+            f"{academic_data_path}: {exc}"
+        ) from None
 
     academic_data = load_result.value
     if academic_data is None:
-        raise ToolCompositionError()
+        diagnostics = "; ".join(
+            f"{diagnostic.code.value}: {diagnostic.detail}"
+            for diagnostic in load_result.diagnostics
+            if diagnostic.detail
+        )
+        detail = (
+            f"normalized development dataset unavailable at {academic_data_path}"
+        )
+        if diagnostics:
+            detail = f"{detail}; {diagnostics}"
+        raise ToolCompositionError(detail)
 
     dataset_version = load_result.dataset_version or DatasetVersion(
         "academic-data-normalized-development",
@@ -112,6 +129,9 @@ def build_advisor_application(
     rag_service: RAGService,
     student_repository: StudentRepository,
     academic_data: AcademicAuditDataSource,
+    orchestration_limits: AdvisorOrchestrationLimits | None = None,
+    context_budget_policy: ContextBudgetPolicy | None = None,
+    context_observer: Callable[[ContextBudgetDecision], None] | None = None,
 ) -> AdvisorApplication:
     """Compose the existing services into one grounded advisor boundary.
 
@@ -137,7 +157,13 @@ def build_advisor_application(
         student_repository=student_repository,
         academic_data=academic_data,
     )
-    orchestrator = AdvisorOrchestrator(llm_service, tool_registry)
+    orchestrator = AdvisorOrchestrator(
+        llm_service,
+        tool_registry,
+        limits=orchestration_limits,
+        context_policy=context_budget_policy,
+        context_observer=context_observer,
+    )
     return AdvisorApplication(
         llm_service=llm_service,
         planning_service=planning_service,

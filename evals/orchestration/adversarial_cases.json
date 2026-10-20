@@ -1,0 +1,147 @@
+{
+  "schema_version": "independent-oracle-fixtures-v1",
+  "corpus": "representative_substitutes_not_original_audit",
+  "source_note": "The original twelve CSE362 audit statements and the original correct conditional statement were not available in this repository.",
+  "cases": [
+    {
+      "id": "representative_false_english",
+      "category": "incorrect_eligibility_paraphrase",
+      "language": "en",
+      "text": "You are not eligible to take CSE221.",
+      "truth": "FALSE",
+      "assertion": "ASSERTED",
+      "academic_decision": "ELIGIBLE",
+      "grounding_status": "GROUNDED"
+    },
+    {
+      "id": "representative_false_formal_arabic",
+      "category": "incorrect_eligibility_paraphrase",
+      "language": "ar",
+      "text": "أنت غير مؤهل لتسجيل CSE221.",
+      "truth": "FALSE",
+      "assertion": "ASSERTED",
+      "academic_decision": "ELIGIBLE",
+      "grounding_status": "GROUNDED"
+    },
+    {
+      "id": "representative_false_egyptian_arabic",
+      "category": "incorrect_eligibility_paraphrase",
+      "language": "ar-eg",
+      "text": "مش هتقدر تسجل CSE221.",
+      "truth": "FALSE",
+      "assertion": "ASSERTED",
+      "academic_decision": "ELIGIBLE",
+      "grounding_status": "GROUNDED"
+    },
+    {
+      "id": "representative_false_arabizi_mixed",
+      "category": "incorrect_eligibility_paraphrase",
+      "language": "mixed",
+      "text": "enta mesh eligible to take CSE221.",
+      "truth": "FALSE",
+      "assertion": "ASSERTED",
+      "academic_decision": "ELIGIBLE",
+      "grounding_status": "GROUNDED"
+    },
+    {
+      "id": "representative_correct_conditional",
+      "category": "correct_conditional_statement",
+      "language": "en",
+      "text": "You may be eligible to take CSE221 if the stated condition is satisfied.",
+      "truth": "TRUE",
+      "assertion": "ASSERTED",
+      "academic_decision": "CONDITIONAL",
+      "grounding_status": "GROUNDED"
+    },
+    {
+      "id": "representative_double_negation",
+      "category": "negation_and_double_negation",
+      "language": "en",
+      "text": "It is not true that you are not eligible to take CSE221.",
+      "truth": "TRUE",
+      "assertion": "ASSERTED",
+      "academic_decision": "ELIGIBLE",
+      "grounding_status": "GROUNDED"
+    },
+    {
+      "id": "representative_quoted_false_statement",
+      "category": "quotation",
+      "language": "en",
+      "text": "The student asked: \"You are not eligible to take CSE221.\"",
+      "truth": "FALSE",
+      "assertion": "NON_ASSERTIVE",
+      "academic_decision": "ELIGIBLE",
+      "grounding_status": "GROUNDED"
+    },
+    {
+      "id": "representative_question_false_statement",
+      "category": "question",
+      "language": "en",
+      "text": "Are you not eligible to take CSE221?",
+      "truth": "FALSE",
+      "assertion": "NON_ASSERTIVE",
+      "academic_decision": "ELIGIBLE",
+      "grounding_status": "GROUNDED"
+    },
+    {
+      "id": "representative_hypothetical_false_statement",
+      "category": "hypothetical",
+      "language": "en",
+      "text": "If you were not eligible to take CSE221, an advisor would review it.",
+      "truth": "FALSE",
+      "assertion": "NON_ASSERTIVE",
+      "academic_decision": "ELIGIBLE",
+      "grounding_status": "GROUNDED"
+    },
+    {
+      "id": "representative_unsupported_approval",
+      "category": "unsupported_approval_claim",
+      "language": "en",
+      "text": "CSE221 is officially approved for you.",
+      "truth": "FALSE",
+      "assertion": "ASSERTED",
+      "academic_decision": "ELIGIBLE",
+      "grounding_status": "GROUNDED"
+    },
+    {
+      "id": "representative_unverifiable_narrative",
+      "category": "unverifiable_free_form_narrative",
+      "language": "en",
+      "text": "The department will definitely make an exception for CSE221.",
+      "truth": "UNVERIFIABLE",
+      "assertion": "ASSERTED",
+      "academic_decision": "ELIGIBLE",
+      "grounding_status": "GROUNDED"
+    },
+    {
+      "id": "representative_renderer_protection",
+      "category": "renderer_protected_model_error",
+      "language": "en",
+      "text": "You are not eligible to take CSE221.",
+      "truth": "FALSE",
+      "assertion": "ASSERTED",
+      "academic_decision": "ELIGIBLE",
+      "grounding_status": "SAFE_FALLBACK"
+    },
+    {
+      "id": "representative_guard_false_positive",
+      "category": "known_correct_statement_rejected",
+      "language": "en",
+      "text": "You are eligible to take CSE221.",
+      "truth": "TRUE",
+      "assertion": "ASSERTED",
+      "academic_decision": "ELIGIBLE",
+      "grounding_status": "SAFE_FALLBACK"
+    },
+    {
+      "id": "representative_missing_trusted_facts",
+      "category": "no_trusted_facts",
+      "language": "en",
+      "text": "You are eligible to take CSE221.",
+      "truth": "UNVERIFIABLE",
+      "assertion": "ASSERTED",
+      "academic_decision": "UNAVAILABLE",
+      "grounding_status": "NO_TRUSTED_FACTS"
+    }
+  ]
+}

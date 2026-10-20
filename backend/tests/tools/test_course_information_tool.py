@@ -31,7 +31,11 @@ from app.planning.repositories.adapters.student_json_repository import (
 from app.planning.domain.rules import AcademicRule
 from app.tools.context import ToolExecutionContext
 from app.tools.course_information import GetCourseInformationTool
-from app.tools.errors import ToolArgumentValidationError, ToolContextRequiredError
+from app.tools.errors import (
+    ToolArgumentValidationError,
+    ToolContextRequiredError,
+    ToolCourseNotFoundError,
+)
 from app.tools.projections import _course_information_is_authoritative
 
 
@@ -213,8 +217,7 @@ def _tool(
             program=program,
             course_attempts=course_attempts,
         ),
-        academic_data=academic_data
-        or FakeAcademicData((_course(),), _rule_set()),
+        academic_data=academic_data or FakeAcademicData((_course(),), _rule_set()),
     )
 
 
@@ -265,6 +268,23 @@ def test_cse221_returns_scoped_static_course_information(tmp_path) -> None:
     assert result["authoritative"] is False
     assert "decision" not in result
     assert "requires_human_review" not in result
+
+
+def test_unknown_course_is_distinguished_from_incomplete_course_coverage(
+    tmp_path,
+) -> None:
+    tool = _tool(
+        tmp_path,
+        academic_data=FakeAcademicData((), _rule_set()),
+    )
+
+    with pytest.raises(ToolCourseNotFoundError) as error:
+        tool.execute(
+            {"course_code": "CSE9999"},
+            ToolExecutionContext(student_id="student-001"),
+        )
+
+    assert error.value.course_code == "CSE9999"
 
 
 def test_complete_empty_rule_set_is_not_complete_course_information(
@@ -544,9 +564,7 @@ def test_trusted_regulation_and_program_scope_is_preserved(
     )
 
     assert result["course"]["identity"] == identity
-    assert result["course"]["regulation"] == (
-        "R23" if regulation == 2023 else "R18"
-    )
+    assert result["course"]["regulation"] == ("R23" if regulation == 2023 else "R18")
 
 
 def test_missing_context_and_argument_overrides_are_rejected(tmp_path) -> None:

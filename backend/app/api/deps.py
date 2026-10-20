@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.db.session import get_db
+from app.llm.context_budget import ContextBudgetPolicy
 from app.llm.interface import LLMProvider
 from app.llm.providers.ollama import OllamaProvider
 from app.orchestration.composition import (
@@ -16,6 +17,7 @@ from app.orchestration.composition import (
     build_advisor_static_dependencies,
 )
 from app.orchestration.orchestrator import AdvisorOrchestrator
+from app.orchestration.orchestrator import AdvisorOrchestrationLimits
 from app.rag import provider as rag_provider
 from app.rag.interface import Retriever
 from app.repositories.health_repository import HealthRepository
@@ -84,12 +86,15 @@ def get_advisor_application(
 ) -> AdvisorApplication:
     """Compose one request boundary around static and request-scoped services."""
 
+    settings = get_settings()
     return build_advisor_application(
         llm_service=llm_service,
         planning_service=static_dependencies.planning_service,
         rag_service=rag_service,
         student_repository=static_dependencies.student_repository,
         academic_data=static_dependencies.academic_data,
+        orchestration_limits=AdvisorOrchestrationLimits.from_settings(settings),
+        context_budget_policy=ContextBudgetPolicy.from_settings(settings),
     )
 
 

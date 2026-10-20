@@ -18,7 +18,11 @@ from app.planning.repositories.student_repository import StudentRepository
 from app.services.planning_service import PlanningService
 from app.tools.context import ToolExecutionContext, resolve_student_state
 from app.tools.course_codes import normalize_course_code
-from app.tools.errors import ToolArgumentValidationError, ToolDataUnavailableError
+from app.tools.errors import (
+    ToolAcademicDataIncompleteError,
+    ToolCourseNotFoundError,
+    ToolMalformedCourseCodeError,
+)
 from app.tools.interface import AcademicTool
 from app.tools.projections import project_eligibility
 
@@ -80,21 +84,23 @@ class CheckCourseEligibilityTool(AcademicTool[CheckCourseEligibilityArguments]):
                 course_code=course_code,
             )
         except (TypeError, ValueError):
-            raise ToolArgumentValidationError(self.name) from None
+            raise ToolMalformedCourseCodeError(self.name) from None
 
         course_lookup = self._academic_data.get_course(identity)
-        rule_lookup = self._academic_data.get_eligibility_rules(identity)
-
         course = course_lookup.value
+        if course is None:
+            raise ToolCourseNotFoundError(self.name, course_code)
+        if course.identity != identity:
+            raise ToolAcademicDataIncompleteError(self.name)
+
+        rule_lookup = self._academic_data.get_eligibility_rules(identity)
         rule_set = rule_lookup.value
         if (
-            course is None
-            or rule_set is None
+            rule_set is None
             or rule_set.status is RuleSetStatus.UNAVAILABLE
-            or course.identity != identity
             or rule_set.target_course != identity
         ):
-            raise ToolDataUnavailableError(self.name)
+            raise ToolAcademicDataIncompleteError(self.name)
 
         request = EligibilityRequest(
             student=student,

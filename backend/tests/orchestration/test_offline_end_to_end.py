@@ -67,7 +67,7 @@ def static_dependencies() -> AdvisorStaticDependencies:
     root = Path(__file__).resolve().parents[3]
     settings = Settings(
         _env_file=None,
-        academic_data_foundation_path=root / "data" / "academic_foundation",
+        academic_data_path=root / "data" / "academic",
         student_data_path=root / "data" / "students" / "students.json",
     )
     return build_advisor_static_dependencies(settings)
@@ -187,9 +187,18 @@ def test_real_composition_keeps_eligibility_and_course_facts_separate(
     assert response.grounding.status == "GROUNDED"
     assert response.academic_facts.eligibility[0].decision == "ELIGIBLE"
     assert response.academic_facts.eligibility[0].authoritative is False
-    assert response.academic_facts.course_information[0].prerequisites["expression"][
-        "type"
-    ] == "AND"
+    assert [verdict.source_tool for verdict in response.rendered_verdicts] == [
+        "check_course_eligibility",
+        "get_course_information",
+    ]
+    assert "eligible to register" in response.text.lower()
+    assert "The modeled eligibility result is ELIGIBLE" not in response.text
+    assert (
+        response.academic_facts.course_information[0].prerequisites["expression"][
+            "type"
+        ]
+        == "AND"
+    )
     assert {
         (item.call_id, item.authoritative, item.requires_human_review)
         for item in response.academic_facts.authority
@@ -204,9 +213,7 @@ def test_real_composition_degree_audit_keeps_bounded_progress_and_review_facts(
 ) -> None:
     provider = ScriptedProvider(
         [
-            GenerationResponse(
-                tool_calls=[_call("degree_audit", {}, "audit-1")]
-            ),
+            GenerationResponse(tool_calls=[_call("degree_audit", {}, "audit-1")]),
             GenerationResponse(content="The modeled degree audit is available."),
         ]
     )
@@ -219,9 +226,10 @@ def test_real_composition_degree_audit_keeps_bounded_progress_and_review_facts(
 
     audit = response.academic_facts.degree_audit[0]
     assert audit.credits["completed"] == response.tool_result["credits"]["completed"]
-    assert audit.requirements.total_count == response.tool_result["requirements"][
-        "total_count"
-    ]
+    assert (
+        audit.requirements.total_count
+        == response.tool_result["requirements"]["total_count"]
+    )
     assert all(detail.id for detail in audit.requirements.details)
     assert audit.authoritative is False
     assert audit.requires_human_review is True
@@ -380,6 +388,11 @@ def test_real_composition_partial_tool_failure_keeps_successful_planning_facts(
 
     assert len(response.academic_facts.eligibility) == 1
     assert response.academic_facts.official_documents == []
+    assert [verdict.source_tool for verdict in response.rendered_verdicts] == [
+        "check_course_eligibility"
+    ]
+    assert "eligible to register" in response.text.lower()
+    assert "document search" in response.text.lower()
     assert [record.status for record in response.tool_executions] == [
         "executed",
         "failed",
@@ -405,6 +418,8 @@ def test_real_composition_provider_failure_has_no_fabricated_academic_facts(
         "authority": [],
     }
     assert response.grounding.status == "NO_TRUSTED_FACTS"
+    assert response.rendered_verdicts == []
+    assert "trusted academic result" in response.text.lower()
     assert response.tool_executions == []
 
 

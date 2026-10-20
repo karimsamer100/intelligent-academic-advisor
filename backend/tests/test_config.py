@@ -9,13 +9,19 @@ _ENV_KEYS = [
     "APP_ENV", "APP_NAME", "APP_HOST", "APP_PORT", "API_V1_PREFIX",
     "DATABASE_URL", "POSTGRES_DB", "POSTGRES_USER", "POSTGRES_PASSWORD",
     "POSTGRES_HOST", "POSTGRES_PORT", "RAG_TOP_K", "DOCUMENTS_PATH",
-    "ACADEMIC_DATA_FOUNDATION_PATH", "EMBEDDING_MODEL", "EMBEDDING_DEVICE",
+    "ACADEMIC_DATA_PATH", "ACADEMIC_DATA_FOUNDATION_PATH", "EMBEDDING_MODEL",
+    "EMBEDDING_DEVICE",
     "EMBEDDING_DIMENSION", "EMBEDDING_BATCH_SIZE", "EMBEDDING_CACHE_DIR",
     "CHUNK_SIZE", "CHUNK_OVERLAP", "CHUNK_MIN_CHARS", "RAG_MAX_TOP_K",
     "RAG_MIN_SCORE", "PIPELINE_VERSION", "PRESERVE_RAW_EXTRACTION",
     "RAW_EXTRACT_DIR", "STUDENT_DATA_PATH",
     "LOG_LEVEL", "CORS_ORIGINS", "LLM_BASE_URL", "LLM_MODEL", "LLM_TIMEOUT_SECONDS",
-    "LLM_NUM_CTX",
+    "LLM_NUM_CTX", "ADVISOR_TURN_TIMEOUT_SECONDS",
+    "ADVISOR_TOOL_SELECTION_MAX_TOKENS", "ADVISOR_REPAIR_MAX_TOKENS",
+    "ADVISOR_FINAL_MAX_TOKENS", "ADVISOR_TOOL_SELECTION_THINKING",
+    "ADVISOR_REPAIR_THINKING", "ADVISOR_FINAL_THINKING",
+    "ADVISOR_CONTEXT_BUDGET_MODE", "ADVISOR_CONTEXT_RESERVED_OUTPUT_TOKENS",
+    "ADVISOR_CONTEXT_MAX_EVIDENCE_CHARS",
 ]  # fmt: skip
 
 
@@ -35,7 +41,11 @@ def test_defaults_are_sensible():
     assert settings.app_env == "development"
     assert settings.api_v1_prefix == "/api/v1"
     assert settings.rag_top_k == 5
+    assert settings.academic_data_path is None
     assert settings.academic_data_foundation_path is None
+    assert settings.resolved_academic_data_path == (
+        Path(__file__).resolve().parents[2] / "data" / "academic"
+    )
     assert settings.embedding_model == "BAAI/bge-m3"
     assert settings.embedding_device == "cpu"
     assert settings.embedding_dimension == 1024
@@ -54,6 +64,16 @@ def test_defaults_are_sensible():
     assert settings.llm_model == "qwen3.5:9b-q4_K_M"
     assert settings.llm_timeout_seconds == pytest.approx(60.0)
     assert settings.llm_num_ctx == 8192
+    assert settings.advisor_turn_timeout_seconds is None
+    assert settings.advisor_tool_selection_max_tokens is None
+    assert settings.advisor_repair_max_tokens is None
+    assert settings.advisor_final_max_tokens is None
+    assert settings.advisor_tool_selection_thinking.value == "model-default"
+    assert settings.advisor_repair_thinking.value == "model-default"
+    assert settings.advisor_final_thinking.value == "model-default"
+    assert settings.advisor_context_budget_mode.value == "off"
+    assert settings.advisor_context_reserved_output_tokens is None
+    assert settings.advisor_context_max_evidence_chars is None
     assert settings.log_level == "INFO"
     assert settings.docs_enabled is True
 
@@ -69,18 +89,37 @@ def test_values_are_loaded_from_environment(monkeypatch):
     monkeypatch.setenv("LLM_MODEL", "qwen-test")
     monkeypatch.setenv("LLM_TIMEOUT_SECONDS", "12.5")
     monkeypatch.setenv("LLM_NUM_CTX", "16384")
+    monkeypatch.setenv("ADVISOR_TURN_TIMEOUT_SECONDS", "4.5")
+    monkeypatch.setenv("ADVISOR_TOOL_SELECTION_MAX_TOKENS", "128")
+    monkeypatch.setenv("ADVISOR_REPAIR_MAX_TOKENS", "256")
+    monkeypatch.setenv("ADVISOR_FINAL_MAX_TOKENS", "512")
+    monkeypatch.setenv("ADVISOR_TOOL_SELECTION_THINKING", "disabled")
+    monkeypatch.setenv("ADVISOR_REPAIR_THINKING", "enabled")
+    monkeypatch.setenv("ADVISOR_FINAL_THINKING", "model-default")
+    monkeypatch.setenv("ADVISOR_CONTEXT_BUDGET_MODE", "diagnostic")
+    monkeypatch.setenv("ADVISOR_CONTEXT_RESERVED_OUTPUT_TOKENS", "256")
+    monkeypatch.setenv("ADVISOR_CONTEXT_MAX_EVIDENCE_CHARS", "1200")
 
     settings = make_settings()
     assert settings.app_env == "staging"
     assert settings.app_name == "Advisor Test"
     assert settings.app_port == 9001
     assert settings.rag_top_k == 8
-    assert str(settings.documents_path) == "/tmp/docs"
+    assert settings.documents_path == Path("/tmp/docs")
     assert settings.log_level == "DEBUG"
     assert settings.llm_base_url == "http://ollama.test"
     assert settings.llm_model == "qwen-test"
     assert settings.llm_timeout_seconds == pytest.approx(12.5)
     assert settings.llm_num_ctx == 16384
+    assert settings.advisor_turn_timeout_seconds == pytest.approx(4.5)
+    assert settings.advisor_tool_selection_max_tokens == 128
+    assert settings.advisor_repair_max_tokens == 256
+    assert settings.advisor_final_max_tokens == 512
+    assert settings.advisor_tool_selection_thinking.value == "disabled"
+    assert settings.advisor_repair_thinking.value == "enabled"
+    assert settings.advisor_context_budget_mode.value == "diagnostic"
+    assert settings.advisor_context_reserved_output_tokens == 256
+    assert settings.advisor_context_max_evidence_chars == 1200
 
 
 def test_llm_num_ctx_environment_override(monkeypatch):
@@ -121,6 +160,54 @@ def test_rag_values_are_loaded_from_environment(monkeypatch):
     assert settings.preserve_raw_extraction is False
     assert settings.raw_extract_dir == Path("../data/rag-debug")
     assert settings.student_data_path == Path("../data/students/test.json")
+
+
+def test_new_academic_data_path_resolves_from_repository_root(monkeypatch, tmp_path):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("ACADEMIC_DATA_PATH", "./data/academic")
+
+    settings = make_settings()
+
+    assert settings.academic_data_path == Path("data/academic")
+    assert settings.resolved_academic_data_path == (
+        Path(__file__).resolve().parents[2] / "data" / "academic"
+    )
+
+
+def test_legacy_academic_data_path_remains_supported(monkeypatch):
+    monkeypatch.setenv("ACADEMIC_DATA_FOUNDATION_PATH", "../data/academic_foundation")
+
+    settings = make_settings()
+
+    assert settings.resolved_academic_data_path == (
+        Path(__file__).resolve().parents[2]
+        / "data"
+        / "academic_foundation"
+    )
+
+
+def test_conflicting_academic_data_paths_are_rejected(tmp_path):
+    with pytest.raises(
+        ValidationError,
+        match="ACADEMIC_DATA_PATH and ACADEMIC_DATA_FOUNDATION_PATH conflict",
+    ):
+        make_settings(
+            academic_data_path=tmp_path / "tracked",
+            academic_data_foundation_path=tmp_path / "external",
+        )
+
+
+def test_identical_academic_data_paths_are_accepted_for_legacy_env_compatibility(
+    tmp_path,
+):
+    academic_root = tmp_path / "academic"
+
+    settings = make_settings(
+        academic_data_path=academic_root,
+        academic_data_foundation_path=academic_root,
+    )
+
+    assert settings.resolved_academic_data_path == academic_root.resolve()
 
 
 def test_blank_rag_min_score_becomes_none():
@@ -207,6 +294,12 @@ def test_cors_origins_parsing(raw, expected):
         {"llm_timeout_seconds": 0},
         {"llm_num_ctx": 0},
         {"llm_num_ctx": -1},
+        {"advisor_turn_timeout_seconds": 0},
+        {"advisor_turn_timeout_seconds": -1},
+        {"advisor_tool_selection_max_tokens": 0},
+        {"advisor_repair_max_tokens": -1},
+        {"advisor_final_max_tokens": 0},
+        {"advisor_tool_selection_thinking": "unsupported"},
     ],
 )
 def test_invalid_values_are_rejected(bad):

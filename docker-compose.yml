@@ -35,7 +35,11 @@ services:
       POSTGRES_HOST: postgres
       POSTGRES_PORT: "5432"
       DATABASE_URL: ""
-      ACADEMIC_DATA_FOUNDATION_PATH: /data/academic_foundation
+      # Planning uses the tracked normalized development dataset by default.
+      # The external foundation remains separately available under /data.
+      ACADEMIC_DATA_PATH: /data/academic
+      # Keep older .env files valid while the explicit path above wins.
+      ACADEMIC_DATA_FOUNDATION_PATH: /data/academic
       DOCUMENTS_PATH: /data/academic_foundation/raw/documents
       EMBEDDING_MODEL: ${EMBEDDING_MODEL:-BAAI/bge-m3}
       EMBEDDING_DEVICE: ${EMBEDDING_DEVICE:-cpu}

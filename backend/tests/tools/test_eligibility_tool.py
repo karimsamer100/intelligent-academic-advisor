@@ -38,6 +38,7 @@ from app.tools.eligibility import CheckCourseEligibilityTool
 from app.tools.errors import (
     ToolArgumentValidationError,
     ToolContextRequiredError,
+    ToolCourseNotFoundError,
     ToolDataUnavailableError,
     ToolExecutionError,
 )
@@ -258,12 +259,13 @@ def test_eligibility_tool_accepts_surrounding_course_code_whitespace(tmp_path) -
 def test_eligibility_tool_keeps_unknown_course_unknown(tmp_path) -> None:
     tool, planning = _tool(tmp_path)
 
-    with pytest.raises(ToolDataUnavailableError):
+    with pytest.raises(ToolCourseNotFoundError) as error:
         tool.execute(
             {"course_code": "CSE9999"},
             ToolExecutionContext(student_id="student-001"),
         )
 
+    assert error.value.course_code == "CSE9999"
     assert planning.requests == []
 
 
@@ -366,7 +368,10 @@ def test_unexpected_eligibility_dependency_errors_use_safe_registry_path(
                 ToolExecutionContext(student_id="student-001"),
             )
 
-    assert str(raised.value) == "Tool 'check_course_eligibility' failed to produce a valid result"
+    assert (
+        str(raised.value)
+        == "Tool 'check_course_eligibility' failed to produce a valid result"
+    )
     assert "synthetic programming bug" not in str(raised.value)
     assert "tool execution failed" in caplog.text
     assert any(

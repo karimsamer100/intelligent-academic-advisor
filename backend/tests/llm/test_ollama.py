@@ -106,7 +106,9 @@ def test_simple_generation_maps_model_messages_and_non_streaming_request() -> No
     with _provider(handler) as provider:
         response = provider.generate(
             GenerationRequest(
-                messages=[LLMMessage(role=MessageRole.USER, content="What is the rule?")]
+                messages=[
+                    LLMMessage(role=MessageRole.USER, content="What is the rule?")
+                ]
             )
         )
 
@@ -226,11 +228,15 @@ def test_tool_definitions_map_to_ollama_function_tools() -> None:
     ]
 
 
-def test_assistant_tool_calls_map_to_ollama_function_calls_without_synthetic_ids() -> None:
+def test_assistant_tool_calls_map_to_ollama_function_calls_without_synthetic_ids() -> (
+    None
+):
     captured: dict[str, Any] = {}
 
     def handler(request: httpx.Request) -> httpx.Response:
-        captured["tool_calls"] = json.loads(request.content)["messages"][0]["tool_calls"]
+        captured["tool_calls"] = json.loads(request.content)["messages"][0][
+            "tool_calls"
+        ]
         return _text_response()
 
     request = GenerationRequest(
@@ -250,10 +256,14 @@ def test_assistant_tool_calls_map_to_ollama_function_calls_without_synthetic_ids
     ]
 
 
-def test_tool_message_with_only_call_id_is_rejected_without_fabricating_a_name() -> None:
+def test_tool_message_with_only_call_id_is_rejected_without_fabricating_a_name() -> (
+    None
+):
     request = GenerationRequest(
         messages=[
-            LLMMessage(role=MessageRole.TOOL, content="tool output", tool_call_id="call-1")
+            LLMMessage(
+                role=MessageRole.TOOL, content="tool output", tool_call_id="call-1"
+            )
         ]
     )
 
@@ -263,7 +273,9 @@ def test_tool_message_with_only_call_id_is_rejected_without_fabricating_a_name()
 
 
 def test_text_response_maps_content_finish_reason_and_model() -> None:
-    with _provider(lambda _: _text_response(model="qwen-custom", done_reason="length")) as provider:
+    with _provider(
+        lambda _: _text_response(model="qwen-custom", done_reason="length")
+    ) as provider:
         response = provider.generate(
             GenerationRequest(
                 messages=[LLMMessage(role=MessageRole.USER, content="Explain this.")]
@@ -301,7 +313,9 @@ def test_tool_call_response_maps_name_and_structured_arguments_without_id() -> N
     with _provider(handler) as provider:
         response = provider.generate(
             GenerationRequest(
-                messages=[LLMMessage(role=MessageRole.USER, content="Search the rules.")]
+                messages=[
+                    LLMMessage(role=MessageRole.USER, content="Search the rules.")
+                ]
             )
         )
 
@@ -341,7 +355,9 @@ def test_response_can_contain_content_and_tool_calls() -> None:
     with _provider(handler) as provider:
         response = provider.generate(
             GenerationRequest(
-                messages=[LLMMessage(role=MessageRole.USER, content="Search the rules.")]
+                messages=[
+                    LLMMessage(role=MessageRole.USER, content="Search the rules.")
+                ]
             )
         )
 
@@ -474,12 +490,56 @@ def test_settings_supply_ollama_base_url_model_and_positive_timeout() -> None:
     }
 
 
+def test_model_metadata_reads_digest_and_runtime_version_without_generation() -> None:
+    requests: list[tuple[str, str]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append((request.method, request.url.path))
+        if request.url.path == "/api/show":
+            assert json.loads(request.content) == {"name": "qwen-test"}
+            return httpx.Response(
+                200,
+                json={"model": "qwen-test", "digest": "sha256:test-digest"},
+            )
+        if request.url.path == "/api/version":
+            return httpx.Response(200, json={"version": "0.12.0"})
+        return httpx.Response(404)
+
+    with _provider(handler) as provider:
+        metadata = provider.get_model_metadata()
+
+    assert metadata == {
+        "model_name": "qwen-test",
+        "digest": "sha256:test-digest",
+        "runtime_version": "0.12.0",
+        "unavailable": [],
+    }
+    assert requests == [("POST", "/api/show"), ("GET", "/api/version")]
+
+
+def test_model_metadata_marks_unavailable_endpoint_without_leaking_error_details() -> (
+    None
+):
+    def handler(_: httpx.Request) -> httpx.Response:
+        return httpx.Response(404, json={"error": "private server detail"})
+
+    with _provider(handler) as provider:
+        metadata = provider.get_model_metadata()
+
+    assert metadata["digest"] is None
+    assert metadata["runtime_version"] is None
+    assert "model_metadata_endpoint_unavailable" in metadata["unavailable"]
+    assert "private server detail" not in str(metadata)
+
+
 def test_timeout_configuration_must_be_positive() -> None:
     with pytest.raises(ValidationError):
         _settings(llm_timeout_seconds=0)
 
 
-def test_structured_generation_sends_response_model_schema_and_returns_nested_model() -> None:
+def test_structured_generation_sends_response_model_schema_and_returns_nested_model() -> (
+    None
+):
     captured: dict[str, Any] = {}
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -510,12 +570,16 @@ def test_structured_generation_sends_response_model_schema_and_returns_nested_mo
     assert isinstance(result, CoursePlan)
 
 
-def test_structured_generation_rejects_malformed_json_as_invalid_provider_response() -> None:
+def test_structured_generation_rejects_malformed_json_as_invalid_provider_response() -> (
+    None
+):
     with _provider(lambda _: _text_response(content="not-json")) as provider:
         with pytest.raises(InvalidProviderResponseError) as raised:
             provider.generate_structured(
                 GenerationRequest(
-                    messages=[LLMMessage(role=MessageRole.USER, content="Build a plan.")]
+                    messages=[
+                        LLMMessage(role=MessageRole.USER, content="Build a plan.")
+                    ]
                 ),
                 CoursePlan,
             )
@@ -536,7 +600,9 @@ def test_structured_generation_rejects_valid_json_with_schema_errors() -> None:
         with pytest.raises(StructuredOutputValidationError) as raised:
             provider.generate_structured(
                 GenerationRequest(
-                    messages=[LLMMessage(role=MessageRole.USER, content="Build a plan.")]
+                    messages=[
+                        LLMMessage(role=MessageRole.USER, content="Build a plan.")
+                    ]
                 ),
                 CoursePlan,
             )
@@ -568,7 +634,9 @@ def test_structured_generation_preserves_provider_error_mapping(
         with pytest.raises(expected_error):
             provider.generate_structured(
                 GenerationRequest(
-                    messages=[LLMMessage(role=MessageRole.USER, content="Build a plan.")]
+                    messages=[
+                        LLMMessage(role=MessageRole.USER, content="Build a plan.")
+                    ]
                 ),
                 CoursePlan,
             )

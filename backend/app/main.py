@@ -32,13 +32,11 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     # No database connection is made here: /api/v1/ready reports DB state.
     try:
         # Planning and academic data do not depend on a request-scoped
-        # resource, so compose them once for the application when configured.
-        # The dependency layer retains a safe lazy fallback for lightweight
-        # test applications that intentionally omit academic-data settings.
-        if settings.academic_data_foundation_path is not None:
-            app.state.advisor_static_dependencies = (
-                build_advisor_static_dependencies(settings)
-            )
+        # resource, so compose them once for the application. Development
+        # settings resolve to the tracked normalized dataset by default.
+        app.state.advisor_static_dependencies = build_advisor_static_dependencies(
+            settings
+        )
         logger.info(
             "application starting",
             extra={

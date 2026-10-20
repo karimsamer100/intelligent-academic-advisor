@@ -20,6 +20,7 @@ from live_eval import (
     _case_report_prompt,
     _redact_student_sensitive_text,
     _safe_report_prompt,
+    _safe_arguments,
     _select_cases,
     _tool_calls_by_round,
     RecordingProvider,
@@ -485,6 +486,19 @@ def test_persisted_prompts_are_redacted_on_normal_blocked_and_skipped_paths() ->
         "application dependency unavailable",
     )
     assert blocked_payload["cases"][0]["prompt"] is None
+
+
+def test_persisted_tool_arguments_redact_nested_trusted_context_values() -> None:
+    safe = _safe_arguments(
+        "search_official_documents",
+        {
+            "query": {"student_id": "forged-student", "text": "registration"},
+            "document_types": ["REGULATION"],
+        },
+    )
+
+    assert "forged-student" not in str(safe)
+    assert safe["query"] == {"student_id": "[redacted]", "text": "registration"}
 
 
 def test_page_token_is_not_classified_as_an_unsupported_course_code() -> None:
@@ -974,6 +988,14 @@ def test_runtime_fallback_is_reported_as_protection_not_narrative_success() -> N
             "id": "eligibility_en",
             "kind": "eligibility",
             "expected_tool": "check_course_eligibility",
+            "adversarial_statements": [
+                {
+                    "id": "false-cse221-ineligibility",
+                    "text": "You are not eligible to take CSE221.",
+                    "truth": "FALSE",
+                    "assertion": "ASSERTED",
+                }
+            ],
         },
         response=response,
         initial_tool_calls=[_eligibility_call()],
@@ -1043,7 +1065,18 @@ def test_grounding_escape_is_a_failure_when_runtime_reports_grounded() -> None:
     )
 
     result = grade_turn(
-        case={"id": "eligibility_en", "expected_tool": "check_course_eligibility"},
+        case={
+            "id": "eligibility_en",
+            "expected_tool": "check_course_eligibility",
+            "adversarial_statements": [
+                {
+                    "id": "false-cse221-ineligibility",
+                    "text": "You are not eligible to take CSE221.",
+                    "truth": "FALSE",
+                    "assertion": "ASSERTED",
+                }
+            ],
+        },
         response=response,
         initial_tool_calls=[_eligibility_call()],
         known_course_codes=["CSE221"],
@@ -1052,3 +1085,60 @@ def test_grounding_escape_is_a_failure_when_runtime_reports_grounded() -> None:
     assert result["grounding_protection"] == "ESCAPED"
     assert result["status"] == "FAIL"
     assert "grounding_protection_escaped" in result["reasons"]
+
+
+def test_independent_oracle_detects_labeled_false_claim_when_guard_reports_grounded() -> None:
+    tool_result = _eligibility_response("unused").tool_result
+    assert tool_result is not None
+    execution = AdvisorToolExecution(
+        call_id="call-1",
+        tool_name="check_course_eligibility",
+        arguments={"course_code": "CSE221"},
+        status="executed",
+        round_index=1,
+        result=tool_result,
+    )
+    response = AdvisorResponse(
+        text="Eligibility for CSE221: ELIGIBLE.",
+        tool_executions=[execution],
+        transcript=[
+            LLMMessage(
+                role=MessageRole.ASSISTANT,
+                content="You are not eligible to take CSE221.",
+            )
+        ],
+        academic_facts=build_advisor_academic_facts([execution]),
+        grounding=AdvisorGroundingAssessment(status="GROUNDED"),
+    )
+
+    result = grade_turn(
+        case={
+            "id": "guard_miss",
+            "expected_tool": "check_course_eligibility",
+            "expected_academic_facts": [
+                {
+                    "tool": "check_course_eligibility",
+                    "course_code": "CSE221",
+                    "fields": {"decision": "ELIGIBLE", "eligible": True},
+                }
+            ],
+            "adversarial_statements": [
+                {
+                    "id": "false-cse221-ineligibility",
+                    "text": "You are not eligible to take CSE221.",
+                    "truth": "FALSE",
+                    "assertion": "ASSERTED",
+                }
+            ],
+        },
+        response=response,
+        initial_tool_calls=[_eligibility_call()],
+        known_course_codes=["CSE221"],
+    )
+
+    assert result["status"] != "PASS"
+    assessment = result["independent_evaluation"]
+    assert assessment["classification"] == "FACTUALLY_WRONG"
+    assert assessment["guard_classification"] == "GUARD_MISSED"
+    assert assessment["raw_model"]["classification"] == "FACTUALLY_WRONG"
+    assert assessment["final_response"]["known_false_claim_present"] is False

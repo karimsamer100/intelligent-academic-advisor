@@ -39,6 +39,10 @@ from .academic_data_types import (
     AcademicDataSourceMode,
 )
 from .academic_expression_mapper import map_expression
+from .academic_data_fingerprint import (
+    AcademicDatasetFingerprintError,
+    fingerprint_academic_dataset,
+)
 from .academic_json_loader import (
     LoadedAcademicRecords,
     RawCourseRecord,
@@ -48,6 +52,31 @@ from .academic_json_loader import (
 )
 from .academic_requirement_mapper import map_elective_pool, map_program_requirement
 from .eligibility_coverage import inspect_eligibility_coverage
+
+
+_DEVELOPMENT_DATASET_VERSION = "academic-data-normalized-development"
+_DEVELOPMENT_DATASET_SOURCE = "normalized"
+
+
+def _dataset_version_for_load(
+    source_mode: AcademicDataSourceMode,
+    manifest_version: DatasetVersion | None,
+    content_fingerprint: str,
+) -> DatasetVersion | None:
+    """Attach content identity without reinterpreting authoritative metadata."""
+
+    if source_mode is AcademicDataSourceMode.VERIFIED_AUTHORITATIVE:
+        return manifest_version
+
+    return DatasetVersion(
+        version=(
+            manifest_version.version
+            if manifest_version is not None
+            else _DEVELOPMENT_DATASET_VERSION
+        ),
+        source=_DEVELOPMENT_DATASET_SOURCE,
+        revision=content_fingerprint,
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -128,9 +157,48 @@ class JsonAcademicDataAdapter:
                 diagnostics=tuple(diagnostics),
             )
 
+        try:
+            content_fingerprint = fingerprint_academic_dataset(source_root)
+        except AcademicDatasetFingerprintError as exc:
+            diagnostics.append(
+                _diagnostic(
+                    AcademicDataDiagnosticCode.DATASET_FINGERPRINT_INVALID,
+                    planning_code=PlanningErrorCode.DATA_NOT_FOUND,
+                    detail=str(exc),
+                    requires_human_review=True,
+                )
+            )
+            return AcademicDataLoadResult(
+                value=None,
+                source_mode=config.source_mode,
+                dataset_version=None,
+                diagnostics=tuple(diagnostics),
+            )
+
         records = load_academic_records(
             source_root,
             manifest_path=config.manifest_path,
+            content_fingerprint=content_fingerprint,
+        )
+        if any(
+            diagnostic.code is AcademicDataDiagnosticCode.DATASET_FINGERPRINT_INVALID
+            for diagnostic in records.diagnostics
+        ):
+            return AcademicDataLoadResult(
+                value=None,
+                source_mode=config.source_mode,
+                dataset_version=None,
+                diagnostics=_sorted_diagnostics(
+                    (*diagnostics, *records.diagnostics)
+                ),
+            )
+        records = replace(
+            records,
+            dataset_version=_dataset_version_for_load(
+                config.source_mode,
+                records.dataset_version,
+                content_fingerprint,
+            ),
         )
         adapter = cls._from_records(config.source_mode, records)
         diagnostics.extend(adapter._diagnostics)

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from enum import StrEnum
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -15,6 +15,19 @@ class MessageRole(StrEnum):
     USER = "user"
     ASSISTANT = "assistant"
     TOOL = "tool"
+
+
+class ThinkingPolicy(StrEnum):
+    """Provider-neutral thinking control for an optional generation policy.
+
+    ``MODEL_DEFAULT`` is represented on :class:`GenerationRequest` by
+    ``thinking=None``.  It deliberately preserves the runtime's current
+    default behavior when no policy is explicitly enabled.
+    """
+
+    MODEL_DEFAULT = "model-default"
+    ENABLED = "enabled"
+    DISABLED = "disabled"
 
 
 class _LLMModel(BaseModel):
@@ -84,6 +97,8 @@ class GenerationRequest(_LLMModel):
     tools: list[ToolDefinition] = Field(default_factory=list)
     temperature: float | None = Field(default=None, ge=0)
     max_tokens: int | None = Field(default=None, gt=0)
+    timeout_seconds: float | None = Field(default=None, gt=0)
+    thinking: bool | None = None
 
     @model_validator(mode="after")
     def _reject_duplicate_tool_names(self) -> "GenerationRequest":
@@ -93,6 +108,29 @@ class GenerationRequest(_LLMModel):
         return self
 
 
+class GenerationUsage(_LLMModel):
+    """Provider-reported usage and timing metadata for one generation.
+
+    Ollama reports token counts and durations on the final non-streaming
+    response.  The counts below are actual provider observations; they are
+    intentionally separate from the tokenizer-free context estimates used by
+    the optional B9 budgeting layer.  Durations retain Ollama's documented
+    nanosecond unit so conversion cannot silently lose precision.
+    """
+
+    source: Literal["provider"] = "provider"
+    duration_unit: Literal["nanoseconds"] = "nanoseconds"
+    prompt_tokens: int | None = Field(default=None, ge=0)
+    prompt_cached_tokens: int | None = Field(default=None, ge=0)
+    output_tokens: int | None = Field(default=None, ge=0)
+    total_duration_ns: int | None = Field(default=None, ge=0)
+    load_duration_ns: int | None = Field(default=None, ge=0)
+    prompt_eval_duration_ns: int | None = Field(default=None, ge=0)
+    eval_duration_ns: int | None = Field(default=None, ge=0)
+    unavailable_fields: list[str] = Field(default_factory=list)
+    invalid_fields: list[str] = Field(default_factory=list)
+
+
 class GenerationResponse(_LLMModel):
     """Provider output containing assistant text, tool calls, or both."""
 
@@ -100,6 +138,7 @@ class GenerationResponse(_LLMModel):
     tool_calls: list[ToolCall] = Field(default_factory=list)
     finish_reason: str | None = Field(default=None, min_length=1)
     model: str | None = Field(default=None, min_length=1)
+    usage: GenerationUsage | None = None
 
     @model_validator(mode="after")
     def _require_content_or_tool_calls(self) -> "GenerationResponse":
@@ -111,8 +150,10 @@ class GenerationResponse(_LLMModel):
 __all__ = [
     "GenerationRequest",
     "GenerationResponse",
+    "GenerationUsage",
     "LLMMessage",
     "MessageRole",
+    "ThinkingPolicy",
     "ToolCall",
     "ToolDefinition",
 ]

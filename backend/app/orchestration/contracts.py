@@ -8,6 +8,10 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.llm.contracts import LLMMessage
 from app.orchestration.facts import AdvisorAcademicFacts, AdvisorGroundingAssessment
+from app.orchestration.verdicts import (
+    AcceptedSupplementaryExplanation,
+    RenderedVerdict,
+)
 
 
 class _AdvisorModel(BaseModel):
@@ -51,6 +55,8 @@ class AdvisorResponse(_AdvisorModel):
     tool_executions: list[AdvisorToolExecution] = Field(default_factory=list)
     transcript: list[LLMMessage] = Field(default_factory=list)
     academic_facts: AdvisorAcademicFacts = Field(default_factory=AdvisorAcademicFacts)
+    rendered_verdicts: list[RenderedVerdict] = Field(default_factory=list)
+    supplementary_explanation: AcceptedSupplementaryExplanation | None = None
     grounding: AdvisorGroundingAssessment = Field(
         default_factory=AdvisorGroundingAssessment
     )
@@ -62,4 +68,6 @@ __all__ = [
     "AdvisorRequest",
     "AdvisorResponse",
     "AdvisorToolExecution",
+    "AcceptedSupplementaryExplanation",
+    "RenderedVerdict",
 ]
