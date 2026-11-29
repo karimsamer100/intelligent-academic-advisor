@@ -690,3 +690,22 @@ The next approved iteration is cloud-hosted Qwen inference, latency/quality
 benchmarking, and live academic-answer validation. It must not change the
 Planning algorithms, academic data, RAG retrieval, or bounded orchestration
 architecture without a new decision.
+
+## Academic rule coverage, reproducibility and live-testing readiness (2026-11-29)
+
+Delivered on `feat/orchestration-grounded-advisor` (commits `f6c948f`, `18724db`, plus the documentation
+commit): explicit prerequisite/corequisite rule coverage (`COMPLETE_WITH_RULES`, `COMPLETE_NO_RULES`,
+`INCOMPLETE`, `UNKNOWN`, `UNSUPPORTED`) across the Foundation pipeline, adapter, course-information
+projection, verdict rendering and grounding; authoritative mode requires approved coverage for both
+relation kinds; development behavior is unchanged. The Foundation sources are tracked and a snapshot
+taken from the Git index or from HEAD (never the working tree) regenerates the datasets without the
+source PDFs (`python data/academic_foundation/pipeline.py check-repro --mode index|head`).
+
+Verification of the committed state: backend 945 passed / 11 skipped (PostgreSQL unreachable) /
+39 xfailed; evaluation 100 passed; Foundation 40 passed; strict index and HEAD reproducibility PASS.
+
+Not done: no academic coverage review or approval has been recorded (CSE121 and 28 other courses are
+`UNKNOWN`), 20 conflicts remain open, B11 academic validation is incomplete, and nothing has been run
+against live PostgreSQL/Ollama. Next phase: Live End-to-End Integration & Realistic AI Advisor Evaluation;
+operational checklist in `docs/planning/LIVE_TESTING_READINESS_CHECKLIST.md` (first runs: B10-001 x3,
+B10-004 x1, B10-002 x1). Structural correctness is not academic correctness.

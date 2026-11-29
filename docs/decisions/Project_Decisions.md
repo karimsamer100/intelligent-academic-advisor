@@ -122,6 +122,22 @@
 - Voice
 - Advisor workflow
 
+## Academic Rule Coverage Contract (locked 2026-11-29)
+
+- A missing prerequisite/corequisite row, an empty array and a null `*_text` field never mean "no rules"
+  (Planning Domain Semantics 23.2 stays locked).
+- Rule completeness is recorded explicitly per course and relation kind in `rule_coverage.json`:
+  `COMPLETE_WITH_RULES`, `COMPLETE_NO_RULES`, `INCOMPLETE`, `UNKNOWN`, `UNSUPPORTED`. Prerequisite and
+  corequisite coverage are independent. Completeness, verification and approval are separate axes.
+- `COMPLETE_NO_RULES` exists only after a recorded, evidenced human source review (reviewer, real date,
+  source and page); the pipeline never derives it and never approves anything.
+- Authoritative (`VERIFIED_AUTHORITATIVE`) decisions require explicit, approved coverage for both
+  prerequisites and corequisites; development mode keeps the pinned legacy behavior.
+- The Foundation pipeline sources are tracked (whitelist in `.gitignore`); generated outputs, source PDFs and
+  RAG corpora are not. Reproducibility is proven only from the Git index or committed HEAD, never the
+  working tree.
+- Details: `docs/planning/ACADEMIC_RULE_COVERAGE.md`.
+
 ## Not Locked Yet
 The following are not final decisions and should not be invented by an AI:
 - exact local LLM model/version

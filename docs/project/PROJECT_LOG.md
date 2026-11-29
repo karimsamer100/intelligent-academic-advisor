@@ -330,3 +330,50 @@ The project already completed and integrated:
 - Big Iteration 3 is complete and stopped for review. The next iteration is
   limited to cloud-hosted Qwen inference, benchmark measurements, and live
   academic-answer validation.
+
+## 2026-11-29 - Academic rule coverage contract, strict reproducibility and integration
+
+- Root cause addressed (B10-001): the Academic Data Foundation could not distinguish "no prerequisite
+  rule exists" from "nothing recorded", so row-less courses such as R23:CAIE:CSE121 stayed
+  `HUMAN_REVIEW_REQUIRED` with no path to a definitive answer. Planning Domain Semantics 23.2 (a missing
+  row is not "no prerequisite") is preserved and now enforced by an explicit data contract.
+- Contract: optional `rule_coverage.json` (`rule_coverage.schema.json`), one record per course and
+  relation kind: `COMPLETE_WITH_RULES`, `COMPLETE_NO_RULES`, `INCOMPLETE`, `UNKNOWN`, `UNSUPPORTED`.
+  `COMPLETE_NO_RULES` is reachable only through a recorded, evidenced `coverage_reviews` entry; coverage
+  never implies verification or approval; prerequisite and corequisite coverage are independent.
+- Adapter (`rule_coverage_gate.py`): coverage only adds restrictions; in `VERIFIED_AUTHORITATIVE` mode an
+  explicit, approved statement is required for BOTH prerequisites and corequisites (missing, unknown,
+  incomplete, unsupported or unapproved coverage fails closed). Development behavior, including the
+  pinned legacy per-course corequisite rule, is unchanged. The artifact is part of the dataset
+  fingerprint when present; the pin in `evals/academic/golden_case_coverage.json` was updated
+  deliberately to `c8d4d501...a1c283`. Shipped outcomes of all 169 courses are identical with and
+  without the artifact.
+- `get_course_information`, verdict rendering and grounding: `COMPLETE_NO_RULES` and `UNKNOWN` are
+  distinct additive statuses; an empty rule set without an explicit statement stays `INCOMPLETE`;
+  absence claims are rejected for every state except a confirmed `COMPLETE_NO_RULES`.
+- advisor-system-v8 routing preserved: B10-001 requires only `check_course_eligibility`, B10-004 keeps
+  both tools; no orchestrator change.
+- Foundation pipeline now tracked: `.gitignore` whitelist tracks 61 source files (~0.9 MB: pipeline,
+  Makefile, configs, schemas, scripts, tests, docs, curated `structured_draft.json`); PDFs, extracted
+  text, RAG corpora and all generated outputs stay untracked. New `pipeline.py repro | sync-backend |
+  check-repro --mode index|head` and `validate_data.py --skip-source-files`.
+- Reproducibility is now strict: `check_reproducibility.py` builds its snapshot only from the Git index
+  (`--mode index`, pre-commit) or committed HEAD (`--mode head`, `git archive`), never the working tree,
+  imports the fingerprint code from the snapshot, and verifies datasets, schema, pinned fingerprint and
+  byte-identical regeneration without PDFs. The earlier check also included untracked files and the
+  live backend and could pass for a repository whose real clone would fail; that weakness is fixed and
+  covered by negative tests (untracked, ignored, missing dependency, tampered staged backend).
+- Approval/validation hardening: real-date checks, source id/page checked at review entry, no coverage
+  approval while rule rows are unapproved, only active conflicts block. `jsonschema` added to backend
+  requirements; the schema test no longer skips.
+- Commits: `f6c948f` backend coverage integration and advisor v8 routing; `18724db` Foundation tracking
+  and strict reproducibility; the documentation commit that contains this entry follows.
+- Verification (committed state, Windows, no Docker/Ollama): full backend 945 passed, 11 skipped (all
+  PostgreSQL unreachable), 39 xfailed (explicit B11 limitations); evaluation suite 100 passed; Foundation
+  tests 40 passed; strict `--mode index` and `--mode head` checks PASS (61 Foundation files, fingerprint
+  matches the pin, byte-identical regeneration, 39 passed + 1 explicit PDF-presence skip inside the
+  snapshot); changed-file Ruff and compileall clean.
+- Open: no coverage review is recorded and nothing is approved, so CSE121 and 28 other courses remain
+  `UNKNOWN`; 20 data conflicts; corequisite coverage is `NOT_RECORDED` for every course; owner decision on
+  strict development-mode corequisite coverage; B11 academic validation is not complete; live
+  end-to-end testing has not been run (checklist: `docs/planning/LIVE_TESTING_READINESS_CHECKLIST.md`).

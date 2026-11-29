@@ -51,9 +51,10 @@ $env:PYTHONPATH="backend"
 python -c "from pathlib import Path; from app.planning.repositories.adapters.academic_data_fingerprint import fingerprint_academic_dataset; print(fingerprint_academic_dataset(Path('data/academic/normalized')))"
 ```
 
-The previously observed comparison value was
-`9c36fd9d43fe486c89dc82dac720aae07713a734fb4c9281e37f6eb317eeb1cc`; always
-recompute it before comparing a run.
+The pinned value (includes the explicit `rule_coverage.json` artifact) is
+`c8d4d501df39a1cacc3b510926c69da811ca8997e41fe1dfd0f7f54f79a1c283`
+(`evals/academic/golden_case_coverage.json`; the earlier pre-coverage value was
+`9c36fd9d…`). Always recompute it before comparing a run.
 
 ## 3. Select the synthetic repository safely
 
