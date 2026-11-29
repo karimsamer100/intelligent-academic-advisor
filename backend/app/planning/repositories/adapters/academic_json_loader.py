@@ -67,6 +67,42 @@ class RawPrerequisiteRecord:
     critical_for_planner: bool | None
 
 
+COVERAGE_STATUSES = frozenset(
+    {
+        "COMPLETE_WITH_RULES",
+        "COMPLETE_NO_RULES",
+        "INCOMPLETE",
+        "UNKNOWN",
+        "UNSUPPORTED",
+    }
+)
+COVERAGE_KINDS = frozenset({"PREREQUISITE", "COREQUISITE"})
+INVALID_COVERAGE_STATUS = "INVALID"
+
+
+@dataclass(frozen=True, slots=True)
+class RawRuleCoverageRecord:
+    """Explicit statement of how completely a course's rules are known.
+
+    ``coverage_status`` is ``INVALID`` when the stored record could not be read
+    safely; the adapter treats that as unknown coverage (fail closed).
+    """
+
+    coverage_id: str
+    course_id: str
+    relation_kind: str
+    coverage_status: str
+    coverage_basis: str | None
+    rule_ids: tuple[str, ...]
+    source_id: str | None
+    source_page: int | str | None
+    reviewed_by: str | None
+    reviewed_at: str | None
+    verification_status: str | None
+    approval_status: str | None
+    conflict_ids: tuple[str, ...]
+
+
 @dataclass(frozen=True, slots=True)
 class RawAcademicRuleMetadata:
     rule_id: str
@@ -166,6 +202,9 @@ class LoadedAcademicRecords:
     uel_mappings: tuple[RawUELMappingRecord, ...] = ()
     uel_modules_available: bool = False
     uel_mappings_available: bool = False
+    rule_coverage: tuple[RawRuleCoverageRecord, ...] = ()
+    rule_coverage_available: bool = False
+    rule_coverage_valid: bool = True
 
 
 def load_academic_records(
@@ -200,6 +239,9 @@ def load_academic_records(
     uel_mappings, uel_mappings_available = _load_uel_mappings(
         source_root / "uel_asu_mapping.json", diagnostics
     )
+    rule_coverage, rule_coverage_available, rule_coverage_valid = (
+        _load_rule_coverage(source_root / "rule_coverage.json", diagnostics)
+    )
     dataset_version = _load_manifest(
         manifest_path or source_root / "dataset_manifest.json",
         diagnostics,
@@ -221,6 +263,9 @@ def load_academic_records(
         uel_mappings=tuple(uel_mappings),
         uel_modules_available=uel_modules_available,
         uel_mappings_available=uel_mappings_available,
+        rule_coverage=tuple(rule_coverage),
+        rule_coverage_available=rule_coverage_available,
+        rule_coverage_valid=rule_coverage_valid,
     )
 
 
@@ -431,6 +476,113 @@ def _load_corequisites(
         len(values),
         course_ids,
     )
+
+
+def _load_rule_coverage(
+    path: Path,
+    diagnostics: list[AcademicDataDiagnostic],
+) -> tuple[list[RawRuleCoverageRecord], bool, bool]:
+    """Load the optional explicit rule-coverage artifact, failing closed.
+
+    Returns ``(records, available, valid)``.  A missing file simply means no
+    explicit coverage statement exists (legacy behavior, never "no rules").  A
+    record that cannot be read safely is kept as ``INVALID`` when its target is
+    identifiable; otherwise the whole artifact is marked invalid.
+    """
+
+    values, available = _read_optional_array(path, diagnostics)
+    if not available:
+        return [], False, True
+    valid = not _has_source_unavailable(diagnostics, path) and not any(
+        item.code is AcademicDataDiagnosticCode.SCHEMA_INVALID
+        and item.detail == str(path)
+        for item in diagnostics
+    )
+    records: list[RawRuleCoverageRecord] = []
+    for index, value in enumerate(values):
+        record_id = f"rule_coverage[{index}]"
+        if not isinstance(value, dict):
+            diagnostics.append(
+                _diagnostic(
+                    AcademicDataDiagnosticCode.SCHEMA_INVALID,
+                    record_id=record_id,
+                    field="record",
+                )
+            )
+            valid = False
+            continue
+        course_id = value.get("course_id")
+        kind = value.get("relation_kind")
+        if (
+            not isinstance(course_id, str)
+            or not course_id.strip()
+            or kind not in COVERAGE_KINDS
+        ):
+            diagnostics.append(
+                _diagnostic(
+                    AcademicDataDiagnosticCode.SCHEMA_INVALID,
+                    record_id=record_id,
+                    field="course_id/relation_kind",
+                )
+            )
+            valid = False
+            continue
+        coverage_id = value.get("coverage_id")
+        if not isinstance(coverage_id, str) or not coverage_id.strip():
+            coverage_id = record_id
+        status = value.get("coverage_status")
+        record_ok = isinstance(status, str) and status in COVERAGE_STATUSES
+        raw_rule_ids = value.get("rule_ids")
+        if not isinstance(raw_rule_ids, list) or not all(
+            isinstance(item, str) and item.strip() for item in raw_rule_ids
+        ):
+            record_ok = False
+            raw_rule_ids = []
+        conflict_ids = _conflict_ids(value, diagnostics, coverage_id)
+        if not record_ok:
+            diagnostics.append(
+                _diagnostic(
+                    AcademicDataDiagnosticCode.SCHEMA_INVALID,
+                    planning_code=PlanningErrorCode.INVALID_REQUEST,
+                    record_id=coverage_id,
+                    field="coverage_status",
+                    requires_human_review=True,
+                )
+            )
+        records.append(
+            RawRuleCoverageRecord(
+                coverage_id=coverage_id,
+                course_id=course_id.strip(),
+                relation_kind=kind,
+                coverage_status=status if record_ok else INVALID_COVERAGE_STATUS,
+                coverage_basis=_text_or_none(value.get("coverage_basis")),
+                rule_ids=tuple(dict.fromkeys(raw_rule_ids)),
+                source_id=_text_or_none(value.get("source_id")),
+                source_page=_loose_page(value.get("source_page")),
+                reviewed_by=_text_or_none(value.get("reviewed_by")),
+                reviewed_at=_text_or_none(value.get("reviewed_at")),
+                verification_status=_text_or_none(value.get("verification_status")),
+                approval_status=_text_or_none(value.get("approval_status")),
+                conflict_ids=conflict_ids,
+            )
+        )
+    return records, True, valid
+
+
+def _text_or_none(value: object) -> str | None:
+    if isinstance(value, str) and value.strip():
+        return value.strip()
+    return None
+
+
+def _loose_page(value: object) -> int | str | None:
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int) and value >= 1:
+        return value
+    if isinstance(value, str) and value.strip():
+        return value.strip()
+    return None
 
 
 def _load_academic_rule_metadata(

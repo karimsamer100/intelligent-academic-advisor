@@ -39,7 +39,10 @@ class CheckCourseEligibilityTool(AcademicTool[CheckCourseEligibilityArguments]):
     name = "check_course_eligibility"
     description = (
         "Check whether the trusted student may take one course. Use this for "
-        "student-specific registration eligibility, not standalone course facts."
+        "student-specific registration eligibility, not standalone course facts. "
+        "The result is self-contained (decision, reasons, authority and "
+        "human-review flag); do not pair it with get_course_information unless "
+        "the student separately asks for static course facts."
     )
     arguments_model = CheckCourseEligibilityArguments
 

@@ -124,6 +124,25 @@ T = TypeVar("T")
 
 
 @dataclass(frozen=True, slots=True)
+class RuleCoverageStatement:
+    """One explicit coverage statement that the adapter evaluated.
+
+    ``confirmed_no_rules`` is True only when a ``COMPLETE_NO_RULES`` statement
+    passed every evidence, lifecycle and conflict check.  It is never inferred
+    from an absent row, an empty array or a null text field.
+    """
+
+    relation_kind: str
+    coverage_status: str
+    confirmed_no_rules: bool = False
+    approval_status: str | None = None
+    verification_status: str | None = None
+    record_id: str | None = None
+    source_id: str | None = None
+    side_complete: bool = False
+
+
+@dataclass(frozen=True, slots=True)
 class AcademicDataLookup(Generic[T]):
     """Typed lookup value plus provenance and local adapter diagnostics."""
 
@@ -131,6 +150,7 @@ class AcademicDataLookup(Generic[T]):
     dataset_version: DatasetVersion | None
     provenance: tuple[Provenance, ...] = ()
     diagnostics: tuple[AcademicDataDiagnostic, ...] = ()
+    coverage: tuple[RuleCoverageStatement, ...] = ()
 
     def __post_init__(self) -> None:
         if self.dataset_version is not None and not isinstance(
@@ -145,8 +165,13 @@ class AcademicDataLookup(Generic[T]):
             raise TypeError(
                 "diagnostics must contain only AcademicDataDiagnostic values"
             )
+        if not all(
+            isinstance(item, RuleCoverageStatement) for item in self.coverage
+        ):
+            raise TypeError("coverage must contain only RuleCoverageStatement values")
         object.__setattr__(self, "provenance", tuple(self.provenance))
         object.__setattr__(self, "diagnostics", tuple(self.diagnostics))
+        object.__setattr__(self, "coverage", tuple(self.coverage))
 
 
 @dataclass(frozen=True, slots=True)

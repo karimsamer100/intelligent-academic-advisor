@@ -37,6 +37,7 @@ from .academic_data_types import (
     AcademicDataLoadResult,
     AcademicDataLookup,
     AcademicDataSourceMode,
+    RuleCoverageStatement,
 )
 from .academic_expression_mapper import map_expression
 from .academic_data_fingerprint import (
@@ -48,8 +49,10 @@ from .academic_json_loader import (
     RawCourseRecord,
     RawAcademicRuleMetadata,
     RawPrerequisiteRecord,
+    RawRuleCoverageRecord,
     load_academic_records,
 )
+from .rule_coverage_gate import assess_rule_coverage
 from .academic_requirement_mapper import map_elective_pool, map_program_requirement
 from .eligibility_coverage import inspect_eligibility_coverage
 
@@ -99,6 +102,9 @@ class JsonAcademicDataAdapter:
     _uel_modules: tuple[UELModuleDefinition, ...] = ()
     _uel_mappings: UELMappingSet = UELMappingSet()
     _uel_module_coverage: UELProgressCoverage = UELProgressCoverage.UNAVAILABLE
+    _rule_coverage: tuple[RawRuleCoverageRecord, ...] = ()
+    _rule_coverage_available: bool = False
+    _rule_coverage_valid: bool = True
 
     @classmethod
     def load(
@@ -320,6 +326,9 @@ class JsonAcademicDataAdapter:
             _uel_modules=uel_modules,
             _uel_mappings=uel_mappings,
             _uel_module_coverage=uel_module_coverage,
+            _rule_coverage=records.rule_coverage,
+            _rule_coverage_available=records.rule_coverage_available,
+            _rule_coverage_valid=records.rule_coverage_valid,
         )
 
     @property
@@ -539,7 +548,33 @@ class JsonAcademicDataAdapter:
             item for item in self._diagnostics if item.record_id in raw_rule_ids
         )
 
-        if not raw_rules:
+        prerequisite_coverage = assess_rule_coverage(
+            kind="PREREQUISITE",
+            target=course_id,
+            records=self._rule_coverage,
+            available=self._rule_coverage_available,
+            valid=self._rule_coverage_valid,
+            source_mode=self.source_mode,
+            source_ids=self._source_ids,
+            rule_row_ids=frozenset(
+                raw.prerequisite_rule_id
+                for raw in raw_rules
+                if raw.rule_type != "COREQUISITE"
+            ),
+        )
+        diagnostics.extend(prerequisite_coverage.diagnostics)
+        coverage_statements: list[RuleCoverageStatement] = []
+        if prerequisite_coverage.incomplete:
+            incomplete = True
+
+        if not raw_rules and prerequisite_coverage.no_rules_confirmed:
+            # A reviewed COMPLETE_NO_RULES statement: a complete rule set with
+            # zero rules.  Approval and verification reasons stay attached.
+            pass
+        elif not raw_rules and prerequisite_coverage.statement_found:
+            # An explicit coverage statement already explains the gap.
+            incomplete = True
+        elif not raw_rules:
             incomplete = True
             reason_codes.append(ReasonCode.MISSING_REQUIRED_DATA)
             diagnostics.append(
@@ -580,6 +615,7 @@ class JsonAcademicDataAdapter:
             if mapped_rule is not None:
                 rules.append(mapped_rule)
 
+        reason_codes.extend(prerequisite_coverage.reason_codes)
         coverage_diagnostics = inspect_eligibility_coverage(
             course_id,
             self._academic_rules,
@@ -597,12 +633,46 @@ class JsonAcademicDataAdapter:
                 for reason in diagnostic.reason_codes
             )
 
+        # Per-kind completeness: prerequisite-side gaps only (rows, explicit
+        # coverage and global prerequisite rules), before corequisite gaps.
+        prerequisite_side_complete = not incomplete
+        coverage_statements.append(
+            replace(
+                prerequisite_coverage.statement
+                or RuleCoverageStatement(
+                    relation_kind="PREREQUISITE",
+                    coverage_status="NOT_RECORDED",
+                ),
+                side_complete=prerequisite_side_complete,
+            )
+        )
+
         corequisite_diagnostics = _corequisite_coverage_diagnostics(
             course_id,
             loaded=self._corequisites_loaded,
             count=self._corequisite_count,
             target_course_ids=self._corequisite_course_ids,
         )
+        if not corequisite_diagnostics:
+            # Explicit corequisite coverage can only add restrictions: the
+            # legacy per-course rule above stays the baseline.
+            corequisite_coverage = assess_rule_coverage(
+                kind="COREQUISITE",
+                target=course_id,
+                records=self._rule_coverage,
+                available=self._rule_coverage_available,
+                valid=self._rule_coverage_valid,
+                source_mode=self.source_mode,
+                source_ids=self._source_ids,
+                rule_row_ids=frozenset(
+                    raw.prerequisite_rule_id
+                    for raw in raw_rules
+                    if raw.rule_type == "COREQUISITE"
+                ),
+            )
+            corequisite_diagnostics = corequisite_coverage.diagnostics
+            if corequisite_coverage.statement is not None:
+                coverage_statements.append(corequisite_coverage.statement)
         diagnostics.extend(corequisite_diagnostics)
         if corequisite_diagnostics:
             incomplete = True
@@ -627,6 +697,7 @@ class JsonAcademicDataAdapter:
             dataset_version=self.dataset_version,
             provenance=provenance,
             diagnostics=_sorted_diagnostics(diagnostics),
+            coverage=tuple(coverage_statements),
         )
 
     def _map_prerequisite(

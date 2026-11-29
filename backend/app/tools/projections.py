@@ -52,6 +52,7 @@ from app.planning.repositories.adapters.academic_data_types import (
     AcademicDataDiagnostic,
     AcademicDataLookup,
     AcademicDataSourceMode,
+    RuleCoverageStatement,
 )
 
 
@@ -114,8 +115,14 @@ def project_course_information(
     rule_lookup: AcademicDataLookup[CourseEligibilityRuleSet],
     source_mode: AcademicDataSourceMode,
     dataset_version: DatasetVersion | None,
+    coverage_statements: Iterable[RuleCoverageStatement] = (),
 ) -> dict[str, Any]:
-    """Return static course facts without student-specific evaluation."""
+    """Return static course facts without student-specific evaluation.
+
+    ``coverage_statements`` are the adapter's evaluated explicit coverage
+    statements.  Without them the legacy conservative statuses apply, so an
+    empty rule set is never reported as confirmed absence.
+    """
 
     course = course_lookup.value
     if not isinstance(course, Course):
@@ -134,10 +141,18 @@ def project_course_information(
         if rule_set is not None
         else []
     )
-    prerequisite_status = _course_rule_coverage_status(rule_set)
+    statements = tuple(coverage_statements)
+    prerequisite_statement = _statement_for(statements, "PREREQUISITE")
+    corequisite_statement = _statement_for(statements, "COREQUISITE")
+    prerequisite_status = _prerequisite_status(rule_set, prerequisite_statement)
     corequisite_status, corequisite_reason_codes, corequisite_diagnostics = (
         _corequisite_coverage(rule_lookup.diagnostics)
     )
+    corequisite_status = _refine_corequisite_status(
+        corequisite_status, corequisite_statement
+    )
+    if corequisite_status == "COMPLETE_NO_RULES":
+        corequisite_reason_codes = []
     combined_diagnostics = _compact_diagnostics(
         (*course_lookup.diagnostics, *rule_lookup.diagnostics)
     )
@@ -164,7 +179,9 @@ def project_course_information(
         "status": corequisite_status,
         "rules": [],
         "reason": (
-            "Complete typed corequisite information is not available "
+            "A recorded academic review confirms that no corequisite rule exists."
+            if corequisite_status == "COMPLETE_NO_RULES"
+            else "Complete typed corequisite information is not available "
             "through the Academic Data adapter."
         ),
         "reason_codes": corequisite_reason_codes,
@@ -202,6 +219,8 @@ def project_course_information(
             rule_set,
             source_mode=source_mode,
             corequisite_status=corequisite_status,
+            prerequisite_statement=prerequisite_statement,
+            corequisite_statement=corequisite_statement,
         ),
         "diagnostics": combined_diagnostics,
     }
@@ -293,10 +312,14 @@ def _compact_course_rule(rule: Any) -> dict[str, Any]:
 
 def _course_rule_coverage_status(
     rule_set: CourseEligibilityRuleSet | None,
+    *,
+    side_complete: bool = False,
 ) -> str:
+    """Prerequisite coverage; ``side_complete`` ignores corequisite-only gaps."""
+
     if rule_set is None:
         return RuleSetStatus.UNAVAILABLE.value
-    if ReasonCode.UNSUPPORTED_RULE in rule_set.reason_codes:
+    if not side_complete and ReasonCode.UNSUPPORTED_RULE in rule_set.reason_codes:
         return "UNSUPPORTED"
     if any(
         rule.expression is not None
@@ -308,6 +331,8 @@ def _course_rule_coverage_status(
         return "UNSUPPORTED"
     if not rule_set.rules or any(rule.expression is None for rule in rule_set.rules):
         return RuleSetStatus.INCOMPLETE.value
+    if side_complete:
+        return RuleSetStatus.COMPLETE.value
     return rule_set.status.value
 
 
@@ -392,6 +417,8 @@ def _course_information_is_authoritative(
     *,
     source_mode: AcademicDataSourceMode,
     corequisite_status: str,
+    prerequisite_statement: RuleCoverageStatement | None = None,
+    corequisite_statement: RuleCoverageStatement | None = None,
 ) -> bool:
     """Return authority for the complete course-information response.
 
@@ -402,13 +429,22 @@ def _course_information_is_authoritative(
     presented as authoritative.
     """
 
-    return (
+    if not (
         source_mode is AcademicDataSourceMode.VERIFIED_AUTHORITATIVE
         and course.approval_status is ApprovalStatus.APPROVED
         and course.verification_status.is_source_verified
-        and _course_rule_coverage_status(rule_set) == RuleSetStatus.COMPLETE.value
-        and corequisite_status == "AVAILABLE"
         and rule_set is not None
+    ):
+        return False
+    prerequisites_authoritative = (
+        _course_rule_coverage_status(
+            rule_set,
+            side_complete=(
+                prerequisite_statement is not None
+                and prerequisite_statement.side_complete
+            ),
+        )
+        == RuleSetStatus.COMPLETE.value
         and bool(rule_set.rules)
         and all(
             rule.approval_status is ApprovalStatus.APPROVED
@@ -418,7 +454,75 @@ def _course_information_is_authoritative(
             rule.verification_status.is_source_verified
             for rule in rule_set.rules
         )
+    ) or (
+        # Only an approved, source-verified, reviewed no-rules statement can
+        # support an authoritative "no prerequisites" statement.
+        _no_rules_is_authoritative(prerequisite_statement)
+        and prerequisite_statement is not None
+        and prerequisite_statement.side_complete
+        and not rule_set.rules
     )
+    corequisites_authoritative = corequisite_status == "AVAILABLE" or (
+        corequisite_status == "COMPLETE_NO_RULES"
+        and _no_rules_is_authoritative(corequisite_statement)
+    )
+    return prerequisites_authoritative and corequisites_authoritative
+
+
+def _statement_for(
+    statements: tuple[RuleCoverageStatement, ...],
+    kind: str,
+) -> RuleCoverageStatement | None:
+    matches = [item for item in statements if item.relation_kind == kind]
+    return matches[0] if len(matches) == 1 else None
+
+
+def _no_rules_is_authoritative(statement: RuleCoverageStatement | None) -> bool:
+    return (
+        statement is not None
+        and statement.coverage_status == "COMPLETE_NO_RULES"
+        and statement.confirmed_no_rules
+        and statement.approval_status == ApprovalStatus.APPROVED.value
+        and statement.verification_status == "SOURCE_VERIFIED"
+    )
+
+
+def _prerequisite_status(
+    rule_set: CourseEligibilityRuleSet | None,
+    statement: RuleCoverageStatement | None,
+) -> str:
+    """Prerequisite coverage status; never confirms absence without evidence."""
+
+    side_complete = statement is not None and statement.side_complete
+    base = _course_rule_coverage_status(rule_set, side_complete=side_complete)
+    if (
+        statement is not None
+        and statement.confirmed_no_rules
+        and statement.side_complete
+        and rule_set is not None
+        and not rule_set.rules
+    ):
+        return "COMPLETE_NO_RULES"
+    if (
+        base == RuleSetStatus.INCOMPLETE.value
+        and statement is not None
+        and statement.coverage_status == "UNKNOWN"
+    ):
+        return "UNKNOWN"
+    return base
+
+
+def _refine_corequisite_status(
+    base: str,
+    statement: RuleCoverageStatement | None,
+) -> str:
+    if statement is None:
+        return base
+    if base == "UNAVAILABLE" and statement.confirmed_no_rules:
+        return "COMPLETE_NO_RULES"
+    if base == "INCOMPLETE" and statement.coverage_status == "UNKNOWN":
+        return "UNKNOWN"
+    return base
 
 
 def _serialized_expression_contains_unsupported(

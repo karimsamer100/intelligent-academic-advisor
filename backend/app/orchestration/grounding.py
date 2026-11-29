@@ -239,13 +239,24 @@ def _course_coverage_issues(
             )
         ):
             issues.append("PREREQUISITE_DEFINITION_CONTRADICTION")
-        if prerequisite_status != "COMPLETE" and _has_asserted_claim(
+        # Only an explicit, reviewed COMPLETE_NO_RULES statement can support an
+        # absence claim; an empty ordinary COMPLETE rule set never does.
+        empty_complete = prerequisite_status == "COMPLETE" and not (
+            prerequisite_payload.get("rules") or prerequisite_payload.get("expression")
+        )
+        if (
+            prerequisite_status not in {"COMPLETE", "COMPLETE_NO_RULES"}
+            or empty_complete
+        ) and _has_asserted_claim(
             text,
             _NO_PREREQUISITE_CLAIMS,
             course_code=_course_code(fact.course),
         ):
             issues.append("UNAVAILABLE_PREREQUISITES_PRESENTED_AS_ABSENT")
-        if corequisite_status != "AVAILABLE" and _has_asserted_claim(
+        if corequisite_status not in {
+            "AVAILABLE",
+            "COMPLETE_NO_RULES",
+        } and _has_asserted_claim(
             text,
             _NO_COREQUISITE_CLAIMS,
             course_code=_course_code(fact.course),

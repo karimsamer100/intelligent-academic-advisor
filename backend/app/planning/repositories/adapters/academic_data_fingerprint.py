@@ -32,6 +32,12 @@ ACADEMIC_DATASET_FILES = tuple(
     )
 )
 
+# Optional capability artifacts are part of the dataset identity when present, so
+# adding explicit rule coverage changes the fingerprint, while datasets that never
+# had the artifact keep their existing fingerprint unchanged.  A present but
+# malformed optional file is an error, never silently skipped.
+OPTIONAL_ACADEMIC_DATASET_FILES = ("rule_coverage.json",)
+
 _FINGERPRINT_FORMAT = b"academic-dataset-fingerprint:v1\0"
 
 
@@ -55,6 +61,12 @@ def fingerprint_academic_dataset(source_root: Path) -> str:
     digest = hashlib.sha256()
     digest.update(_FINGERPRINT_FORMAT)
     for filename in ACADEMIC_DATASET_FILES:
+        canonical_content = _canonical_dataset_file(root / filename, filename)
+        _update_framed(digest, filename.encode("utf-8"))
+        _update_framed(digest, canonical_content)
+    for filename in OPTIONAL_ACADEMIC_DATASET_FILES:
+        if not (root / filename).exists():
+            continue
         canonical_content = _canonical_dataset_file(root / filename, filename)
         _update_framed(digest, filename.encode("utf-8"))
         _update_framed(digest, canonical_content)

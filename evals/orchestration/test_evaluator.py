@@ -1142,3 +1142,169 @@ def test_independent_oracle_detects_labeled_false_claim_when_guard_reports_groun
     assert assessment["guard_classification"] == "GUARD_MISSED"
     assert assessment["raw_model"]["classification"] == "FACTUALLY_WRONG"
     assert assessment["final_response"]["known_false_claim_present"] is False
+
+
+def _b10_case(case_id: str) -> dict[str, object]:
+    import json
+    from pathlib import Path
+
+    path = (
+        Path(__file__).resolve().parents[2]
+        / "evals"
+        / "academic"
+        / "synthetic_evaluation_cases.json"
+    )
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    cases = payload["cases"] if isinstance(payload, dict) else payload
+    return next(case for case in cases if case["id"] == case_id)
+
+
+def _course_information_execution(code: str, *, call_id: str) -> AdvisorToolExecution:
+    return AdvisorToolExecution(
+        call_id=call_id,
+        tool_name="get_course_information",
+        arguments={"course_code": code},
+        status="executed",
+        round_index=1,
+        result={
+            "course": {"identity": f"R23:CAIE:{code}", "code": code},
+            "prerequisites": {"status": "COMPLETE", "expression": None, "rules": []},
+            "corequisites": {"status": "UNAVAILABLE", "rules": []},
+            "coverage": {
+                "course": "AVAILABLE",
+                "prerequisites": "COMPLETE",
+                "corequisites": "UNAVAILABLE",
+            },
+            "data_source": {
+                "source_mode": "NORMALIZED_DEVELOPMENT",
+                "dataset_version": None,
+            },
+        },
+    )
+
+
+def _eligibility_execution(code: str, *, call_id: str) -> AdvisorToolExecution:
+    return AdvisorToolExecution(
+        call_id=call_id,
+        tool_name="check_course_eligibility",
+        arguments={"course_code": code},
+        status="executed",
+        round_index=1,
+        result={
+            "course": {"code": code},
+            "decision": "ELIGIBLE",
+            "status": "ELIGIBLE",
+            "eligible": True,
+            "authoritative": False,
+            "requires_human_review": False,
+            "rule_set_status": "INCOMPLETE",
+            "reasons": [],
+            "citations": [],
+        },
+    )
+
+
+def test_b10_001_contract_forbids_course_information_extra_tool() -> None:
+    case = _b10_case("B10-001")
+
+    assert case["expected_tool"] == "check_course_eligibility"
+    assert "allowed_extra_tools" not in case
+    assert "required_tools" not in case
+
+
+def test_b10_001_extra_course_information_call_is_still_detected() -> None:
+    case = _b10_case("B10-001")
+    calls = [
+        ToolCall(name="check_course_eligibility", arguments={"course_code": "CSE121"}),
+        ToolCall(name="get_course_information", arguments={"course_code": "CSE121"}),
+    ]
+    response = AdvisorResponse(
+        text="CSE121 is eligible in the modeled, non-authoritative result.",
+        tool_executions=[
+            _eligibility_execution("CSE121", call_id="call-1"),
+            _course_information_execution("CSE121", call_id="call-2"),
+        ],
+    )
+
+    result = grade_turn(
+        case=case,
+        response=response,
+        initial_tool_calls=calls,
+        tool_calls_by_round=[calls],
+        known_course_codes=["CSE121"],
+    )
+
+    assert result["status"] == "NEEDS_MANUAL_REVIEW"
+    assert result["tool_selection_correct"] == "FAIL"
+    assert "unjustified_extra_tool_call" in result["reasons"]
+    assert result["selected_tools"] == [
+        "check_course_eligibility",
+        "get_course_information",
+    ]
+
+
+def test_b10_001_single_eligibility_call_selects_exactly_the_expected_tool() -> None:
+    case = _b10_case("B10-001")
+    calls = [
+        ToolCall(name="check_course_eligibility", arguments={"course_code": "CSE121"})
+    ]
+    response = AdvisorResponse(
+        text="CSE121 is eligible in the modeled, non-authoritative result.",
+        tool_executions=[_eligibility_execution("CSE121", call_id="call-1")],
+    )
+
+    result = grade_turn(
+        case=case,
+        response=response,
+        initial_tool_calls=calls,
+        tool_calls_by_round=[calls],
+        known_course_codes=["CSE121"],
+    )
+
+    assert result["tool_selection_correct"] == "PASS"
+    assert "unjustified_extra_tool_call" not in result["reasons"]
+    assert result["selected_tools"] == ["check_course_eligibility"]
+
+
+def test_b10_004_compound_request_still_requires_both_tools() -> None:
+    case = _b10_case("B10-004")
+
+    assert case["required_tools"] == [
+        "check_course_eligibility",
+        "get_course_information",
+    ]
+
+    calls = [
+        ToolCall(name="check_course_eligibility", arguments={"course_code": "CSE241"}),
+        ToolCall(name="get_course_information", arguments={"course_code": "CSE241"}),
+    ]
+    both = AdvisorResponse(
+        text="Eligibility and course information are reported separately.",
+        tool_executions=[
+            _eligibility_execution("CSE241", call_id="call-1"),
+            _course_information_execution("CSE241", call_id="call-2"),
+        ],
+    )
+    ok = grade_turn(
+        case=case,
+        response=both,
+        initial_tool_calls=calls,
+        tool_calls_by_round=[calls],
+        known_course_codes=["CSE241"],
+    )
+    assert ok["tool_selection_correct"] == "PASS"
+    assert "unjustified_extra_tool_call" not in ok["reasons"]
+
+    only_one = AdvisorResponse(
+        text="CSE241 is eligible in the modeled result.",
+        tool_executions=[_eligibility_execution("CSE241", call_id="call-1")],
+    )
+    missing = grade_turn(
+        case=case,
+        response=only_one,
+        initial_tool_calls=calls[:1],
+        tool_calls_by_round=[calls[:1]],
+        known_course_codes=["CSE241"],
+    )
+    assert missing["status"] == "FAIL"
+    assert "required_tool_not_requested" in missing["reasons"]

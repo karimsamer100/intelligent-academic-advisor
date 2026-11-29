@@ -1066,7 +1066,16 @@ def _prerequisite_details(
             and rule.get("expression") not in expressions
         ):
             expressions.append(rule["expression"])
-    if status == "COMPLETE" and expressions:
+    if status == "COMPLETE_NO_RULES" and not expressions:
+        details.append(
+            _localized(
+                language,
+                "Prerequisites: none. A recorded academic source review confirms that no prerequisite rule exists.",
+                "المتطلبات السابقة: لا يوجد. مراجعة أكاديمية مسجلة للمصدر تؤكد عدم وجود قاعدة متطلبات سابقة.",
+                "المتطلبات السابقة: مفيش. مراجعة أكاديمية مسجلة للمصدر بتأكد إنه مفيش قاعدة متطلبات سابقة.",
+            )
+        )
+    elif status == "COMPLETE" and expressions:
         for expression in expressions:
             details.append(
                 _localized(
@@ -1105,6 +1114,15 @@ def _corequisite_details(
     language: ResponseLanguage,
 ) -> tuple[list[str], list[str]]:
     rules = _mapping_list(payload.get("rules"))
+    if status == "COMPLETE_NO_RULES" and not rules:
+        return [
+            _localized(
+                language,
+                "Corequisites: none. A recorded academic source review confirms that no corequisite rule exists.",
+                "المتطلبات المتزامنة: لا يوجد. مراجعة أكاديمية مسجلة للمصدر تؤكد عدم وجود قاعدة متطلبات متزامنة.",
+                "المتطلبات المتزامنة: مفيش. مراجعة أكاديمية مسجلة للمصدر بتأكد إنه مفيش قاعدة متطلبات متزامنة.",
+            )
+        ], []
     if status == "AVAILABLE" and rules:
         return [
             _localized(

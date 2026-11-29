@@ -36,8 +36,10 @@ class GetCourseInformationTool(AcademicTool[GetCourseInformationArguments]):
     name = "get_course_information"
     description = (
         "Retrieve structured course facts for the trusted regulation and "
-        "program, including direct prerequisites and credit hours. Do not use "
-        "this tool for student-specific eligibility."
+        "program, including direct prerequisites and credit hours. Use it only "
+        "when the student asks for those static facts. Do not use it for "
+        "student-specific eligibility or as supporting context for an "
+        "eligibility question."
     )
     arguments_model = GetCourseInformationArguments
 
@@ -104,6 +106,7 @@ class GetCourseInformationTool(AcademicTool[GetCourseInformationArguments]):
             rule_lookup=rule_lookup,
             source_mode=self._academic_data.source_mode,
             dataset_version=dataset_version,
+            coverage_statements=rule_lookup.coverage,
         )
 
 

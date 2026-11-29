@@ -14,4 +14,6 @@ PyYAML>=6.0,<7.0
 
 # Tests (kept here so `docker compose exec backend pytest` works out of the box)
 pytest>=8.0,<9.0
+# Mandatory schema validation of the tracked Academic Data coverage artifact (never skipped)
+jsonschema>=4.20,<5.0
 httpx>=0.27,<1.0
