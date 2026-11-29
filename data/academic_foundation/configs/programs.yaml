@@ -1,0 +1,29 @@
+programs:
+  CESS:
+    regulation: 2018
+    stable_id: R18:CESS
+    uel_mapping: true
+    external_course_codes:
+    - ASU011
+    - PHM011
+    - ENG111
+    - ASU321
+    - ASU322
+    - ASU323
+    - ASU324
+    - ASU331
+    - ASU332
+    - ASU333
+    - ASU334
+    - ASU335
+    - ASU336
+  CAIE:
+    regulation: 2023
+    stable_id: R23:CAIE
+    uel_mapping: true
+    external_course_codes:
+    - ASU041
+    - PHM011
+    - ASUx48
+    - ASUx12
+    - ASUx47

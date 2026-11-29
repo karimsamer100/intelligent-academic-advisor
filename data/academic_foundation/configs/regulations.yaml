@@ -1,0 +1,22 @@
+dataset_version: 0.9.0
+regulations:
+  2018:
+    program: CESS
+    active: true
+    stable_id_prefix: R18
+    source_precedence_confirmed: false
+  2023:
+    program: CAIE
+    active: true
+    stable_id_prefix: R23
+    source_precedence_confirmed: false
+approval:
+  critical_fields_require_human_approval: true
+  allowed_runtime_status:
+  - APPROVED
+critical_entity_types:
+- PREREQUISITE
+- ACADEMIC_RULE
+- PROGRAM_REQUIREMENT
+- ELECTIVE_POOL
+- COURSE

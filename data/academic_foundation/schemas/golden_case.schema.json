@@ -1,0 +1,68 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "golden_case.schema.json",
+  "title": "GoldenCase",
+  "type": "object",
+  "required": [
+    "test_id",
+    "regulation",
+    "program",
+    "category",
+    "student_state",
+    "question_or_action",
+    "expected_result",
+    "expected_reason",
+    "source_id",
+    "approval_status"
+  ],
+  "properties": {
+    "test_id": {
+      "type": "string"
+    },
+    "regulation": {
+      "type": "integer",
+      "enum": [
+        2018,
+        2023
+      ]
+    },
+    "program": {
+      "type": "string"
+    },
+    "category": {
+      "type": "string"
+    },
+    "student_state": {
+      "type": "object"
+    },
+    "question_or_action": {
+      "type": "string"
+    },
+    "expected_result": {
+      "type": "object"
+    },
+    "expected_reason": {
+      "type": "string"
+    },
+    "source_id": {
+      "type": "string"
+    },
+    "source_page": {},
+    "expected_human_review": {
+      "type": "boolean"
+    },
+    "approval_status": {
+      "type": "string",
+      "enum": [
+        "EXTRACTED",
+        "SOURCE_VERIFIED",
+        "ACADEMICALLY_REVIEWED",
+        "APPROVED",
+        "BLOCKED",
+        "SUPERSEDED",
+        "PENDING_ACADEMIC_REVIEW"
+      ]
+    }
+  },
+  "additionalProperties": true
+}

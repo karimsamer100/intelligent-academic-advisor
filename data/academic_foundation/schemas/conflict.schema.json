@@ -1,0 +1,78 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "conflict.schema.json",
+  "title": "Conflict",
+  "type": "object",
+  "required": [
+    "conflict_id",
+    "regulation",
+    "entity_type",
+    "entity_id",
+    "field",
+    "severity",
+    "status"
+  ],
+  "properties": {
+    "conflict_id": {
+      "type": "string"
+    },
+    "regulation": {
+      "type": "integer",
+      "enum": [
+        2018,
+        2023
+      ]
+    },
+    "entity_type": {
+      "type": "string"
+    },
+    "entity_id": {
+      "type": "string"
+    },
+    "field": {
+      "type": "string"
+    },
+    "source_1_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "source_1_page": {},
+    "value_1": {},
+    "source_2_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "source_2_page": {},
+    "value_2": {},
+    "severity": {
+      "type": "string"
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "OPEN",
+        "IN_REVIEW",
+        "RESOLVED",
+        "BLOCKED"
+      ]
+    },
+    "resolution": {},
+    "resolved_by": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "resolved_at": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "additionalProperties": true
+}

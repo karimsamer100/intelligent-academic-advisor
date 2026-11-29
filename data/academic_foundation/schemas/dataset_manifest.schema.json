@@ -1,0 +1,105 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "dataset_manifest.schema.json",
+  "title": "DatasetManifest",
+  "type": "object",
+  "required": [
+    "dataset_version",
+    "created_at",
+    "regulations",
+    "programs",
+    "source_count",
+    "course_count",
+    "approved_course_count",
+    "open_conflicts",
+    "validation_status",
+    "source_hash",
+    "release_status"
+  ],
+  "properties": {
+    "dataset_version": {
+      "type": "string"
+    },
+    "created_at": {
+      "type": "string"
+    },
+    "regulations": {
+      "type": "array",
+      "items": {
+        "type": "integer"
+      }
+    },
+    "programs": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "source_count": {
+      "type": "integer"
+    },
+    "course_count": {
+      "type": "integer"
+    },
+    "approved_course_count": {
+      "type": "integer"
+    },
+    "open_conflicts": {
+      "type": "integer"
+    },
+    "validation_status": {
+      "type": "string"
+    },
+    "source_hash": {
+      "type": "string"
+    },
+    "release_status": {
+      "type": "string",
+      "enum": [
+        "READY",
+        "BLOCKED"
+      ]
+    },
+    "approved_prerequisite_rule_count": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "approved_academic_rule_count": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "approved_program_requirement_count": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "approved_elective_pool_count": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "approved_uel_module_count": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "approved_uel_mapping_count": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "release_eligible": {
+      "type": "boolean"
+    },
+    "total_course_record_count": {"type": "integer", "minimum": 0},
+    "approved_rule_coverage_count": {"type": "integer", "minimum": 0},
+    "blocked_record_count": {"type": "integer", "minimum": 0},
+    "excluded_record_counts": {"type": "object", "additionalProperties": {"type": "integer", "minimum": 0}},
+    "prerequisite_coverage": {"$ref": "#/$defs/coverage_counts"},
+    "corequisite_coverage": {"$ref": "#/$defs/coverage_counts"}
+  },
+  "additionalProperties": true,
+  "$defs": {
+    "coverage_counts": {
+      "type": "object",
+      "required": ["COMPLETE_WITH_RULES", "COMPLETE_NO_RULES", "INCOMPLETE", "UNKNOWN", "UNSUPPORTED", "NOT_RECORDED"],
+      "additionalProperties": {"type": "integer", "minimum": 0}
+    }
+  }
+}

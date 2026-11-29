@@ -1,0 +1,9 @@
+chunking:
+  max_chars: 1400
+  overlap_chars: 180
+  min_chars: 80
+  preserve_page_boundary: true
+  include_chunk_text_file: true
+source_policy:
+  ingest_only_when_rag_ingest_recommended: true
+  exclude_superseded_or_duplicate_sources: true

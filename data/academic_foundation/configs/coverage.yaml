@@ -1,0 +1,24 @@
+# Explicit rule-coverage contract configuration.
+#
+# Coverage records answer a different question from rule records:
+#   rule record     -> "this is a rule that exists"
+#   coverage record -> "this is what we know about the COMPLETENESS of the rules"
+# A missing rule row, an empty array or a null *_text field never means
+# "no rules exist". Only a reviewed COMPLETE_NO_RULES coverage record can.
+rule_coverage:
+  # Emit an explicit UNKNOWN coverage record when a course has no relation row
+  # of that kind and nothing has been reviewed.
+  #
+  # PREREQUISITE=true:  every course without a prerequisite row is explicitly UNKNOWN.
+  # COREQUISITE=false:  the source tables carry no corequisite column and the backend
+  #   adapter keeps its pinned legacy per-course corequisite semantics (see
+  #   docs/ACADEMIC_RULE_COVERAGE.md, "Corequisite legacy semantics"). Set this to
+  #   true to make unreviewed corequisite coverage fail closed for every course.
+  emit_unknown_for_unreviewed:
+    PREREQUISITE: true
+    COREQUISITE: false
+  # Row-level reasons that make coverage UNSUPPORTED / INCOMPLETE. These mirror what
+  # the backend adapter can map; unsupported content stays visible, never dropped.
+  unsupported_rule_types: [CONDITIONAL_PREREQUISITE, ENTRY_REQUIREMENT, COREQUISITE]
+  unsupported_expression_types: [ENTRY_REQUIREMENT, CONDITIONAL_COURSE_PASSED]
+  incomplete_expression_types: [UNRESOLVED_CONDITION]

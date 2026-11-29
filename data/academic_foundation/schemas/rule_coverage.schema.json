@@ -1,0 +1,75 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "rule_coverage.schema.json",
+  "title": "RuleCoverage",
+  "description": "Explicit per-course, per-relation-kind statement about how completely the prerequisite or corequisite rules of a course are known. Coverage is independent of academic approval.",
+  "type": "object",
+  "required": [
+    "coverage_id", "course_id", "regulation", "program", "relation_kind",
+    "coverage_status", "coverage_basis", "rule_ids", "source_id",
+    "verification_status", "approval_status", "conflict_ids"
+  ],
+  "properties": {
+    "coverage_id": {"type": "string"},
+    "course_id": {"type": "string"},
+    "course_code": {"type": ["string", "null"]},
+    "regulation": {"type": "integer", "enum": [2018, 2023]},
+    "program": {"type": "string"},
+    "relation_kind": {"type": "string", "enum": ["PREREQUISITE", "COREQUISITE"]},
+    "coverage_status": {
+      "type": "string",
+      "enum": ["COMPLETE_WITH_RULES", "COMPLETE_NO_RULES", "INCOMPLETE", "UNKNOWN", "UNSUPPORTED"],
+      "description": "COMPLETE_NO_RULES means a source review confirmed that no rule exists. UNKNOWN means nothing was reviewed. INCOMPLETE means known gaps. UNSUPPORTED means rule content exists that the runtime cannot evaluate."
+    },
+    "coverage_basis": {
+      "type": "string",
+      "enum": ["RELATION_ROWS", "NO_RECORD_FOUND", "EXPLICIT_NONE_STATEMENT", "ACADEMIC_REVIEW_CONFIRMED_NONE", "ACADEMIC_REVIEW_INCOMPLETE"]
+    },
+    "rule_ids": {"type": "array", "items": {"type": "string"}, "uniqueItems": true},
+    "evidence_note": {"type": ["string", "null"]},
+    "source_id": {"type": "string"},
+    "source_file": {"type": ["string", "null"]},
+    "source_page": {"type": ["integer", "string", "null"]},
+    "reviewed_by": {"type": ["string", "null"]},
+    "reviewed_at": {"type": ["string", "null"], "format": "date"},
+    "extraction_method": {"type": "string"},
+    "verification_status": {"type": "string"},
+    "approval_status": {
+      "type": "string",
+      "enum": ["EXTRACTED", "SOURCE_VERIFIED", "ACADEMICALLY_REVIEWED", "APPROVED", "BLOCKED", "SUPERSEDED", "PENDING_ACADEMIC_REVIEW"]
+    },
+    "approved_by": {"type": ["string", "null"]},
+    "approved_at": {"type": ["string", "null"], "format": "date"},
+    "conflict_ids": {"type": "array", "items": {"type": "string"}},
+    "critical_for_planner": {"type": "boolean"},
+    "planner_usable": {"type": "boolean"},
+    "notes": {"type": ["string", "null"]}
+  },
+  "allOf": [
+    {
+      "if": {"properties": {"coverage_status": {"const": "COMPLETE_WITH_RULES"}}, "required": ["coverage_status"]},
+      "then": {
+        "properties": {"rule_ids": {"minItems": 1}, "coverage_basis": {"const": "RELATION_ROWS"}}
+      }
+    },
+    {
+      "if": {"properties": {"coverage_status": {"const": "COMPLETE_NO_RULES"}}, "required": ["coverage_status"]},
+      "then": {
+        "properties": {
+          "rule_ids": {"maxItems": 0},
+          "coverage_basis": {"enum": ["EXPLICIT_NONE_STATEMENT", "ACADEMIC_REVIEW_CONFIRMED_NONE"]},
+          "reviewed_by": {"type": "string", "minLength": 1},
+          "reviewed_at": {"type": "string", "minLength": 1},
+          "source_page": {"type": ["integer", "string"]},
+          "evidence_note": {"type": "string", "minLength": 1}
+        },
+        "required": ["reviewed_by", "reviewed_at", "source_page", "evidence_note"]
+      }
+    },
+    {
+      "if": {"properties": {"coverage_status": {"const": "UNKNOWN"}}, "required": ["coverage_status"]},
+      "then": {"properties": {"rule_ids": {"maxItems": 0}}}
+    }
+  ],
+  "additionalProperties": true
+}

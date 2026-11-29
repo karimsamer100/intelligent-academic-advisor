@@ -1,0 +1,41 @@
+validation:
+  fail_on_duplicate_course_id: true
+  fail_on_duplicate_course_code_within_regulation_program: true
+  fail_on_missing_course_name: true
+  fail_on_missing_credit_hours: true
+  fail_on_missing_regulation: true
+  fail_on_missing_source: true
+  fail_on_unknown_prerequisite: true
+  fail_on_self_prerequisite: true
+  fail_on_duplicate_prerequisite_relation: true
+  fail_on_invalid_expression: true
+  fail_on_prerequisite_cycle: true
+  fail_on_unknown_program_requirement_course: false
+  fail_on_unknown_elective_course: true
+  fail_on_uel_weight_sum_not_100: true
+  fail_on_duplicate_source_hash: false
+  fail_on_invalid_source_page: true
+  fail_on_unapproved_critical_rule_for_runtime: true
+  fail_on_open_conflict_in_verified_export: true
+  fail_on_blocked_item_in_verified_export: true
+  valid_semesters_by_regulation:
+    2018:
+    - 1
+    - 2
+    - 3
+    - 4
+    - 5
+    - 6
+    - 7
+    - 8
+    - 9
+    - 10
+    2023:
+    - 1
+    - 2
+    - 3
+    - 4
+    - 5
+    - 6
+    - 7
+    - 8

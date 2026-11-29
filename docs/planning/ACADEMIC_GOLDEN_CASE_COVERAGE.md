@@ -106,7 +106,8 @@ remain visible in test output and cannot be mistaken for verified passes.
   `courses.json`, `elective_pools.json`, `prerequisites.json`,
   `program_requirements.json`, `source_registry.json`, `uel_asu_mapping.json`,
   and `uel_modules.json`.
-- Current canonical content fingerprint: `9c36fd9d43fe486c89dc82dac720aae07713a734fb4c9281e37f6eb317eeb1cc`.
+- Current canonical content fingerprint: `c8d4d501df39a1cacc3b510926c69da811ca8997e41fe1dfd0f7f54f79a1c283`.
+- The pin includes `rule_coverage.json`. After any change to the tracked Planning datasets, recompute it and run `python data/academic_foundation/pipeline.py check-repro --mode index` (pre-commit) and `--mode head` (post-commit); both compare the snapshot-computed fingerprint with this value.
   The test recomputes this value and compares it with the register; it is not
   used as an unconditional academic expectation.
 - Current normalized adapter snapshot: 169 typed courses and 49 adapter

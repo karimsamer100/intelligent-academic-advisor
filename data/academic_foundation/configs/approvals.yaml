@@ -1,0 +1,47 @@
+dataset_version: 0.9.0
+# This file is the ONLY place where human academic decisions should be entered.
+# Never invent reviewer names or dates.
+#
+# Example approval:
+# approvals:
+#   - entity_type: COURSE
+#     entity_id: R23:CAIE:CSE241
+#     status: APPROVED
+#     approved_by: "Academic Reviewer Name"
+#     approved_at: "2026-09-20"
+#     note: "Confirmed against department-approved study plan."
+#
+# Example conflict resolution:
+# conflict_resolutions:
+#   - conflict_id: CF-2023-002
+#     status: RESOLVED
+#     resolution: "Semester 2 is authoritative."
+#     final_value: 2
+#     authoritative_source_id: SRC-23P_CAIE_COURSE_TREE_PDF
+#     resolved_by: "Academic Reviewer Name"
+#     resolved_at: "2026-09-20"
+#     updates:
+#       - entity_type: COURSE
+#         entity_id: R23:CAIE:CSE241
+#         patch:
+#           semester: 2
+#           source_id: SRC-23P_CAIE_COURSE_TREE_PDF
+#           source_file: 23P - CAIE - course tree.pdf
+#           source_page: 1
+#
+# Example coverage review (the ONLY way a course can become COMPLETE_NO_RULES):
+# coverage_reviews:
+#   - course_id: R23:CAIE:CSE121
+#     relation_kind: PREREQUISITE            # or COREQUISITE (independent)
+#     coverage_status: COMPLETE_NO_RULES     # COMPLETE_NO_RULES | INCOMPLETE | UNKNOWN | UNSUPPORTED
+#     coverage_basis: EXPLICIT_NONE_STATEMENT  # or ACADEMIC_REVIEW_CONFIRMED_NONE
+#     source_id: SRC-BYLAW_2023_PDF
+#     source_page: 161
+#     evidence_note: "State exactly what the source says and where."
+#     reviewed_by: "Academic Reviewer Name"
+#     reviewed_at: "2026-09-20"
+# A coverage review never sets APPROVED. Approve the coverage record separately with
+# an `approvals` entry (entity_type: COVERAGE, entity_id: COV-PRE-R23:CAIE:CSE121).
+coverage_reviews: []
+approvals: []
+conflict_resolutions: []

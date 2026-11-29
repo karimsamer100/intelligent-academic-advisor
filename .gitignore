@@ -53,7 +53,24 @@ models/
 embeddings/
 vector_store/
 tmp/
-data/academic_foundation/
+# Academic Data Foundation: track only the sources needed to reproduce the data contract
+# (pipeline, configs, schemas, tests, docs and the curated structured draft). Source PDFs,
+# extracted text, RAG corpora and every generated artifact stay untracked.
+data/academic_foundation/*
+!data/academic_foundation/README.md
+!data/academic_foundation/TASK_OWNER_GUIDE.md
+!data/academic_foundation/Makefile
+!data/academic_foundation/VERSION
+!data/academic_foundation/pipeline.py
+!data/academic_foundation/requirements.txt
+!data/academic_foundation/configs/
+!data/academic_foundation/schemas/
+!data/academic_foundation/scripts/
+!data/academic_foundation/tests/
+!data/academic_foundation/docs/
+!data/academic_foundation/raw/
+data/academic_foundation/raw/*
+!data/academic_foundation/raw/extracted/
 data/model-cache/
 data/rag_debug/
 data/prepared_rag/
