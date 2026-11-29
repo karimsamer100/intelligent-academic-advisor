@@ -225,6 +225,21 @@ def _course_coverage_issues(
     text: str,
 ) -> list[str]:
     issues: list[str] = []
+    # Eligibility results explain their rule coverage too; an absence claim needs a reviewed
+    # COMPLETE_NO_RULES statement.  Without coverage information nothing can be judged.
+    for eligibility in facts.eligibility:
+        coverage = eligibility.rule_coverage
+        if not coverage:
+            continue
+        course_code = _course_code(eligibility.course)
+        if coverage.get("prerequisites") != "COMPLETE_NO_RULES" and _has_asserted_claim(
+            text, _NO_PREREQUISITE_CLAIMS, course_code=course_code
+        ):
+            issues.append("UNAVAILABLE_PREREQUISITES_PRESENTED_AS_ABSENT")
+        if coverage.get("corequisites") != "COMPLETE_NO_RULES" and _has_asserted_claim(
+            text, _NO_COREQUISITE_CLAIMS, course_code=course_code
+        ):
+            issues.append("UNAVAILABLE_COREQUISITES_PRESENTED_AS_ABSENT")
     for fact in facts.course_information:
         prerequisite_status = fact.coverage.get("prerequisites")
         corequisite_status = fact.coverage.get("corequisites")

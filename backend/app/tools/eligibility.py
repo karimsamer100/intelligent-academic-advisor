@@ -112,7 +112,11 @@ class CheckCourseEligibilityTool(AcademicTool[CheckCourseEligibilityArguments]):
         )
 
         result = self._planning_service.check_eligibility(request)
-        return project_eligibility(result, course=course)
+        return project_eligibility(
+            result,
+            course=course,
+            coverage_statements=rule_lookup.coverage,
+        )
 
 
 __all__ = [

@@ -466,6 +466,11 @@ def _render_eligibility(
                 "تغطية قواعد الأهلية ناقصة أو مش متاحة؛ ومش هنفترض قاعدة مش موجودة.",
             )
         )
+    coverage_details, coverage_uncertainty = _eligibility_coverage_details(
+        fact.rule_coverage, language
+    )
+    details.extend(coverage_details)
+    uncertainty.extend(coverage_uncertainty)
     if fact.eligible is None:
         uncertainty.append("ELIGIBILITY_UNRESOLVED")
     if fact.authoritative is False:
@@ -1105,6 +1110,41 @@ def _prerequisite_details(
                 f"معلومات المتطلبات السابقة {_humanize(status or 'UNKNOWN').lower()}؛ وده مش معناه إنها مش موجودة.",
             )
         )
+    return details, uncertainty
+
+
+def _eligibility_coverage_details(
+    coverage: dict[str, str],
+    language: ResponseLanguage,
+) -> tuple[list[str], list[str]]:
+    """Explain rule-coverage gaps behind an eligibility result without inferring absence."""
+
+    details: list[str] = []
+    uncertainty: list[str] = []
+    for kind, label_en, label_ar in (
+        ("prerequisites", "Prerequisite", "المتطلبات السابقة"),
+        ("corequisites", "Corequisite", "المتطلبات المتزامنة"),
+    ):
+        status = coverage.get(kind)
+        if status == "COMPLETE_NO_RULES":
+            details.append(
+                _localized(
+                    language,
+                    f"{label_en} rules: none, confirmed by a recorded academic source review.",
+                    f"{label_ar}: لا يوجد، بحسب مراجعة أكاديمية مسجلة للمصدر.",
+                    f"{label_ar}: مفيش، بحسب مراجعة أكاديمية مسجلة للمصدر.",
+                )
+            )
+        elif status in {"UNKNOWN", "INCOMPLETE", "UNSUPPORTED"}:
+            uncertainty.append(f"{kind.upper()}_COVERAGE_{status}")
+            details.append(
+                _localized(
+                    language,
+                    f"{label_en} rule coverage for this course is {status.lower()}; the absence of a {label_en.lower()} rule is not established.",
+                    f"تغطية قواعد {label_ar} لهذا المقرر {status.lower()}؛ ولا يثبت ذلك عدم وجود قاعدة.",
+                    f"تغطية قواعد {label_ar} للمقرر ده {status.lower()}؛ وده مش معناه إنه مفيش قاعدة.",
+                )
+            )
     return details, uncertainty
 
 

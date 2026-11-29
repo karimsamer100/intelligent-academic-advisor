@@ -152,3 +152,91 @@ def test_non_authoritative_no_rules_cannot_be_called_official() -> None:
     )
 
     assert assessment.status == "SAFE_FALLBACK"
+
+
+# --------------------------------------------------------------------------
+# Eligibility results explain their rule coverage (additive ``rule_coverage``)
+# --------------------------------------------------------------------------
+
+
+def _eligibility_result(prerequisites: str, corequisites: str = "NOT_RECORDED") -> dict[str, Any]:
+    return {
+        "course": {"code": "CSE121", "name": "Introduction to Logic Design"},
+        "decision": "HUMAN_REVIEW_REQUIRED",
+        "status": "HUMAN_REVIEW_REQUIRED",
+        "eligible": None,
+        "authoritative": False,
+        "requires_human_review": True,
+        "rule_set_status": "INCOMPLETE",
+        "reasons": ["UNAPPROVED_RULE", "MISSING_REQUIRED_DATA"],
+        "warnings": [],
+        "missing_requirements": [],
+        "conditions": [],
+        "citations": [],
+        "rule_coverage": {"prerequisites": prerequisites, "corequisites": corequisites},
+    }
+
+
+def _eligibility_facts(result: dict[str, Any]):
+    return build_advisor_academic_facts(
+        [
+            SimpleNamespace(
+                tool_name="check_course_eligibility",
+                call_id="elig-1",
+                status="executed",
+                result=result,
+            )
+        ]
+    )
+
+
+def test_eligibility_verdict_explains_unknown_prerequisite_coverage() -> None:
+    verdicts = render_verdicts(
+        _eligibility_facts(_eligibility_result("UNKNOWN")), question="Can I take CSE121?"
+    )
+    text = "\n".join(line for v in verdicts for line in (v.headline, *v.details))
+
+    assert "prerequisite rule coverage for this course is unknown" in text.lower()
+    assert "not established" in text
+    assert "PREREQUISITES_COVERAGE_UNKNOWN" in verdicts[0].uncertainty
+
+
+def test_eligibility_verdict_states_reviewed_no_rules_only_when_confirmed() -> None:
+    confirmed = render_verdicts(
+        _eligibility_facts(_eligibility_result("COMPLETE_NO_RULES", "COMPLETE_NO_RULES")),
+        question="Can I take CSE121?",
+    )
+    text = "\n".join(line for v in confirmed for line in (v.headline, *v.details))
+
+    assert "Prerequisite rules: none, confirmed by a recorded academic source review" in text
+    assert "Corequisite rules: none, confirmed" in text
+
+
+def test_legacy_eligibility_result_without_coverage_renders_unchanged() -> None:
+    legacy = _eligibility_result("UNKNOWN")
+    del legacy["rule_coverage"]
+    facts = _eligibility_facts(legacy)
+
+    assert facts.eligibility[0].rule_coverage == {}
+    text = "\n".join(
+        line for v in render_verdicts(facts, question="Can I take CSE121?") for line in (v.headline, *v.details)
+    )
+    assert "coverage for this course" not in text
+
+
+@pytest.mark.parametrize("status", ["UNKNOWN", "INCOMPLETE", "UNSUPPORTED", "COMPLETE_WITH_RULES", "NOT_RECORDED"])
+def test_grounding_rejects_absence_claims_for_eligibility_without_reviewed_no_rules(status: str) -> None:
+    facts = _eligibility_facts(_eligibility_result(status))
+
+    _, assessment = protect_advisor_text("CSE121 has no prerequisites.", facts)
+
+    assert assessment.status == "SAFE_FALLBACK"
+    assert "UNAVAILABLE_PREREQUISITES_PRESENTED_AS_ABSENT" in assessment.issues
+
+
+def test_grounding_allows_absence_claims_for_eligibility_with_reviewed_no_rules() -> None:
+    facts = _eligibility_facts(_eligibility_result("COMPLETE_NO_RULES", "COMPLETE_NO_RULES"))
+
+    _, assessment = protect_advisor_text("CSE121 has no prerequisites and has no corequisites.", facts)
+
+    assert not any("PRESENTED_AS_ABSENT" in issue for issue in assessment.issues)

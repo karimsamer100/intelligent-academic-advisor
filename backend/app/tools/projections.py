@@ -83,8 +83,14 @@ def project_eligibility(
     result: EligibilityResult,
     *,
     course: Course | None = None,
+    coverage_statements: Iterable[RuleCoverageStatement] = (),
 ) -> dict[str, Any]:
-    """Return the compact LLM representation of one eligibility result."""
+    """Return the compact LLM representation of one eligibility result.
+
+    ``coverage_statements`` (the adapter's evaluated rule-coverage statements) add an
+    additive ``rule_coverage`` object explaining *why* rule coverage is or is not complete,
+    consistent with ``get_course_information``.  Without them the key is omitted.
+    """
 
     if not isinstance(result, EligibilityResult):
         raise TypeError("result must be an EligibilityResult")
@@ -93,7 +99,20 @@ def project_eligibility(
     if course is not None and course.identity == result.target_course:
         course_payload["name"] = course.course_name
 
+    statements = tuple(coverage_statements)
+    coverage_payload: dict[str, Any] = {}
+    if statements:
+        coverage_payload["rule_coverage"] = {
+            "prerequisites": _eligibility_coverage_status(
+                _statement_for(statements, "PREREQUISITE")
+            ),
+            "corequisites": _eligibility_coverage_status(
+                _statement_for(statements, "COREQUISITE")
+            ),
+        }
+
     return {
+        **coverage_payload,
         "course": course_payload,
         "decision": result.decision.value,
         "status": result.status.value,
@@ -467,6 +486,18 @@ def _course_information_is_authoritative(
         and _no_rules_is_authoritative(corequisite_statement)
     )
     return prerequisites_authoritative and corequisites_authoritative
+
+
+def _eligibility_coverage_status(statement: RuleCoverageStatement | None) -> str:
+    """Compact coverage label; an unconfirmed no-rules claim is never reported as complete."""
+
+    if statement is None:
+        return "NOT_RECORDED"
+    if statement.confirmed_no_rules:
+        return "COMPLETE_NO_RULES"
+    if statement.coverage_status == "COMPLETE_NO_RULES":
+        return "INCOMPLETE"
+    return statement.coverage_status
 
 
 def _statement_for(

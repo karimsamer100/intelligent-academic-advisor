@@ -247,3 +247,75 @@ def test_authority_function_keeps_its_legacy_contract(
         )
         is False
     )
+
+
+# --------------------------------------------------------------------------
+# Eligibility projections explain rule coverage consistently with course information
+# --------------------------------------------------------------------------
+
+
+def _eligibility_projection(adapter: JsonAcademicDataAdapter, course_id: str) -> dict[str, Any]:
+    from app.tools.projections import project_eligibility
+    from tests.planning.test_rule_coverage_adapter import _check
+
+    identity = CourseIdentity.parse(course_id)
+    return project_eligibility(
+        _check(adapter, course_id),
+        course=adapter.get_course(identity).value,
+        coverage_statements=adapter.get_eligibility_rules(identity).coverage,
+    )
+
+
+def test_eligibility_projection_reports_unknown_coverage_explicitly(
+    academic_data_root: Path,
+) -> None:
+    projection = _eligibility_projection(_load(academic_data_root), CSE121)
+
+    assert projection["rule_coverage"] == {"prerequisites": "UNKNOWN", "corequisites": "NOT_RECORDED"}
+    assert projection["decision"] == "HUMAN_REVIEW_REQUIRED"
+
+
+def test_eligibility_projection_reports_complete_rules_and_confirmed_no_rules(
+    tmp_path: Path, academic_data_root: Path
+) -> None:
+    shipped = _shipped(academic_data_root)
+    rules = _eligibility_projection(_load(academic_data_root), CSE142)
+    confirmed = _eligibility_projection(
+        _load(
+            _package(
+                tmp_path / "c",
+                academic_data_root,
+                [*_with(shipped, _reviewed_no_rules(_record(shipped, CSE121))), _reviewed_no_rules(_coreq(shipped, CSE121))],
+            )
+        ),
+        CSE121,
+    )
+    unevidenced = _eligibility_projection(
+        _load(
+            _package(
+                tmp_path / "u",
+                academic_data_root,
+                _with(shipped, _reviewed_no_rules(_record(shipped, CSE121), reviewed_by=None)),
+            )
+        ),
+        CSE121,
+    )
+
+    assert rules["rule_coverage"]["prerequisites"] == "COMPLETE_WITH_RULES"
+    assert confirmed["rule_coverage"] == {"prerequisites": "COMPLETE_NO_RULES", "corequisites": "COMPLETE_NO_RULES"}
+    assert unevidenced["rule_coverage"]["prerequisites"] == "INCOMPLETE"  # never reported as confirmed
+
+
+def test_eligibility_and_course_information_agree_on_every_prerequisite_state(
+    tmp_path: Path, academic_data_root: Path
+) -> None:
+    shipped = _shipped(academic_data_root)
+    for status in ("INCOMPLETE", "UNKNOWN", "UNSUPPORTED"):
+        record = _record(shipped, CSE142)
+        record["coverage_status"] = status
+        adapter = _load(_package(tmp_path / status, academic_data_root, _with(shipped, record)))
+
+        eligibility = _eligibility_projection(adapter, CSE142)["rule_coverage"]["prerequisites"]
+        information = _project(adapter, CSE142)["coverage"]["prerequisites"]
+
+        assert eligibility == information == status

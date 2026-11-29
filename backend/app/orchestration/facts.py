@@ -100,6 +100,8 @@ class AdvisorEligibilityFacts(_FactsModel):
     missing_requirements: list[dict[str, str]] = Field(default_factory=list)
     conditions: list[dict[str, str]] = Field(default_factory=list)
     citations: list[AdvisorPlanningCitation] = Field(default_factory=list)
+    # Why rule coverage is or is not complete, per relation kind (additive; may be empty).
+    rule_coverage: dict[str, str] = Field(default_factory=dict)
 
 
 class AdvisorCourseInformationFacts(_FactsModel):
