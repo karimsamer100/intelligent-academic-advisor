@@ -709,3 +709,15 @@ Not done: no academic coverage review or approval has been recorded (CSE121 and 
 against live PostgreSQL/Ollama. Next phase: Live End-to-End Integration & Realistic AI Advisor Evaluation;
 operational checklist in `docs/planning/LIVE_TESTING_READINESS_CHECKLIST.md` (first runs: B10-001 x3,
 B10-004 x1, B10-002 x1). Structural correctness is not academic correctness.
+
+## Closure iteration state (2026-11-29)
+
+Ready for live validation (engineering): strict reproducible Foundation, explicit rule coverage across Planning, course
+information, eligibility, rendering and grounding, advisor-system-v8 routing, opt-in raw-answer diagnosis, timing fields,
+lazy discovery, and a generated case matrix (`docs/planning/EVALUATION_CASE_MATRIX.md`). Not ready (academic): no coverage
+review or approval is recorded, so CSE121 stays `UNKNOWN` and B10-001/B10-002 can only demonstrate structural correctness;
+CSE241 is blocked by CF-2023-002; degree audit is limited by open requirement conflicts; fault-injection cases B10-027,
+032-035 are offline-only. Reviewer package: `docs/planning/ACADEMIC_REVIEW_EVIDENCE_R23_CAIE.md`. Issue register:
+`docs/planning/CLOSURE_ISSUE_REGISTER.md`. Latency plan: `docs/planning/LATENCY_ANALYSIS_AND_OPTIMIZATION_PLAN.md`.
+Verified: backend 957 passed / 11 skipped (PostgreSQL) / 39 xfailed; evaluation 125; Foundation 52; strict index and HEAD
+reproducibility PASS. Commits `433c04d`, `64066b6`.

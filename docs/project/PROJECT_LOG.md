@@ -377,3 +377,34 @@ The project already completed and integrated:
   `UNKNOWN`; 20 data conflicts; corequisite coverage is `NOT_RECORDED` for every course; owner decision on
   strict development-mode corequisite coverage; B11 academic validation is not complete; live
   end-to-end testing has not been run (checklist: `docs/planning/LIVE_TESTING_READINESS_CHECKLIST.md`).
+
+## 2026-11-29 - Project closure iteration: evaluation efficiency, case matrix and reviewer evidence
+
+- Audit result: `docs/planning/CLOSURE_ISSUE_REGISTER.md` (15 items with root cause, evidence, type, fix and
+  acceptance criteria). Engineering readiness and academic approval readiness are tracked separately.
+- Evaluation runner (`evals/orchestration`): discovery no longer loads the embedding model or probes eligibility unless
+  a selected case needs it (the 40 B10 cases never did); opt-in `--capture-model-answer` (default off) adds a redacted,
+  reasoning-stripped, 2,000-character-bounded pre-guard answer next to the post-guard answer and grounding issues;
+  `timing_ms` and `latency_breakdown_ms` show where time goes. Production routing and orchestration are unchanged.
+- Consistency: eligibility results now carry an additive `rule_coverage` (same status strings as
+  `get_course_information`), verdicts explain UNKNOWN/INCOMPLETE/UNSUPPORTED coverage, and the grounding guard rejects
+  absence claims about eligibility results without a reviewed `COMPLETE_NO_RULES` statement. Locked Planning semantics
+  and eligibility algorithms are untouched.
+- Evaluation strategy: `docs/planning/EVALUATION_CASE_MATRIX.md` is generated from the B10 cases, B11 coverage, tracked
+  data and the real engine (a test fails when it is stale). Findings: five fault-injection cases cannot run live
+  (`live_eval.py` never reads `test_condition`); no B10 case exercises a rule-evaluated ELIGIBLE/NOT_ELIGIBLE on R23
+  data (three cases B10-041..043 are proposed, not added); B10-004 can only return review while CF-2023-002 is open.
+- Academic data readiness: `docs/planning/ACADEMIC_REVIEW_EVIDENCE_R23_CAIE.md` gives source pages, verbatim excerpts,
+  coverage/verification/approval state and the exact human review for CSE121, CSE141 and CSE221 (the prerequisite field
+  of the CSE121/CSE141 course-specification forms and cells is present but blank; neither source has a corequisite
+  column or field). Nothing was approved, no `UNKNOWN` was converted to no-rules, `approvals.yaml` was not touched.
+- Commits: `433c04d` eligibility coverage explanation and guard; `64066b6` evaluation improvements, matrix, evidence
+  package and planning docs; the documentation commit containing this entry follows.
+- Verification (committed state, Windows, no Docker/Ollama): full backend 957 passed, 11 skipped (PostgreSQL
+  unreachable), 39 xfailed (explicit B11 limitations); evaluation suite 125 passed; Foundation tests 52 passed
+  (50 passed + 2 explicit skips inside a snapshot without source PDFs/extracted text); strict `check-repro --mode index`
+  and `--mode head` PASS (63 Foundation files, fingerprint `c8d4d501...a1c283`, byte-identical regeneration). No live
+  run was made in this iteration.
+- Open: human coverage reviews/approvals (CSE121 and 28 other courses `UNKNOWN`), 20 data conflicts, corequisite
+  review, owner decisions (B10-041..043, strict development corequisite coverage, skipping the final generation),
+  B11 academic validation, and live end-to-end validation.
