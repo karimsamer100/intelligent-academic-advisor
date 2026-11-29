@@ -348,3 +348,17 @@ The estimator is intentionally not an exact Qwen tokenizer. Only a live
 provider response can establish actual prompt token usage or reproduce a real
 context-overflow condition. Ollama must be available before making latency,
 quality, or enforcement-default decisions.
+
+## Diagnostic options and timing (closure iteration)
+
+* `--capture-model-answer` (default **off**): adds `answer_capture` to every case: the redacted
+  (student id, GPA and credit totals), reasoning-stripped (`<think>`/`<thinking>`/`<reasoning>`/`<thought>`,
+  closed or not), 2,000-character-bounded copy of the raw pre-guard answer, the post-guard answer, the
+  grounding issues and `fallback_applied`. Provider "thinking" metadata is never read. Implemented in
+  `answer_capture.py`; with the flag off the field is exactly `{"enabled": false}`.
+* Lazy discovery: the vector search and eligibility probes of `_discover` run only when a selected case
+  declares `requires` or uses a `{{...}}` placeholder (`_discovery_needs`). Skipped discovery is reported
+  as `rag_reason: discovery_not_required_by_selected_cases` and is not listed as an unavailable dependency.
+* Timing: `timing_ms` per run and `latency_breakdown_ms` per case (see the live-testing checklist).
+* `test_condition` fault injection is not implemented by the live runner; see
+  `docs/planning/EVALUATION_CASE_MATRIX.md`.

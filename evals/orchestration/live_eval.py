@@ -54,6 +54,7 @@ from app.services.rag_service import RAGService
 from app.tools.context import ToolExecutionContext
 from app.tools.factory import build_academic_tool_registry
 
+from answer_capture import answer_capture_payload
 from evaluator import (
     empty_independent_evaluation,
     evaluate_independent_turn,
@@ -157,6 +158,7 @@ class Discovery:
     valid_student_count: int
     rag_available: bool
     rag_reason: str
+    timings_ms: tuple[tuple[str, float], ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -261,6 +263,30 @@ def _ordered_course_codes(codes: Sequence[str]) -> list[str]:
     return preferred + [code for code in sorted(codes) if code not in preferred]
 
 
+RAG_DISCOVERY_SKIPPED = "discovery_not_required_by_selected_cases"
+_DISCOVERY_PLACEHOLDERS = {
+    "{{eligibility_course}}": "eligibility_course",
+    "{{review_course}}": "review_course",
+}
+
+
+def _discovery_needs(cases: Sequence[Mapping[str, Any]]) -> frozenset[str]:
+    """What the selected cases actually need from discovery.
+
+    Discovery used to run a vector search (which loads the embedding model) and several
+    eligibility probes for every run, even when no selected case consumed the result.
+    """
+
+    needs: set[str] = set()
+    for case in cases:
+        needs.update(str(requirement) for requirement in case.get("requires", []))
+        serialized = json.dumps(case, ensure_ascii=False)
+        needs.update(
+            need for marker, need in _DISCOVERY_PLACEHOLDERS.items() if marker in serialized
+        )
+    return frozenset(needs)
+
+
 def _discover_rag(
     *,
     student_id: str,
@@ -290,7 +316,11 @@ def _discover(
     settings: Settings,
     static_dependencies: AdvisorStaticDependencies,
     selected_student_id: str | None = None,
+    needs: frozenset[str] | None = None,
 ) -> Discovery:
+    """Discover trusted facts.  ``needs=None`` keeps the full legacy discovery."""
+
+    discovery_started = time.perf_counter()
     identifiers = _student_ids(settings.student_data_path)
     if selected_student_id is not None:
         if selected_student_id not in identifiers:
@@ -321,6 +351,8 @@ def _discover(
         raise EvaluationBlocked("no trusted student with supported courses was discovered")
 
     student_id, student, course_codes = selected
+    probe_started = time.perf_counter()
+    probe_courses = needs is None or bool(needs & {"eligibility_course", "review_course"})
     registry = build_academic_tool_registry(
         planning_service=static_dependencies.planning_service,
         rag_service=RAGService(),
@@ -330,7 +362,9 @@ def _discover(
     context = ToolExecutionContext(student_id=student_id)
     eligibility_course: str | None = None
     review_course: str | None = None
-    for course_code in _ordered_course_codes(course_codes)[:_MAX_COURSE_PROBES]:
+    for course_code in (
+        _ordered_course_codes(course_codes)[:_MAX_COURSE_PROBES] if probe_courses else ()
+    ):
         try:
             result = registry.execute(
                 "check_course_eligibility",
@@ -346,11 +380,17 @@ def _discover(
         if eligibility_course and review_course:
             break
 
-    rag_available, rag_reason = _discover_rag(
-        student_id=student_id,
-        regulation=student.regulation.year,
-        program=str(student.program),
-    )
+    probe_ms = (time.perf_counter() - probe_started) * 1000
+    rag_started = time.perf_counter()
+    if needs is None or "rag_available" in needs:
+        rag_available, rag_reason = _discover_rag(
+            student_id=student_id,
+            regulation=student.regulation.year,
+            program=str(student.program),
+        )
+    else:
+        rag_available, rag_reason = False, RAG_DISCOVERY_SKIPPED
+    rag_ms = (time.perf_counter() - rag_started) * 1000
     return Discovery(
         student_id=student_id,
         regulation=student.regulation.year,
@@ -362,6 +402,11 @@ def _discover(
         valid_student_count=valid_student_count,
         rag_available=rag_available,
         rag_reason=rag_reason,
+        timings_ms=(
+            ("student_scan_and_probes", round(probe_ms, 2)),
+            ("rag_discovery", round(rag_ms, 2)),
+            ("total", round((time.perf_counter() - discovery_started) * 1000, 2)),
+        ),
     )
 
 
@@ -830,6 +875,7 @@ def _run_case(
     discovery: Discovery,
     case: Mapping[str, Any],
     repetition_index: int = 1,
+    capture_model_answer: bool = False,
 ) -> dict[str, Any]:
     template = str(case.get("prompt", ""))
     prompt = _render_prompt(template, discovery)
@@ -837,6 +883,8 @@ def _run_case(
     response: AdvisorResponse | None = None
     context_decisions: list[ContextBudgetDecision] = []
     started = time.perf_counter()
+    turn_ms = 0.0
+    setup_ms = 0.0
     try:
         with _request_scoped_rag() as rag_service:
             provider = RecordingProvider(get_llm_provider(request_scope))
@@ -850,9 +898,12 @@ def _run_case(
                 context_budget_policy=ContextBudgetPolicy.from_settings(settings),
                 context_observer=context_decisions.append,
             )
+            turn_started = time.perf_counter()
+            setup_ms = (turn_started - started) * 1000
             response = application.orchestrator.respond(
                 AdvisorRequest(user_message=prompt, student_id=discovery.student_id)
             )
+            turn_ms = (time.perf_counter() - turn_started) * 1000
     except BaseException as error:  # noqa: BLE001 - live runner must fail safely
         return _blocked_case_result(
             case=case,
@@ -937,6 +988,22 @@ def _run_case(
     ]
     graded["academic_facts"] = _safe_academic_facts(response)
     graded["grounding"] = _safe_grounding(response)
+    provider_ms = sum(call.latency_ms for call in provider.calls)
+    graded["latency_breakdown_ms"] = {
+        # Application composition and dependency setup before the turn starts.
+        "setup": round(setup_ms, 2),
+        "turn": round(turn_ms, 2),
+        "provider_generation_total": round(provider_ms, 2),
+        # Tool execution, deterministic rendering, grounding guard and bookkeeping.
+        "orchestration_tools_render_guard": round(max(turn_ms - provider_ms, 0.0), 2),
+    }
+    graded["answer_capture"] = answer_capture_payload(
+        enabled=capture_model_answer,
+        calls=provider.calls,
+        grounding=graded["grounding"],
+        final_answer=graded.get("final_answer"),
+        redact=lambda text: _redact_student_sensitive_text(text, discovery.student_id),
+    )
     if len(provider.calls) > 4:
         graded["status"] = "FAIL"
         graded["reasons"].append("orchestration_generation_bound_exceeded")
@@ -954,6 +1021,7 @@ def _safe_discovery(discovery: Discovery) -> dict[str, Any]:
         "human_review_course": discovery.review_course,
         "rag_available": discovery.rag_available,
         "rag_reason": discovery.rag_reason,
+        "timings_ms": dict(discovery.timings_ms),
     }
 
 
@@ -1574,8 +1642,13 @@ def run_evaluation(
     case_ids: Sequence[str] | None = None,
     repetitions: int = 3,
     student_id: str | None = None,
+    capture_model_answer: bool = False,
 ) -> dict[str, Any]:
-    """Run the complete live path and return a safe, bounded result payload."""
+    """Run the complete live path and return a safe, bounded result payload.
+
+    ``capture_model_answer`` (default False) adds a redacted, truncated copy of the raw
+    pre-guard model answer to each case for diagnosis; see ``answer_capture.py``.
+    """
 
     started_at = _utc_timestamp()
     if repetitions < 1:
@@ -1607,16 +1680,20 @@ def run_evaluation(
             started_at=started_at,
             case_set_loaded=False,
         )
+    run_started = time.perf_counter()
     try:
         with TestClient(create_app()) as client:
             runtime_app = client.app
             request_scope = Request({"type": "http", "app": runtime_app})
             static_dependencies = get_advisor_static_dependencies(request_scope)
+            app_startup_ms = (time.perf_counter() - run_started) * 1000
             discovery = _discover(
                 settings=settings,
                 static_dependencies=static_dependencies,
                 selected_student_id=selected_student_id,
+                needs=_discovery_needs(cases),
             )
+            metadata_started = time.perf_counter()
             try:
                 metadata_provider = get_llm_provider(request_scope)
                 provider_metadata = collect_provider_metadata(metadata_provider)
@@ -1627,8 +1704,10 @@ def run_evaluation(
                     "runtime_version": None,
                     "unavailable": ["provider_metadata_request_failed"],
                 }
+            metadata_ms = (time.perf_counter() - metadata_started) * 1000
             results: list[dict[str, Any]] = []
             evaluation_blocked = False
+            cases_started = time.perf_counter()
             for case_index, case in enumerate(cases):
                 missing = _missing_prerequisites(case, discovery)
                 if missing:
@@ -1653,6 +1732,7 @@ def run_evaluation(
                         discovery=discovery,
                         case=case,
                         repetition_index=repetition_index,
+                        capture_model_answer=capture_model_answer,
                     )
                     results.append(result)
                     if result["status"] == "BLOCKED":
@@ -1697,6 +1777,7 @@ def run_evaluation(
                 if evaluation_blocked:
                     break
 
+            cases_ms = (time.perf_counter() - cases_started) * 1000
             status = _aggregate_status(results)
             ended_at = _utc_timestamp()
             manifest = _build_evaluation_manifest(
@@ -1712,6 +1793,7 @@ def run_evaluation(
                 unavailable_dependencies=(
                     ["rag:" + discovery.rag_reason]
                     if not discovery.rag_available
+                    and discovery.rag_reason != RAG_DISCOVERY_SKIPPED
                     else []
                 ),
                 selection_mode=(
@@ -1731,6 +1813,14 @@ def run_evaluation(
                 "model": settings.llm_model,
                 "generated_at": ended_at,
                 "discovery": _safe_discovery(discovery),
+                "timing_ms": {
+                    "app_startup": round(app_startup_ms, 2),
+                    "discovery": dict(discovery.timings_ms),
+                    "provider_metadata": round(metadata_ms, 2),
+                    "cases_total": round(cases_ms, 2),
+                    "run_total": round((time.perf_counter() - run_started) * 1000, 2),
+                },
+                "capture_model_answer": capture_model_answer,
                 "cases": results,
                 "summary": _summary(
                     results,
@@ -1792,6 +1882,14 @@ def main() -> int:
             "selected cases reference more than one profile."
         ),
     )
+    parser.add_argument(
+        "--capture-model-answer",
+        action="store_true",
+        help=(
+            "Diagnostic opt-in (default off): persist a redacted, truncated copy of the raw "
+            "pre-guard model answer (inline reasoning stripped) next to the final answer."
+        ),
+    )
     args = parser.parse_args()
 
     payload = run_evaluation(
@@ -1799,6 +1897,7 @@ def main() -> int:
         case_ids=args.case_id,
         repetitions=args.repetitions,
         student_id=args.student_id,
+        capture_model_answer=args.capture_model_answer,
     )
     output_path = args.output or _default_output_path()
     try:

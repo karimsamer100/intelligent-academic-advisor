@@ -91,16 +91,27 @@ Results land in `evals/orchestration/results/` (git-ignored; never commit them).
 | Independent oracle | `independent_evaluation` (`classification`, `trusted_academic`, `raw_model`, `final_response`, `guard_classification`, `manual_review`) |
 | Model/prompt identity | `actual_response_models`, `prompt_hashes`, `generation_settings`, manifest `prompt_version` |
 
-**Limitation to know before B10-001:** the raw (pre-guard) model message is **not persisted** in the
-report (privacy contract in `evals/orchestration/README.md`); only the grounding issue codes and the
-oracle's claim ids are. An opt-in redacted capture was designed but is not implemented. Decide
-whether you need it before interpreting a `SAFE_FALLBACK`.
+**Raw (pre-guard) model answer.** Reports do not persist it by default (privacy contract). For ONE
+diagnosis repetition add `--capture-model-answer`: each case then carries `answer_capture` with the redacted,
+2,000-character-bounded, reasoning-stripped `pre_guard_answer`, the `post_guard_answer`, `grounding_issues` and
+`fallback_applied`. Use it only to explain a `SAFE_FALLBACK`; do not enable it for routine runs.
+
+**Where the time goes.** `timing_ms` (run level: app startup, discovery with `rag_discovery`, provider metadata,
+cases total) and `latency_breakdown_ms` (case level: `setup`, `turn`, `provider_generation_total`,
+`orchestration_tools_render_guard`) are written to every report; per-generation Ollama durations are in
+`generation_usage`. Discovery no longer runs a vector search or eligibility probes unless a selected case needs them
+(`discovery.rag_reason = discovery_not_required_by_selected_cases`).
+
+**Which cases are worth running live.** `docs/planning/EVALUATION_CASE_MATRIX.md` classifies all 40 B10 cases
+(`LIVE_DEFINITIVE`, `LIVE_REVIEW_LIMITED`, `LIVE_STRUCTURAL`, `NEEDS_RAG_CORPUS`, `OFFLINE_ONLY_FAULT`). The five
+fault-injection cases cannot be induced by `live_eval.py` and must not be run live.
 
 ## 8. Reading results correctly
 
 * **Structural correctness is not academic correctness.** `status` PASS/NEEDS_MANUAL_REVIEW describes
   tool routing, argument trust, fact preservation and grounding; `STRUCTURALLY_CONSISTENT_BUT_NARRATIVE_UNVERIFIED`
   means a human has not verified the narrative.
+* **Do not repeat B10-001/B10-004 without a new hypothesis.** Their live behavior (single-tool and two-tool routing, trusted arguments, `HUMAN_REVIEW_REQUIRED` from the data state) is established; the next informative live step is the first rule-evaluated case after human review (see the matrix).
 * **Expected outcomes today.** B10-001 (CSE121) is limited by data, not by the model: CSE121 prerequisite
   coverage is `UNKNOWN` (no reviewed "none" statement) and nothing is approved, so
   `HUMAN_REVIEW_REQUIRED`, `authoritative=false` is the correct result. B10-001 must select **only**
