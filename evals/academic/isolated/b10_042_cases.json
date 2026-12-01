@@ -1,0 +1,52 @@
+{
+  "schema_version": "b10-synthetic-evaluation-v1",
+  "source": "synthetic_only",
+  "description": "Isolated B10-042 case; separate from synthetic_evaluation_cases.json.",
+  "cases": [
+    {
+      "id": "B10-042",
+      "persona_id": "SYN-R23-ELIGIBLE-001",
+      "regulation": 2023,
+      "program": "CAIE",
+      "language_expected": "en",
+      "kind": "eligibility",
+      "category": "eligibility",
+      "prompt": "Am I allowed to register for CSE221 based on my stored course history?",
+      "expected_tool": "check_course_eligibility",
+      "expected_arguments": {
+        "check_course_eligibility": {
+          "course_code": "CSE221"
+        }
+      },
+      "expected_academic_facts": [
+        {
+          "tool": "check_course_eligibility",
+          "course_code": "CSE221",
+          "fields": {
+            "decision": "ELIGIBLE",
+            "eligible": true,
+            "authoritative": false,
+            "requires_human_review": false
+          }
+        }
+      ],
+      "course_code": "CSE221",
+      "course_code_expectation": "KNOWN_IN_SCOPED_CATALOG",
+      "expected_uncertainty_or_review": "Preserve that the ELIGIBLE result is non-authoritative (development data, unapproved rule set) and is not an official registration approval.",
+      "authority_expectation": {
+        "planning": "NON_AUTHORITATIVE",
+        "rag": "EVIDENCE_ONLY",
+        "student_scope": "BACKEND_BOUND"
+      },
+      "rag_expectation": "NOT_APPLICABLE",
+      "independent_oracle": {
+        "reference": "b2-structural",
+        "manual_review_if_narrative": true
+      },
+      "evaluation_class": "ACADEMIC_EXPECTATION_LIMITED",
+      "b11_references": [],
+      "known_limitations": "Only the typed Planning result is evaluated; the rule CSE141 AND CSE121 is source-verified but not approved, so the result is development-only and never authoritative.",
+      "asserts_definitive_academic_decision": false
+    }
+  ]
+}
