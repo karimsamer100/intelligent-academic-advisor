@@ -1,0 +1,44 @@
+{
+  "students": [
+    {
+      "student_id": "SYN-R23-NOTELIGIBLE-001",
+      "regulation": 2023,
+      "program": "CAIE",
+      "track": null,
+      "course_attempts": [
+        {
+          "student_id": "SYN-R23-NOTELIGIBLE-001",
+          "course_id": "R23:CAIE:CSE121",
+          "attempt_number": 1,
+          "term": "Fall",
+          "academic_year": 2024,
+          "status": "recorded",
+          "grade": "A",
+          "grade_points": 4.0,
+          "credits_attempted": 3,
+          "credits_earned": 3,
+          "passed": true,
+          "failed": false,
+          "withdrawn": false,
+          "repeated": false,
+          "purpose": "INITIAL",
+          "source": "synthetic_fixture"
+        }
+      ],
+      "current_registrations": [],
+      "academic_snapshot": {
+        "student_id": "SYN-R23-NOTELIGIBLE-001",
+        "regulation": 2023,
+        "program": "CAIE",
+        "gpa": 4.0,
+        "earned_credit_hours": 3,
+        "registered_credit_hours": 0,
+        "academic_level": "1",
+        "academic_standing": "GOOD",
+        "track": null
+      },
+      "history_coverage": "COMPLETE",
+      "registration_coverage": "COMPLETE"
+    }
+  ]
+}
