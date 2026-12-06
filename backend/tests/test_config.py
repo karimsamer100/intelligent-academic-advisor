@@ -22,7 +22,33 @@ _ENV_KEYS = [
     "ADVISOR_REPAIR_THINKING", "ADVISOR_FINAL_THINKING",
     "ADVISOR_CONTEXT_BUDGET_MODE", "ADVISOR_CONTEXT_RESERVED_OUTPUT_TOKENS",
     "ADVISOR_CONTEXT_MAX_EVIDENCE_CHARS",
+    "LLM_PROVIDER", "GEMINI_API_KEY", "GEMINI_MODEL", "GEMINI_BASE_URL",
+    "GEMINI_TIMEOUT_SECONDS", "GEMINI_TEMPERATURE", "GEMINI_MAX_RETRIES",
+    "GEMINI_MAX_CALLS_PER_TURN",
 ]  # fmt: skip
+
+
+def test_llm_provider_defaults_to_ollama_without_gemini_key():
+    settings = make_settings()
+    assert settings.llm_provider == "ollama"
+    assert settings.gemini_api_key is None
+    assert settings.gemini_model == "gemini-2.5-flash"
+    assert settings.gemini_temperature == 0.0
+
+
+def test_llm_provider_is_read_from_env(monkeypatch):
+    monkeypatch.setenv("LLM_PROVIDER", "Gemini")
+    monkeypatch.setenv("GEMINI_API_KEY", "env-test-key")
+    settings = make_settings()
+    assert settings.llm_provider == "gemini"
+    assert settings.gemini_api_key.get_secret_value() == "env-test-key"
+
+
+def test_gemini_provider_with_blank_key_fails_clearly(monkeypatch):
+    monkeypatch.setenv("LLM_PROVIDER", "gemini")
+    monkeypatch.setenv("GEMINI_API_KEY", "")
+    with pytest.raises(ValidationError, match="GEMINI_API_KEY is empty"):
+        make_settings()
 
 
 @pytest.fixture(autouse=True)

@@ -28,6 +28,30 @@ class ProviderExecutionError(LLMProviderError):
     message = "LLM provider execution failed"
 
 
+class ProviderConfigurationError(LLMProviderError):
+    """The selected provider is missing required configuration."""
+
+    message = "LLM provider is not configured (check LLM_PROVIDER / API key)"
+
+
+class ProviderAuthenticationError(ProviderExecutionError):
+    """The provider rejected the configured credentials."""
+
+    message = "LLM provider rejected the API key (invalid, expired, or not permitted)"
+
+
+class ProviderQuotaExceededError(ProviderExecutionError):
+    """The provider rate limit or quota is exhausted after bounded retries."""
+
+    message = "LLM provider rate limit or quota exhausted"
+
+
+class ProviderCallBudgetExceededError(ProviderExecutionError):
+    """The per-turn generation cap was reached before calling the provider."""
+
+    message = "LLM provider call budget for this turn is exhausted"
+
+
 class InvalidProviderResponseError(LLMProviderError):
     """The provider returned a response that violates the LLM contract."""
 
@@ -43,7 +67,11 @@ class StructuredOutputValidationError(LLMProviderError):
 __all__ = [
     "InvalidProviderResponseError",
     "LLMProviderError",
+    "ProviderAuthenticationError",
+    "ProviderCallBudgetExceededError",
+    "ProviderConfigurationError",
     "ProviderExecutionError",
+    "ProviderQuotaExceededError",
     "ProviderTimeoutError",
     "ProviderUnavailableError",
     "StructuredOutputValidationError",

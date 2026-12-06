@@ -9,7 +9,7 @@ from app.core.config import get_settings
 from app.db.session import get_db
 from app.llm.context_budget import ContextBudgetPolicy
 from app.llm.interface import LLMProvider
-from app.llm.providers.ollama import OllamaProvider
+from app.llm.providers import build_llm_provider
 from app.orchestration.composition import (
     AdvisorApplication,
     AdvisorStaticDependencies,
@@ -33,8 +33,8 @@ def get_health_service(db: DbSession) -> HealthService:
 
 
 def get_llm_provider(request: Request) -> LLMProvider:
-    return OllamaProvider(
-        settings=get_settings(),
+    return build_llm_provider(
+        get_settings(),
         client=request.app.state.llm_http_client,
     )
 

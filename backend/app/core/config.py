@@ -85,6 +85,21 @@ class Settings(BaseSettings):
     # evaluation guidance; deployments can override it for their hardware.
     llm_num_ctx: int = Field(default=8192, gt=0)
 
+    # --- LLM provider selection -------------------------------------------
+    # ``ollama`` (default) uses the local LLM_* settings above.  ``gemini`` is
+    # an optional cloud provider for fast tool-calling/orchestration testing
+    # with synthetic test students only.  The key is only ever read from the
+    # environment / local .env and is held as a SecretStr.
+    llm_provider: Literal["ollama", "gemini"] = "ollama"
+    gemini_api_key: SecretStr | None = None
+    gemini_model: str = "gemini-2.5-flash"
+    gemini_base_url: str = "https://generativelanguage.googleapis.com/v1beta"
+    gemini_timeout_seconds: float = Field(default=60.0, gt=0)
+    gemini_temperature: float = Field(default=0.0, ge=0, le=2)
+    gemini_max_retries: int = Field(default=3, ge=0, le=6)
+    # Hard cap on generations per provider instance (one advisor turn).
+    gemini_max_calls_per_turn: int = Field(default=8, gt=0, le=32)
+
     # --- optional B8 advisor policy ---------------------------------------
     # All values are unset by default so current application behavior is
     # preserved until an owner-approved policy is explicitly configured.
@@ -121,6 +136,29 @@ class Settings(BaseSettings):
         if value is None or (isinstance(value, str) and not value.strip()):
             return None
         return value
+
+    @field_validator("gemini_api_key", mode="before")
+    @classmethod
+    def _blank_gemini_api_key_is_none(cls, value: Any) -> Any:
+        if value is None or (isinstance(value, str) and not value.strip()):
+            return None
+        return value.strip() if isinstance(value, str) else value
+
+    @field_validator("llm_provider", mode="before")
+    @classmethod
+    def _normalize_llm_provider(cls, value: Any) -> Any:
+        if isinstance(value, str):
+            return value.strip().lower() or "ollama"
+        return value
+
+    @model_validator(mode="after")
+    def _require_gemini_key_when_selected(self) -> "Settings":
+        if self.llm_provider == "gemini" and self.gemini_api_key is None:
+            raise ValueError(
+                "LLM_PROVIDER=gemini but GEMINI_API_KEY is empty. Put your key "
+                "in the local .env (never commit it) or set LLM_PROVIDER=ollama."
+            )
+        return self
 
     @field_validator("api_v1_prefix")
     @classmethod
