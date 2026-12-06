@@ -17,8 +17,8 @@ def _flat(text: str) -> str:
 
 
 def test_prompt_version_is_bumped_for_routing_change() -> None:
-    assert ADVISOR_SYSTEM_PROMPT_VERSION == "advisor-system-v8"
-    assert "advisor-system-v8" in ADVISOR_SYSTEM_PROMPT
+    assert ADVISOR_SYSTEM_PROMPT_VERSION == "advisor-system-v9"
+    assert "advisor-system-v9" in ADVISOR_SYSTEM_PROMPT
 
 
 def test_prompt_requires_minimum_sufficient_tool_set() -> None:

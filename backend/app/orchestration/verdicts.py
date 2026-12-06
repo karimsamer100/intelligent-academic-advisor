@@ -1123,6 +1123,47 @@ def _scope_boundary_text(kind: ScopeBoundary, language: ResponseLanguage) -> str
     )
 
 
+# A course referred to only by a pronoun/demonstrative ("that course",
+# "can I take it?", "المادة دي").  Used only when no course code is present.
+_UNSPECIFIED_COURSE_EN_RE = re.compile(
+    r"\b(?:that|this|the same|said)\s+(?:course|class|subject|module|one)\b"
+    r"|\b(?:take|register(?:\s+for)?|enrol(?:l)?\s+in|add|drop)\s+(?:it|that|this)\b",
+    re.IGNORECASE,
+)
+_UNSPECIFIED_COURSE_AR_MARKERS = (
+    "المادة دي",
+    "المادة دى",
+    "المادة دا",
+    "المقرر ده",
+    "المقرر دا",
+    "هذه المادة",
+    "هذا المقرر",
+    "تلك المادة",
+    "ذلك المقرر",
+)
+
+
+def _question_refers_to_unspecified_course(question: str) -> bool:
+    if _COURSE_CODE_RE.search(question):
+        return False
+    normalized = unicodedata.normalize("NFKC", question)
+    return bool(_UNSPECIFIED_COURSE_EN_RE.search(normalized)) or any(
+        marker in normalized for marker in _UNSPECIFIED_COURSE_AR_MARKERS
+    )
+
+
+def _unspecified_course_text(language: ResponseLanguage) -> str:
+    return _localized(
+        language,
+        "Which course do you mean? Please send its course code so I can check it. "
+        "No academic result was computed for this request.",
+        "أي مقرر تقصد؟ يرجى إرسال رمز المقرر حتى أتمكن من فحصه. "
+        "لم يتم حساب أي نتيجة أكاديمية لهذا الطلب.",
+        "تقصد أي مادة؟ ابعت كود المادة عشان أقدر أراجعها. "
+        "مفيش نتيجة أكاديمية اتحسبت للطلب ده.",
+    )
+
+
 def _question_seeks_academic_information(question: str) -> bool:
     if _COURSE_CODE_RE.search(question):
         return True
@@ -1163,6 +1204,16 @@ def _render_text(
         # A deterministic, localized privacy/scope refusal.  Model prose is
         # still never displayed, and no conversational suffix is appended.
         return _scope_boundary_text(scope_boundary, language)
+    elif (
+        not tool_errors
+        and not failed_tool_names
+        and not notice
+        and _question_refers_to_unspecified_course(question)
+    ):
+        # No tool ran and the student named no course: ask for the course
+        # code deterministically instead of a failure-sounding fallback.
+        # Model prose is still never displayed here.
+        return _unspecified_course_text(language)
     elif (
         supplementary_explanation
         and not _question_seeks_academic_information(question)

@@ -22,6 +22,12 @@ from app.rag import provider as rag_provider
 from app.rag.interface import Retriever
 from app.repositories.health_repository import HealthRepository
 from app.services.health_service import HealthService
+from app.services.chat_service import (
+    ChatIdentityUnavailableError,
+    ChatOrchestration,
+    ChatService,
+    UsageRecordingProvider,
+)
 from app.services.llm_service import LLMService
 from app.services.rag_service import RAGService
 
@@ -115,4 +121,66 @@ def get_advisor_orchestrator(
 AdvisorOrchestratorDependency = Annotated[
     AdvisorOrchestrator,
     Depends(get_advisor_orchestrator),
+]
+
+
+_DEV_IDENTITY_ENVIRONMENTS = frozenset({"development", "test"})
+
+
+def get_current_student_id() -> str:
+    """Backend-bound student identity for chat (dev-only until auth exists).
+
+    Fails closed outside development/test or when no identity is configured.
+    The identity is never read from the request.
+    """
+
+    settings = get_settings()
+    if (
+        settings.app_env not in _DEV_IDENTITY_ENVIRONMENTS
+        or settings.dev_student_id is None
+    ):
+        raise ChatIdentityUnavailableError()
+    return settings.dev_student_id
+
+
+CurrentStudentIdDependency = Annotated[str, Depends(get_current_student_id)]
+
+
+def get_chat_service(request: Request) -> ChatService:
+    """Return the app-owned chat service (sessions live on ``app.state``)."""
+
+    service = getattr(request.app.state, "chat_service", None)
+    if service is None:
+        service = ChatService.from_settings(get_settings())
+        request.app.state.chat_service = service
+    return service
+
+
+ChatServiceDependency = Annotated[ChatService, Depends(get_chat_service)]
+
+
+def get_chat_orchestration(
+    request: Request,
+    rag_service: RAGServiceDependency,
+    static_dependencies: AdvisorStaticDependenciesDependency,
+) -> ChatOrchestration:
+    """Compose the standard advisor with a usage-recording provider wrapper."""
+
+    settings = get_settings()
+    recorder = UsageRecordingProvider(get_llm_provider(request))
+    application = build_advisor_application(
+        llm_service=LLMService(recorder),
+        planning_service=static_dependencies.planning_service,
+        rag_service=rag_service,
+        student_repository=static_dependencies.student_repository,
+        academic_data=static_dependencies.academic_data,
+        orchestration_limits=AdvisorOrchestrationLimits.from_settings(settings),
+        context_budget_policy=ContextBudgetPolicy.from_settings(settings),
+    )
+    return ChatOrchestration(orchestrator=application.orchestrator, usage=recorder.usage)
+
+
+ChatOrchestrationDependency = Annotated[
+    ChatOrchestration,
+    Depends(get_chat_orchestration),
 ]

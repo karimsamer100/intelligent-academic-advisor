@@ -100,6 +100,19 @@ class Settings(BaseSettings):
     # Hard cap on generations per provider instance (one advisor turn).
     gemini_max_calls_per_turn: int = Field(default=8, gt=0, le=32)
 
+    # --- chat API (F1) ------------------------------------------------------
+    # Dev-only backend-bound identity until authentication is decided.  It is
+    # honoured only when APP_ENV is development or test; otherwise /chat fails
+    # closed.  Never accepted from the request body.
+    dev_student_id: str | None = None
+    chat_session_idle_seconds: float = Field(default=1800.0, gt=0)
+    chat_max_sessions: int = Field(default=1000, gt=0)
+    chat_max_turns_per_session: int = Field(default=50, gt=0)
+    # History window, identical for every LLM provider.
+    chat_history_max_turns: int = Field(default=4, ge=0)
+    chat_history_max_chars: int = Field(default=3000, ge=0)
+    chat_message_max_chars: int = Field(default=2000, gt=0)
+
     # --- optional B8 advisor policy ---------------------------------------
     # All values are unset by default so current application behavior is
     # preserved until an owner-approved policy is explicitly configured.
@@ -136,6 +149,13 @@ class Settings(BaseSettings):
         if value is None or (isinstance(value, str) and not value.strip()):
             return None
         return value
+
+    @field_validator("dev_student_id", mode="before")
+    @classmethod
+    def _blank_dev_student_id_is_none(cls, value: Any) -> Any:
+        if value is None or (isinstance(value, str) and not value.strip()):
+            return None
+        return value.strip() if isinstance(value, str) else value
 
     @field_validator("gemini_api_key", mode="before")
     @classmethod

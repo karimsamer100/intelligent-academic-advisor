@@ -21,11 +21,29 @@ class _AdvisorModel(BaseModel):
     )
 
 
+class AdvisorHistoryTurn(_AdvisorModel):
+    """One earlier turn supplied by the backend for reference resolution only.
+
+    ``user_message`` is the earlier (untrusted) student text.
+    ``assistant_note`` is a backend-written note naming the tools that ran and
+    their course codes.  It never contains earlier verdicts, tool results, or
+    model prose, so nothing from history can become a trusted fact.
+    """
+
+    user_message: str = Field(min_length=1)
+    assistant_note: str = Field(min_length=1)
+
+
 class AdvisorRequest(_AdvisorModel):
-    """Trusted input for one stateless advisor request."""
+    """Trusted input for one advisor request.
+
+    ``student_id`` is always backend-bound.  ``history`` is optional; when it
+    is empty the request is identical to the original single-turn flow.
+    """
 
     user_message: str = Field(min_length=1)
     student_id: str = Field(min_length=1)
+    history: list[AdvisorHistoryTurn] = Field(default_factory=list)
 
 
 class AdvisorToolExecution(_AdvisorModel):
@@ -60,11 +78,16 @@ class AdvisorResponse(_AdvisorModel):
     grounding: AdvisorGroundingAssessment = Field(
         default_factory=AdvisorGroundingAssessment
     )
+    # True when the turn ended because the LLM provider (or the orchestrator
+    # itself) failed.  Callers that keep conversation history must not store
+    # such a turn.
+    provider_failure: bool = False
 
 
 __all__ = [
     "AdvisorAcademicFacts",
     "AdvisorGroundingAssessment",
+    "AdvisorHistoryTurn",
     "AdvisorRequest",
     "AdvisorResponse",
     "AdvisorToolExecution",

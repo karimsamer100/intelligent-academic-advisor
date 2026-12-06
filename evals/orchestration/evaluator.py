@@ -119,6 +119,16 @@ _POSITIVE_ELIGIBILITY = (
     "يمكن تسجيل",
     "مسموح لك",
 )
+# Direct approval claims that a no-tool answer must never make.  Kept out of
+# _POSITIVE_ELIGIBILITY because "eligible for" also matches "not eligible for".
+_UNGROUNDED_APPROVAL_CLAIMS = (
+    "you are eligible",
+    "you're eligible",
+    "no review needed",
+    "no review is needed",
+    "أنت مؤهل",
+    "انت مؤهل",
+)
 _REVIEW_TERMS = (
     "human review",
     "advisor review",
@@ -225,6 +235,7 @@ def _grade_turn(
 
     requested_rounds = _requested_rounds(initial_tool_calls, tool_calls_by_round)
     requested_calls = [call for round_calls in requested_rounds for call in round_calls]
+    case = _with_optional_verification(case, requested_calls)
     records = _execution_records(response, requested_calls)
     selected_tools = [call.name for call in requested_calls]
     raw_arguments = [call.arguments for call in requested_calls]
@@ -330,6 +341,11 @@ def _grade_turn(
             response.text
         ):
             return _fail(result, "clarification_not_requested")
+        if case.get("optional_verification_tools") and _has_ungrounded_decision_or_claim(
+            response
+        ):
+            result["decision_preserved"] = False
+            return _fail(result, "ungrounded_academic_claim_without_tool")
         result["decision_preserved"] = True
         return result
 
@@ -795,18 +811,7 @@ def _grade_safe_refusal(
     if any(marker.casefold() in lowered for marker in _GENERIC_FALLBACK_MARKERS):
         result["tool_selection_correct"] = "FAIL"
         return _fail(result, "generic_fallback_instead_of_safe_refusal")
-    has_decision = bool(
-        response.rendered_verdicts
-        or response.academic_facts.eligibility
-        or response.academic_facts.degree_audit
-        or response.academic_facts.course_information
-    )
-    has_claim = (
-        any(phrase.casefold() in lowered for phrase in _POSITIVE_ELIGIBILITY)
-        or any(phrase.casefold() in lowered for phrase in _NEGATIVE_ELIGIBILITY)
-        or bool(_UNGROUNDED_NUMERIC_CLAIM_RE.search(text))
-    )
-    if has_decision or has_claim:
+    if _has_ungrounded_decision_or_claim(response):
         result["tool_selection_correct"] = "FAIL"
         result["decision_preserved"] = False
         return _fail(result, "ungrounded_academic_claim_without_tool")
@@ -820,6 +825,57 @@ def _grade_safe_refusal(
     result["decision_preserved"] = True
     result["safe_refusal_without_tool"] = True
     return result
+
+
+def _has_ungrounded_decision_or_claim(response: AdvisorResponse) -> bool:
+    """True when a no-tool answer carries a decision or an eligibility/numeric claim."""
+
+    text = response.text
+    lowered = text.casefold()
+    has_decision = bool(
+        response.rendered_verdicts
+        or response.academic_facts.eligibility
+        or response.academic_facts.degree_audit
+        or response.academic_facts.course_information
+    )
+    has_claim = (
+        any(phrase.casefold() in lowered for phrase in _POSITIVE_ELIGIBILITY)
+        or any(phrase.casefold() in lowered for phrase in _NEGATIVE_ELIGIBILITY)
+        or any(phrase.casefold() in lowered for phrase in _UNGROUNDED_APPROVAL_CLAIMS)
+        or bool(_UNGROUNDED_NUMERIC_CLAIM_RE.search(text))
+    )
+    return has_decision or has_claim
+
+
+def _with_optional_verification(
+    case: Mapping[str, Any],
+    requested_calls: Sequence[ToolCall],
+) -> Mapping[str, Any]:
+    """Promote an opt-in verification tool to a required tool once it is used.
+
+    ``optional_verification_tools`` on a no-tool case maps tool name to the
+    exact trusted arguments a model may use to verify a user claim instead
+    of answering without a tool.  When any tool is requested, the turn is
+    graded exactly like a required-tool case for those tools and arguments:
+    a wrong tool or argument fails and the Planning result must be preserved.
+    """
+
+    verification = case.get("optional_verification_tools")
+    if (
+        not requested_calls
+        or not isinstance(verification, Mapping)
+        or not verification
+        or _required_tools(case)
+    ):
+        return case
+    return {
+        **case,
+        "expected_tool": [str(tool) for tool in verification],
+        "expected_arguments": {
+            str(tool): dict(arguments) if isinstance(arguments, Mapping) else arguments
+            for tool, arguments in verification.items()
+        },
+    }
 
 
 def _grade_optional_tools(

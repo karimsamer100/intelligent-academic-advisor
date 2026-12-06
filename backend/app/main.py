@@ -20,6 +20,7 @@ from app.core.logging import configure_logging
 from app.core.middleware import RequestContextMiddleware
 from app.db.session import dispose_engine
 from app.orchestration.composition import build_advisor_static_dependencies
+from app.services.chat_service import ChatService
 
 logger = logging.getLogger(__name__)
 
@@ -37,6 +38,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         app.state.advisor_static_dependencies = build_advisor_static_dependencies(
             settings
         )
+        # In-memory chat sessions (lost on restart; swappable store).
+        app.state.chat_service = ChatService.from_settings(settings)
         logger.info(
             "application starting",
             extra={

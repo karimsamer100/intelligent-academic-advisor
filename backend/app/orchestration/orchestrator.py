@@ -301,10 +301,16 @@ class AdvisorOrchestrator:
             raise TypeError("request must be an AdvisorRequest")
 
         deadline = self._turn_deadline()
-        messages = [
-            LLMMessage(role=MessageRole.SYSTEM, content=self._system_prompt),
-            LLMMessage(role=MessageRole.USER, content=request.user_message),
-        ]
+        # [SYSTEM prompt] + history + [USER current_message].  History is never
+        # sent as SYSTEM; assistant history entries are backend-written notes.
+        # With no history this is exactly the original single-turn payload.
+        messages = [LLMMessage(role=MessageRole.SYSTEM, content=self._system_prompt)]
+        for turn in request.history:
+            messages.append(LLMMessage(role=MessageRole.USER, content=turn.user_message))
+            messages.append(
+                LLMMessage(role=MessageRole.ASSISTANT, content=turn.assistant_note)
+            )
+        messages.append(LLMMessage(role=MessageRole.USER, content=request.user_message))
         executions: list[AdvisorToolExecution] = []
         seen_requests: set[tuple[str, str]] = set()
         tool_rounds = 0
@@ -870,7 +876,7 @@ class AdvisorOrchestrator:
             executions=executions,
             transcript=transcript,
             notice=text,
-        )
+        ).model_copy(update={"provider_failure": True})
 
     @classmethod
     def _internal_failure(
@@ -884,7 +890,7 @@ class AdvisorOrchestrator:
             executions=executions,
             transcript=transcript,
             notice="The advisor could not safely complete the request.",
-        )
+        ).model_copy(update={"provider_failure": True})
 
 
 @dataclass(frozen=True, slots=True)
@@ -1126,8 +1132,14 @@ def _requires_human_review(tool_result: dict[str, Any] | None) -> bool:
 
 
 def _user_question(transcript: list[LLMMessage]) -> str | None:
-    for message in transcript:
-        if message.role is MessageRole.USER and message.content.strip():
+    """Return the CURRENT (last) user message.
+
+    With conversation history the transcript holds earlier user messages too;
+    language selection and privacy/scope refusals must follow the current turn.
+    """
+
+    for message in reversed(transcript):
+        if message.role is MessageRole.USER and message.content and message.content.strip():
             return message.content
     return None
 

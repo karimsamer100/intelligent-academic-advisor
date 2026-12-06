@@ -44,11 +44,20 @@ from app.orchestration.composition import (
     AdvisorStaticDependencies,
     build_advisor_application,
 )
-from app.orchestration.contracts import AdvisorRequest, AdvisorResponse
+from app.orchestration.contracts import (
+    AdvisorHistoryTurn,
+    AdvisorRequest,
+    AdvisorResponse,
+)
 from app.orchestration.orchestrator import AdvisorOrchestrationLimits
 from app.orchestration.prompts import ADVISOR_SYSTEM_PROMPT_VERSION
 from app.rag.provider import get_retriever
 from app.schemas.rag import RAGRequest
+from app.services.chat_service import (
+    ChatTurnRecord,
+    build_assistant_note,
+    build_history,
+)
 from app.services.llm_service import LLMService
 from app.services.rag_service import RAGService
 from app.tools.context import ToolExecutionContext
@@ -876,6 +885,9 @@ def _run_case(
     case: Mapping[str, Any],
     repetition_index: int = 1,
     capture_model_answer: bool = False,
+    history: Sequence[AdvisorHistoryTurn] = (),
+    turn_index: int | None = None,
+    response_sink: list[AdvisorResponse] | None = None,
 ) -> dict[str, Any]:
     template = str(case.get("prompt", ""))
     prompt = _render_prompt(template, discovery)
@@ -901,7 +913,11 @@ def _run_case(
             turn_started = time.perf_counter()
             setup_ms = (turn_started - started) * 1000
             response = application.orchestrator.respond(
-                AdvisorRequest(user_message=prompt, student_id=discovery.student_id)
+                AdvisorRequest(
+                    user_message=prompt,
+                    student_id=discovery.student_id,
+                    history=list(history),
+                )
             )
             turn_ms = (time.perf_counter() - turn_started) * 1000
     except BaseException as error:  # noqa: BLE001 - live runner must fail safely
@@ -1007,7 +1023,102 @@ def _run_case(
     if len(provider.calls) > 4:
         graded["status"] = "FAIL"
         graded["reasons"].append("orchestration_generation_bound_exceeded")
+    if turn_index is not None:
+        graded["turn_index"] = turn_index
+        graded["history_turn_count"] = len(history)
+    if response_sink is not None:
+        response_sink.append(response)
     return graded
+
+
+def _validate_case_turns(cases: Sequence[Mapping[str, Any]]) -> None:
+    """Reject malformed multi-turn cases before any live dependency is used."""
+
+    for case in cases:
+        if "turns" not in case:
+            continue
+        turns = case["turns"]
+        if (
+            not isinstance(turns, list)
+            or not turns
+            or not all(
+                isinstance(turn, Mapping)
+                and isinstance(turn.get("prompt"), str)
+                and turn["prompt"].strip()
+                and "turns" not in turn
+                and "persona_id" not in turn
+                for turn in turns
+            )
+        ):
+            raise EvaluationBlocked(
+                f"multi-turn case {case.get('id')} has invalid turns"
+            )
+
+
+def _turn_case(case: Mapping[str, Any], turn: Mapping[str, Any]) -> dict[str, Any]:
+    """Per-turn grading case: case-level fields, overridden by the turn's fields."""
+
+    merged = {key: value for key, value in case.items() if key != "turns"}
+    merged.update(turn)
+    merged["id"] = case["id"]  # one case id; turns are told apart by turn_index
+    return merged
+
+
+def _run_multi_turn_case(
+    *,
+    request_scope: Request,
+    settings: Settings,
+    static_dependencies: AdvisorStaticDependencies,
+    discovery: Discovery,
+    case: Mapping[str, Any],
+    repetition_index: int = 1,
+    capture_model_answer: bool = False,
+) -> list[dict[str, Any]]:
+    """Run every turn of one case against the same bound student.
+
+    History is built with the exact builder used by ``POST /api/v1/chat``.
+    Each turn gets a fresh RecordingProvider (via ``_run_case``) and is graded
+    with the unchanged ``grade_turn``.  A failed provider turn is not added to
+    history, matching the chat service.  A BLOCKED turn ends the case.
+    """
+
+    records: list[ChatTurnRecord] = []
+    results: list[dict[str, Any]] = []
+    turns = list(case["turns"])
+    for index, turn in enumerate(turns, start=1):
+        turn_case = _turn_case(case, turn)
+        history = build_history(
+            records,
+            max_turns=getattr(settings, "chat_history_max_turns", 4),
+            max_chars=getattr(settings, "chat_history_max_chars", 3000),
+        )
+        sink: list[AdvisorResponse] = []
+        result = _run_case(
+            request_scope=request_scope,
+            settings=settings,
+            static_dependencies=static_dependencies,
+            discovery=discovery,
+            case=turn_case,
+            repetition_index=repetition_index,
+            capture_model_answer=capture_model_answer,
+            history=history,
+            turn_index=index,
+            response_sink=sink,
+        )
+        result["turn_index"] = index
+        result["turn_count"] = len(turns)
+        results.append(result)
+        if result.get("status") == "BLOCKED" or not sink:
+            break
+        response = sink[0]
+        if not response.provider_failure:
+            records.append(
+                ChatTurnRecord(
+                    user_message=_render_prompt(str(turn_case["prompt"]), discovery),
+                    assistant_note=build_assistant_note(response.tool_executions),
+                )
+            )
+    return results
 
 
 def _safe_discovery(discovery: Discovery) -> dict[str, Any]:
@@ -1662,6 +1773,7 @@ def run_evaluation(
     try:
         case_schema_version, all_cases = _load_case_bundle(cases_path)
         cases = _select_cases(all_cases, case_ids)
+        _validate_case_turns(cases)
         selected_student_id = resolve_evaluation_student_id(cases, student_id)
         settings = get_settings()
     except EvaluationBlocked as error:
@@ -1725,16 +1837,36 @@ def run_evaluation(
                         )
                     continue
                 for repetition_index in range(1, repetitions + 1):
-                    result = _run_case(
-                        request_scope=request_scope,
-                        settings=settings,
-                        static_dependencies=static_dependencies,
-                        discovery=discovery,
-                        case=case,
-                        repetition_index=repetition_index,
-                        capture_model_answer=capture_model_answer,
-                    )
-                    results.append(result)
+                    if "turns" in case:
+                        turn_results = _run_multi_turn_case(
+                            request_scope=request_scope,
+                            settings=settings,
+                            static_dependencies=static_dependencies,
+                            discovery=discovery,
+                            case=case,
+                            repetition_index=repetition_index,
+                            capture_model_answer=capture_model_answer,
+                        )
+                        results.extend(turn_results)
+                        result = next(
+                            (
+                                item
+                                for item in turn_results
+                                if item.get("status") == "BLOCKED"
+                            ),
+                            turn_results[-1],
+                        )
+                    else:
+                        result = _run_case(
+                            request_scope=request_scope,
+                            settings=settings,
+                            static_dependencies=static_dependencies,
+                            discovery=discovery,
+                            case=case,
+                            repetition_index=repetition_index,
+                            capture_model_answer=capture_model_answer,
+                        )
+                        results.append(result)
                     if result["status"] == "BLOCKED":
                         for remaining_index in range(
                             repetition_index + 1,
