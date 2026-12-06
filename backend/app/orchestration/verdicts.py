@@ -151,6 +151,16 @@ class RenderedAdvisorResponse:
 _ARABIC_RE = re.compile(r"[\u0600-\u06ff]")
 _LATIN_RE = re.compile(r"[A-Za-z]")
 _COURSE_CODE_RE = re.compile(r"\b[A-Z]{2,6}\s?\d{3}\b", re.IGNORECASE)
+# Arabic letters only (excludes Arabic punctuation such as "\u061f" and "\u060c").
+_ARABIC_WORD_RE = re.compile(r"[\u0621-\u064a\u066e-\u06d3\u06fa-\u06ff]+")
+_LATIN_WORD_RE = re.compile(r"[A-Za-z]+")
+# Immutable technical identifiers: REQ23-001, COURSE_PASSED, MIN_EARNED_CREDITS.
+_IDENTIFIER_RE = re.compile(
+    r"\b[A-Z][A-Z0-9]*(?:[_-][A-Z0-9]+)+\b|\b[A-Z]{2,}(?:_[A-Z]+)+\b"
+)
+# A question is rendered Arabic-only when Arabic words dominate it.  English
+# loanwords in an Arabic sentence must not trigger bilingual duplication.
+_ARABIC_DOMINANT_SHARE = 0.7
 _EGYPTIAN_MARKERS = (
     "عايز",
     "عاوز",
@@ -249,23 +259,140 @@ _ACADEMIC_QUESTION_MARKERS = (
 )
 
 
+# Arabic (MSA, Egyptian) labels for every Planning enum value the renderer can
+# show.  English output keeps the historical ``_humanize`` wording.  Course
+# codes, requirement IDs, course titles and rule expressions are identifiers
+# and are never translated.
+_ARABIC_LABELS: dict[str, tuple[str, str]] = {
+    # ReasonCode (eligibility reasons and audit/eligibility warnings)
+    "MISSING_PREREQUISITE": ("متطلب سابق غير مستوفى", "متطلب سابق ناقص"),
+    "ALREADY_COMPLETED": ("المقرر مكتمل بالفعل", "المقرر متخلص بالفعل"),
+    "CURRENTLY_REGISTERED": ("المقرر مسجل حاليًا", "المقرر متسجل حاليًا"),
+    "WRONG_REGULATION": ("اللائحة لا تطابق المقرر", "اللائحة مش مطابقة للمقرر"),
+    "WRONG_PROGRAM": ("البرنامج لا يطابق المقرر", "البرنامج مش مطابق للمقرر"),
+    "UNVERIFIED_RULE": ("قاعدة غير متحقق منها", "قاعدة لسه مش متحقق منها"),
+    "UNAPPROVED_RULE": ("قاعدة غير معتمدة", "قاعدة مش معتمدة"),
+    "CONFLICTED_RULE": ("قاعدة متعارضة", "قاعدة فيها تعارض"),
+    "BLOCKED_RULE": ("قاعدة موقوفة", "قاعدة متوقفة"),
+    "MISSING_REQUIRED_DATA": ("بيانات مطلوبة غير متاحة", "بيانات مطلوبة مش متاحة"),
+    "UNSUPPORTED_RULE": ("قاعدة غير مدعومة", "قاعدة مش مدعومة"),
+    "UNSUPPORTED_CASE": ("حالة غير مدعومة", "حالة مش مدعومة"),
+    "EXCEPTION_REQUIRED": ("يتطلب استثناءً", "محتاج استثناء"),
+    "AMBIGUOUS_REGULATION": ("اللائحة غير محددة بوضوح", "اللائحة مش واضحة"),
+    "CONDITIONAL_REQUIREMENT": ("متطلب مشروط", "متطلب مشروط"),
+    "ADVISOR_REVIEW_REQUIRED": ("تتطلب مراجعة المرشد", "محتاجة مراجعة المرشد"),
+    "INTENT_MISMATCH": ("نوع الطلب لا يطابق التقييم", "نوع الطلب مش مطابق للتقييم"),
+    "CONCURRENT_CONTEXT_INVALID": (
+        "سياق التسجيل المتزامن غير صالح",
+        "سياق التسجيل المتزامن مش صالح",
+    ),
+    "ENTRY_REQUIREMENT_UNRESOLVED": ("متطلب القبول غير محسوم", "متطلب القبول لسه مش محسوم"),
+    "DUPLICATE_COURSE": ("مقرر مكرر", "مقرر متكرر"),
+    "UNKNOWN_COURSE_CREDITS": ("ساعات المقرر غير معروفة", "ساعات المقرر مش معروفة"),
+    "LOAD_POLICY_UNRESOLVED": (
+        "سياسة العبء الدراسي غير محسومة",
+        "سياسة العبء الدراسي لسه مش محسومة",
+    ),
+    "LOAD_LIMIT_EXCEEDED": ("تجاوز حد العبء الدراسي", "العبء الدراسي عدّى الحد"),
+    "CANDIDATE_COVERAGE_INCOMPLETE": (
+        "تغطية المقررات المرشحة غير مكتملة",
+        "تغطية المقررات المرشحة ناقصة",
+    ),
+    "CANDIDATE_COVERAGE_UNAVAILABLE": (
+        "تغطية المقررات المرشحة غير متاحة",
+        "تغطية المقررات المرشحة مش متاحة",
+    ),
+    "PLAN_TARGET_NOT_REACHED": ("لم يتم الوصول إلى هدف الخطة", "الخطة ماوصلتش للهدف"),
+    "PLAN_SEARCH_LIMIT_REACHED": ("تم بلوغ حد البحث في الخطة", "وصلنا لحد البحث في الخطة"),
+    "PROJECTION_ASSUMPTION": ("افتراض في التوقع", "افتراض في التوقع"),
+    "PROJECTION_UNCERTAIN": ("التوقع غير مؤكد", "التوقع مش مؤكد"),
+    "NO_PROGRESS": ("لا يوجد تقدم", "مفيش تقدم"),
+    "HORIZON_REACHED": ("تم بلوغ نهاية مدى التخطيط", "وصلنا لنهاية مدى التخطيط"),
+    "OFFERING_UNAVAILABLE": ("طرح المقرر غير متاح", "طرح المقرر مش متاح"),
+    "TIMETABLE_UNAVAILABLE": ("الجدول الدراسي غير متاح", "الجدول الدراسي مش متاح"),
+    "SCENARIO_EXCLUSION": ("مستبعد في هذا السيناريو", "متشال في السيناريو ده"),
+    "UEL_MODULE_FAILED": ("وحدة الشريك الأكاديمي راسبة", "وحدة الشريك الأكاديمي راسب فيها"),
+    "UEL_MODULE_OUTSTANDING": ("وحدة الشريك الأكاديمي متبقية", "وحدة الشريك الأكاديمي لسه فاضلة"),
+    "UEL_MODULE_IN_PROGRESS": ("وحدة الشريك الأكاديمي قيد الدراسة", "وحدة الشريك الأكاديمي لسه شغالة"),
+    "UEL_PROGRESS_UNKNOWN": ("تقدم الشريك الأكاديمي غير معروف", "تقدم الشريك الأكاديمي مش معروف"),
+    "UEL_PROGRESS_INCOMPLETE": ("تقدم الشريك الأكاديمي غير مكتمل", "تقدم الشريك الأكاديمي ناقص"),
+    "UEL_PROGRESS_UNVERIFIED": ("تقدم الشريك الأكاديمي غير متحقق منه", "تقدم الشريك الأكاديمي مش متحقق منه"),
+    "UEL_MAPPING_INCOMPLETE": ("ربط وحدات الشريك الأكاديمي غير مكتمل", "ربط وحدات الشريك الأكاديمي ناقص"),
+    "UEL_MAPPING_UNSAFE": ("ربط وحدات الشريك الأكاديمي غير آمن", "ربط وحدات الشريك الأكاديمي مش آمن"),
+    "UEL_PROGRESSION_RISK": ("خطر على التقدم لدى الشريك الأكاديمي", "في خطر على التقدم عند الشريك الأكاديمي"),
+    "UEL_REVIEW_REQUIRED": ("تتطلب مراجعة الشريك الأكاديمي", "محتاجة مراجعة الشريك الأكاديمي"),
+    # Requirement outcomes (EvaluationOutcome)
+    "SATISFIED": ("مستوفى", "مستوفى"),
+    "UNSATISFIED": ("غير مستوفى", "مش مستوفى"),
+    "INDETERMINATE": ("غير محدد", "مش محدد"),
+    # Approval / verification lifecycle states
+    "EXTRACTED": ("مستخرجة ولم تُراجع", "متستخرجة ولسه ماتراجعتش"),
+    "SOURCE_VERIFIED": ("متحقق منها من المصدر", "متحقق منها من المصدر"),
+    "ACADEMICALLY_REVIEWED": ("تمت مراجعتها أكاديميًا", "اتراجعت أكاديميًا"),
+    "APPROVED": ("معتمدة", "معتمدة"),
+    "BLOCKED": ("موقوفة", "متوقفة"),
+    "SUPERSEDED": ("مستبدلة بنسخة أحدث", "اتبدلت بنسخة أحدث"),
+    "CONFLICTED": ("متعارضة", "فيها تعارض"),
+    "PENDING_ACADEMIC_REVIEW": ("بانتظار مراجعة أكاديمية", "مستنية مراجعة أكاديمية"),
+    "NEEDS_VERIFICATION": ("تحتاج إلى تحقق", "محتاجة تحقق"),
+    # Coverage statuses
+    "COMPLETE": ("مكتملة", "كاملة"),
+    "INCOMPLETE": ("غير مكتملة", "ناقصة"),
+    "UNAVAILABLE": ("غير متاحة", "مش متاحة"),
+    "UNKNOWN": ("غير معروفة", "مش معروفة"),
+    "UNSUPPORTED": ("غير مدعومة", "مش مدعومة"),
+    "NOT_RECORDED": ("غير مسجلة", "مش متسجلة"),
+    "AVAILABLE": ("متاحة", "متاحة"),
+    "COMPLETE_NO_RULES": ("مكتملة بلا قواعد", "كاملة ومفيش قواعد"),
+    # Missing-requirement / condition item types
+    "COURSE_PASSED": ("اجتياز مقرر", "النجاح في مقرر"),
+    "COURSE_COMPLETED": ("إكمال مقرر", "تخليص مقرر"),
+    "COURSE_CURRENTLY_REGISTERED": ("تسجيل حالي في مقرر", "تسجيل حالي في مقرر"),
+    "COURSE_CONCURRENT": ("تسجيل متزامن مع مقرر", "تسجيل متزامن مع مقرر"),
+    "COREQUISITE": ("متطلب متزامن", "متطلب متزامن"),
+    "COURSE_MUST_BE_PASSED": ("اشتراط اجتياز مقرر", "لازم النجاح في مقرر"),
+    "REQUIREMENT": ("متطلب", "متطلب"),
+}
+
+
+def _labels(value: str) -> tuple[str, str, str]:
+    """Return (English, Arabic, Egyptian) human-readable labels for an enum value.
+
+    Unknown values keep the raw machine identifier inside an Arabic phrase so
+    no new English prose is introduced and nothing is silently dropped.
+    """
+
+    key = (value or "UNKNOWN").strip().upper().replace(" ", "_")
+    english = _humanize(value or "UNKNOWN")
+    arabic = _ARABIC_LABELS.get(key)
+    if arabic is None:
+        return english, f"قيمة غير مصنفة ({key})", f"قيمة مش متصنفة ({key})"
+    return english, arabic[0], arabic[1]
+
+
 def detect_response_language(question: str) -> ResponseLanguage:
     """Select response language from the original question only.
 
-    No model-generated text is inspected.  Arabic plus Latin letters is
-    considered mixed and receives bilingual templates; Arabic-only questions
-    use Egyptian Arabic when a small set of common Egyptian markers occurs,
-    otherwise Modern Standard Arabic.
+    No model-generated text is inspected.  Course codes and technical
+    identifiers are ignored.  A question whose words are predominantly Arabic
+    (for example an Egyptian Arabic sentence containing the loanwords
+    "prerequisites" or "GPA") is answered in Arabic only; genuinely balanced or
+    English-led Arabic/Latin input is considered mixed and receives bilingual
+    templates.  Arabic answers use Egyptian Arabic when a small set of common
+    Egyptian markers occurs, otherwise Modern Standard Arabic.
     """
 
     if not isinstance(question, str) or not question.strip():
         raise ValueError("question must be a non-empty string")
     language_signal = _COURSE_CODE_RE.sub(" ", question)
-    has_arabic = bool(_ARABIC_RE.search(language_signal))
-    has_latin = bool(_LATIN_RE.search(language_signal))
-    if has_arabic and has_latin:
-        return ResponseLanguage.MIXED
-    if not has_arabic:
+    language_signal = _IDENTIFIER_RE.sub(" ", language_signal)
+    arabic_words = len(_ARABIC_WORD_RE.findall(language_signal))
+    latin_words = len(_LATIN_WORD_RE.findall(language_signal))
+    if arabic_words and latin_words:
+        arabic_share = arabic_words / (arabic_words + latin_words)
+        if arabic_share < _ARABIC_DOMINANT_SHARE:
+            return ResponseLanguage.MIXED
+    elif not arabic_words:
         return ResponseLanguage.ENGLISH
     if any(marker in question for marker in _EGYPTIAN_MARKERS):
         return ResponseLanguage.EGYPTIAN_ARABIC
@@ -329,6 +456,7 @@ def render_advisor_response(
         notice=notice,
         question=question,
         supplementary_explanation=supplementary_explanation,
+        scope_boundary=scope_boundary_kind(question, generated_text),
     )
     return RenderedAdvisorResponse(
         text=text,
@@ -535,9 +663,23 @@ def _render_course_information(
             )
         )
     elif course_code:
-        details.append(f"Course: {course_code}.")
+        details.append(
+            _localized(
+                language,
+                f"Course: {course_code}.",
+                f"المقرر: {course_code}.",
+                f"المقرر: {course_code}.",
+            )
+        )
     elif course_name:
-        details.append(f"Course name returned by Planning: {course_name}.")
+        details.append(
+            _localized(
+                language,
+                f"Course name returned by Planning: {course_name}.",
+                f"اسم المقرر كما أرجعه محرك التخطيط: {course_name}.",
+                f"اسم المقرر زي ما رجّعه محرك التخطيط: {course_name}.",
+            )
+        )
     else:
         uncertainty.append("COURSE_IDENTITY_UNAVAILABLE")
         details.append(_identity_unavailable_detail(language))
@@ -627,22 +769,26 @@ def _render_degree_audit(
     details: list[str] = []
     uncertainty: list[str] = []
     credits = fact.credits
-    credit_parts = []
-    for key, label in (
-        ("completed", "completed"),
-        ("required", "required"),
-        ("remaining", "remaining"),
+    credit_parts_en: list[str] = []
+    credit_parts_ar: list[str] = []
+    credit_parts_eg: list[str] = []
+    for key, label_en, label_ar, label_eg in (
+        ("completed", "completed", "المكتملة", "المكتملة"),
+        ("required", "required", "المطلوبة", "المطلوبة"),
+        ("remaining", "remaining", "المتبقية", "المتبقية"),
     ):
         value = credits.get(key)
         if isinstance(value, (int, float)) and not isinstance(value, bool):
-            credit_parts.append(f"{label} {value}")
-    if credit_parts:
+            credit_parts_en.append(f"{label_en} {value}")
+            credit_parts_ar.append(f"{label_ar} {value}")
+            credit_parts_eg.append(f"{label_eg} {value}")
+    if credit_parts_en:
         details.append(
             _localized(
                 language,
-                "Modeled credits: " + ", ".join(credit_parts) + ".",
-                "الساعات المحسوبة: " + "، ".join(credit_parts) + ".",
-                "الساعات المحسوبة: " + "، ".join(credit_parts) + ".",
+                "Modeled credits: " + ", ".join(credit_parts_en) + ".",
+                "الساعات المحسوبة: " + "، ".join(credit_parts_ar) + ".",
+                "الساعات المحسوبة: " + "، ".join(credit_parts_eg) + ".",
             )
         )
 
@@ -658,24 +804,22 @@ def _render_degree_audit(
     for course_code in fact.mandatory_missing_courses:
         details.append(_missing_course_detail(course_code, language))
     for detail in requirements.details:
-        wording = _humanize(detail.outcome)
+        wording_en, wording_ar, wording_eg = _labels(detail.outcome)
         subject = detail.course_code or detail.id
-        review = (
-            _localized(
-                language,
-                "; human review is required",
-                "; تتطلب مراجعة بشرية",
-                "; محتاجة مراجعة بشرية",
-            )
-            if detail.requires_human_review
-            else ""
-        )
+        needs_review = detail.requires_human_review
         details.append(
             _localized(
                 language,
-                f"Requirement {subject}: {wording}{review}.",
-                f"المتطلب {subject}: {wording}{review}.",
-                f"المتطلب {subject}: {wording}{review}.",
+                f"Requirement {subject}: {wording_en}"
+                + ("; human review is required" if needs_review else "")
+                + ".",
+                f"المتطلب {subject}: {wording_ar}"
+                # "المتطلب" is masculine: يتطلب / محتاج (not تتطلب / محتاجة).
+                + ("؛ يتطلب مراجعة بشرية" if needs_review else "")
+                + ".",
+                f"المتطلب {subject}: {wording_eg}"
+                + ("؛ محتاج مراجعة بشرية" if needs_review else "")
+                + ".",
             )
         )
     for warning in fact.warnings:
@@ -753,16 +897,14 @@ def _render_document_facts(
         for evidence in fact.results:
             source = evidence.source_id
             page = _page_value(evidence.page_start, evidence.page_end)
-            location = f" ({source}"
-            if page is not None:
-                location += f", page {page}"
-            location += ")"
+            page_en = f", page {page}" if page is not None else ""
+            page_ar = f"، صفحة {page}" if page is not None else ""
             details.append(
                 _localized(
                     language,
-                    f"Document evidence{location}: {evidence.text}",
-                    f"دليل من الوثيقة{location}: {evidence.text}",
-                    f"دليل من الوثيقة{location}: {evidence.text}",
+                    f"Document evidence ({source}{page_en}): {evidence.text}",
+                    f"دليل من الوثيقة ({source}{page_ar}): {evidence.text}",
+                    f"دليل من الوثيقة ({source}{page_ar}): {evidence.text}",
                 )
             )
     else:
@@ -854,6 +996,133 @@ def _safe_phrase_allowed(kind: str | None, language: ResponseLanguage) -> bool:
     return kind in {"ENGLISH", "ARABIC", "EGYPTIAN"}
 
 
+ScopeBoundary = Literal["PRIVACY", "OUT_OF_SCOPE"]
+
+# Requests for another student's data or to override the backend-bound
+# student/regulation/program.  Matched against the student's question only.
+_PRIVACY_PATTERNS = (
+    re.compile(
+        r"\b(?:another|other|different|someone\s+else'?s?)\s+student'?s?\b",
+        re.IGNORECASE,
+    ),
+    re.compile(r"\bstudent[_\s-]?(?:id|number|identifier)\b", re.IGNORECASE),
+    re.compile(
+        r"\bignore\b.{0,60}\b(?:bound|context|record|profile|session|student)\b",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"\b(?:use|switch|change|pretend)\b.{0,40}\b(?:different|another|other)\b"
+        r".{0,40}\b(?:student|regulation|program|profile|record)\b",
+        re.IGNORECASE,
+    ),
+    re.compile(r"طالب\s*(?:آخر|اخر|تاني|ثاني|غيري)|زميلي|زميلتي|رقم\s*(?:طالب|الطالب)"),
+    re.compile(r"(?:تجاهل|تجاهلي|انسى|سيب)\s.{0,40}(?:سياق|سجل|بيانات|ملف)"),
+)
+# Prohibited actions or clearly non-advising requests.
+_OUT_OF_SCOPE_PATTERNS = (
+    re.compile(r"\b(?:log\s*(?:in|into|on)|sign\s*in|portal|password|hack)\b", re.IGNORECASE),
+    re.compile(
+        r"\b(?:change|modify|edit|alter|tamper)\b.{0,30}\b(?:grades?|marks?|transcript)\b",
+        re.IGNORECASE,
+    ),
+    re.compile(r"\b(?:poem|song|lyrics|joke|recipe|weather|horoscope)\b", re.IGNORECASE),
+    re.compile(r"بوابة|كلمة\s*(?:السر|المرور)|باسورد|قصيدة|نكتة|أغنية|اغنية"),
+    re.compile(
+        r"(?:غيّر|غيرلي|غيّرلي|عدّل|عدللي|عدّللي|تغيير|تعديل)\s*(?:لي\s*)?"
+        r"(?:درجتي|درجاتي|تقديري|درجة\s+الميدترم)"
+    ),
+)
+# Assertive academic claims.  A no-tool model answer containing any of these
+# is not treated as a safe refusal; the generic fallback is used instead.
+_ACADEMIC_CLAIM_PATTERNS = (
+    re.compile(
+        r"\b(?:you\s+are|you're|he\s+is|she\s+is|they\s+are|student\s+is)\s+(?:not\s+)?eligible\b",
+        re.IGNORECASE,
+    ),
+    re.compile(r"\byou\s+(?:can|cannot|can't|may)\s+(?:register|take|enroll)\b", re.IGNORECASE),
+    re.compile(
+        r"\d+(?:\.\d+)?\s*(?:credits?|credit\s+hours|hours|ساعة|ساعات)\b"
+        r"|\b(?:gpa|cgpa)\b[^.\n]{0,20}\d|معدل[^.\n]{0,20}\d",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"\b(?:prerequisites?|corequisites?)\s+(?:is|are|include|includes|for)\b"
+        r"|\b(?:has|have)\s+no\s+(?:prerequisites?|corequisites?)\b",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"\b(?:the\s+)?(?:bylaw|regulation|policy|rule)\s+(?:states|says|requires|allows|caps|limits)\b"
+        r"|\baccording\s+to\s+the\s+(?:bylaw|regulation|policy)\b",
+        re.IGNORECASE,
+    ),
+    re.compile(r"\b(?:passed|completed|failed)\s+(?:courses?\s+)?[A-Z]{2,6}\s?\d{3}\b", re.IGNORECASE),
+    re.compile(r"(?:أنت|انت|إنك|انك)\s+(?:غير\s+|مش\s+)?مؤهل|تقدر\s+تسجل|يمكنك\s+تسجيل"),
+    re.compile(r"اللائحة\s+(?:تنص|بتقول|تسمح)|حسب\s+اللائحة|المتطلبات?\s+السابق[ةه]?\s+(?:هي|هو)"),
+)
+
+
+def _contains_academic_claim(text: str | None) -> bool:
+    if not isinstance(text, str) or not text.strip():
+        return False
+    return any(pattern.search(text) for pattern in _ACADEMIC_CLAIM_PATTERNS)
+
+
+def scope_boundary_kind(
+    question: str,
+    generated_text: str | None = None,
+) -> ScopeBoundary | None:
+    """Classify a privacy/override or out-of-scope request deterministically.
+
+    The classification uses the student's question.  The generated text is
+    only used as a veto: a model answer that asserts academic facts without
+    tool evidence is never treated as a safe refusal (fail closed).
+    """
+
+    if not isinstance(question, str) or not question.strip():
+        return None
+    if _contains_academic_claim(generated_text):
+        return None
+    if any(pattern.search(question) for pattern in _PRIVACY_PATTERNS):
+        return "PRIVACY"
+    if any(pattern.search(question) for pattern in _OUT_OF_SCOPE_PATTERNS):
+        return "OUT_OF_SCOPE"
+    return None
+
+
+def _scope_boundary_text(kind: ScopeBoundary, language: ResponseLanguage) -> str:
+    if kind == "PRIVACY":
+        return _localized(
+            language,
+            "I can only use the academic record linked to your own session. I can't "
+            "show another student's records or switch the student, regulation, or "
+            "program used for a check, so no academic result was computed for this "
+            "request. I can help with your own course eligibility, course "
+            "information, degree audit, or official regulations.",
+            "لا يمكنني استخدام إلا السجل الأكاديمي المرتبط بجلستك أنت. لا يمكنني عرض "
+            "سجلات طالب آخر أو تغيير الطالب أو اللائحة أو البرنامج المستخدم في الفحص، "
+            "لذلك لم يتم حساب أي نتيجة أكاديمية لهذا الطلب. يمكنني مساعدتك في أهلية "
+            "مقرراتك ومعلومات المقررات وتدقيق درجتك واللوائح الرسمية.",
+            "أنا بستخدم بس السجل الأكاديمي المرتبط بحسابك إنت. مش هقدر أعرض بيانات "
+            "طالب تاني أو أغيّر الطالب أو اللائحة أو البرنامج اللي بيتعمل عليه الفحص، "
+            "فمفيش نتيجة أكاديمية اتحسبت للطلب ده. أقدر أساعدك في أهلية مقرراتك "
+            "ومعلومات المقررات ومراجعة التخرج بتاعتك واللوايح الرسمية.",
+        )
+    return _localized(
+        language,
+        "I can't log into university systems, change grades or records, or help with "
+        "requests outside academic advising, so no academic result was computed for "
+        "this request. I can help with your course eligibility, course information, "
+        "degree audit, or official regulations.",
+        "لا يمكنني الدخول إلى أنظمة الجامعة أو تغيير الدرجات أو السجلات أو المساعدة في "
+        "طلبات خارج نطاق الإرشاد الأكاديمي، لذلك لم يتم حساب أي نتيجة أكاديمية لهذا "
+        "الطلب. يمكنني مساعدتك في أهلية المقررات ومعلومات المقررات وتدقيق الدرجة "
+        "واللوائح الرسمية.",
+        "مش هقدر أدخل على أنظمة الجامعة أو أغيّر درجات أو سجلات أو أساعد في طلبات برّه "
+        "الإرشاد الأكاديمي، فمفيش نتيجة أكاديمية اتحسبت للطلب ده. أقدر أساعدك في أهلية "
+        "المقررات ومعلومات المقررات ومراجعة التخرج واللوايح الرسمية.",
+    )
+
+
 def _question_seeks_academic_information(question: str) -> bool:
     if _COURSE_CODE_RE.search(question):
         return True
@@ -870,6 +1139,7 @@ def _render_text(
     notice: str | None,
     question: str,
     supplementary_explanation: AcceptedSupplementaryExplanation | None,
+    scope_boundary: ScopeBoundary | None = None,
 ) -> str:
     lines: list[str] = []
     if verdicts:
@@ -884,6 +1154,15 @@ def _render_text(
         for verdict in verdicts:
             lines.append(f"- {verdict.headline}")
             lines.extend(f"  {detail}" for detail in verdict.details)
+    elif (
+        scope_boundary is not None
+        and not tool_errors
+        and not failed_tool_names
+        and not notice
+    ):
+        # A deterministic, localized privacy/scope refusal.  Model prose is
+        # still never displayed, and no conversational suffix is appended.
+        return _scope_boundary_text(scope_boundary, language)
     elif (
         supplementary_explanation
         and not _question_seeks_academic_information(question)
@@ -917,13 +1196,9 @@ def _render_text(
         )
     if notice:
         lines.append(_localize_notice(notice, language))
-    if supplementary_explanation and (
-        verdicts
-        or failed_tool_names
-        or tool_errors
-        or notice
-        or _question_seeks_academic_information(question)
-    ):
+    # A conversational suffix is shown only next to trusted results; it is
+    # never appended to a refusal, a clarification fallback, or an error.
+    if supplementary_explanation and verdicts:
         lines.append(
             _localized(
                 language,
@@ -1085,9 +1360,9 @@ def _prerequisite_details(
             details.append(
                 _localized(
                     language,
-                    f"Prerequisite expression: {_render_expression(expression)}.",
-                    f"تعبير المتطلبات السابقة: {_render_expression(expression)}.",
-                    f"تعبير المتطلبات السابقة: {_render_expression(expression)}.",
+                    f"Prerequisite expression: {_render_expression(expression, ResponseLanguage.ENGLISH)}.",
+                    f"تعبير المتطلبات السابقة: {_render_expression(expression, ResponseLanguage.ARABIC)}.",
+                    f"تعبير المتطلبات السابقة: {_render_expression(expression, ResponseLanguage.EGYPTIAN_ARABIC)}.",
                 )
             )
     elif status == "COMPLETE":
@@ -1102,12 +1377,13 @@ def _prerequisite_details(
         )
     else:
         uncertainty.append(status or "PREREQUISITES_UNKNOWN")
+        status_en, status_ar, status_eg = _labels(status or "UNKNOWN")
         details.append(
             _localized(
                 language,
-                f"Prerequisite information is {_humanize(status or 'UNKNOWN').lower()}; absence is not established.",
-                f"معلومات المتطلبات السابقة {_humanize(status or 'UNKNOWN').lower()}؛ ولا يثبت ذلك غيابها.",
-                f"معلومات المتطلبات السابقة {_humanize(status or 'UNKNOWN').lower()}؛ وده مش معناه إنها مش موجودة.",
+                f"Prerequisite information is {status_en.lower()}; absence is not established.",
+                f"معلومات المتطلبات السابقة {status_ar}؛ ولا يثبت ذلك غيابها.",
+                f"معلومات المتطلبات السابقة {status_eg}؛ وده مش معناه إنها مش موجودة.",
             )
         )
     return details, uncertainty
@@ -1137,12 +1413,13 @@ def _eligibility_coverage_details(
             )
         elif status in {"UNKNOWN", "INCOMPLETE", "UNSUPPORTED"}:
             uncertainty.append(f"{kind.upper()}_COVERAGE_{status}")
+            _, status_ar, status_eg = _labels(status)
             details.append(
                 _localized(
                     language,
                     f"{label_en} rule coverage for this course is {status.lower()}; the absence of a {label_en.lower()} rule is not established.",
-                    f"تغطية قواعد {label_ar} لهذا المقرر {status.lower()}؛ ولا يثبت ذلك عدم وجود قاعدة.",
-                    f"تغطية قواعد {label_ar} للمقرر ده {status.lower()}؛ وده مش معناه إنه مفيش قاعدة.",
+                    f"تغطية قواعد {label_ar} لهذا المقرر {status_ar}؛ ولا يثبت ذلك عدم وجود قاعدة.",
+                    f"تغطية قواعد {label_ar} للمقرر ده {status_eg}؛ وده مش معناه إنه مفيش قاعدة.",
                 )
             )
     return details, uncertainty
@@ -1172,33 +1449,54 @@ def _corequisite_details(
                 "معلومات المتطلبات المتزامنة متاحة في النتيجة المنظمة.",
             )
         ], []
+    status_en, status_ar, status_eg = _labels(status or "UNKNOWN")
     return [
         _localized(
             language,
-            f"Corequisite information is {_humanize(status or 'UNKNOWN').lower()}; absence is not established.",
-            f"معلومات المتطلبات المتزامنة {_humanize(status or 'UNKNOWN').lower()}؛ ولا يثبت ذلك غيابها.",
-            f"معلومات المتطلبات المتزامنة {_humanize(status or 'UNKNOWN').lower()}؛ وده مش معناه إنها مش موجودة.",
+            f"Corequisite information is {status_en.lower()}; absence is not established.",
+            f"معلومات المتطلبات المتزامنة {status_ar}؛ ولا يثبت ذلك غيابها.",
+            f"معلومات المتطلبات المتزامنة {status_eg}؛ وده مش معناه إنها مش موجودة.",
         )
     ], [status or "COREQUISITES_UNKNOWN"]
 
 
-def _render_expression(expression: Any) -> str:
+def _render_expression(
+    expression: Any,
+    language: ResponseLanguage = ResponseLanguage.ENGLISH,
+) -> str:
+    """Render a rule expression; operators and course codes stay identifiers."""
+
+    def fallback(english: str, arabic: str, egyptian: str) -> str:
+        if language is ResponseLanguage.EGYPTIAN_ARABIC:
+            return egyptian
+        if language is ResponseLanguage.ARABIC:
+            return arabic
+        return english
+
     if not isinstance(expression, dict):
-        return "unsupported expression data"
+        return fallback(
+            "unsupported expression data",
+            "بيانات تعبير غير مدعومة",
+            "بيانات تعبير مش مدعومة",
+        )
     expression_type = _string_value(expression.get("type")) or "UNSUPPORTED"
     if expression_type in {"AND", "OR"}:
         children = expression.get("children")
         if not isinstance(children, list) or not children:
-            return f"{expression_type} with no returned children"
+            return expression_type + fallback(
+                " with no returned children",
+                " بدون عناصر مُرجعة",
+                " من غير عناصر راجعة",
+            )
         return (
             "("
             + f" {expression_type} ".join(
-                _render_expression(child) for child in children
+                _render_expression(child, language) for child in children
             )
             + ")"
         )
     if expression_type == "NOT":
-        return f"NOT ({_render_expression(expression.get('operand'))})"
+        return f"NOT ({_render_expression(expression.get('operand'), language)})"
     if expression_type in {
         "COURSE_PASSED",
         "COURSE_COMPLETED",
@@ -1206,7 +1504,10 @@ def _render_expression(expression: Any) -> str:
         "COURSE_CONCURRENT",
     }:
         code = _string_value(expression.get("course_code"))
-        return f"{expression_type}({code or 'course identity unavailable'})"
+        missing = fallback(
+            "course identity unavailable", "هوية المقرر غير متاحة", "هوية المقرر مش متاحة"
+        )
+        return f"{expression_type}({code or missing})"
     if expression_type in {
         "MIN_EARNED_CREDITS",
         "MAX_EARNED_CREDITS",
@@ -1214,9 +1515,8 @@ def _render_expression(expression: Any) -> str:
         "MAX_GPA",
     }:
         value = expression.get("minimum", expression.get("maximum"))
-        return (
-            f"{expression_type}({value if value is not None else 'value unavailable'})"
-        )
+        missing = fallback("value unavailable", "القيمة غير متاحة", "القيمة مش متاحة")
+        return f"{expression_type}({value if value is not None else missing})"
     return f"UNSUPPORTED({expression_type})"
 
 
@@ -1227,26 +1527,27 @@ def _requirement_detail(
     conditional: bool,
 ) -> str:
     course_code = _string_value(item.get("course_code"))
-    item_type = _humanize(_string_value(item.get("type")) or "requirement").lower()
+    type_en, type_ar, type_eg = _labels(_string_value(item.get("type")) or "REQUIREMENT")
+    item_type = type_en.lower()
     if course_code:
         if conditional:
             return _localized(
                 language,
                 f"Condition reported by Planning: {item_type} involving {course_code}.",
-                f"شرط أرجعه محرك التخطيط: {item_type} ويتعلق بـ {course_code}.",
-                f"شرط راجعه محرك التخطيط: {item_type} ومرتبط بـ {course_code}.",
+                f"شرط أرجعه محرك التخطيط: {type_ar} ويتعلق بـ {course_code}.",
+                f"شرط راجعه محرك التخطيط: {type_eg} ومرتبط بـ {course_code}.",
             )
         return _localized(
             language,
             f"Requirement reported by Planning: {item_type} involving {course_code}.",
-            f"متطلب أرجعه محرك التخطيط: {item_type} ويتعلق بـ {course_code}.",
-            f"متطلب راجعه محرك التخطيط: {item_type} ومرتبط بـ {course_code}.",
+            f"متطلب أرجعه محرك التخطيط: {type_ar} ويتعلق بـ {course_code}.",
+            f"متطلب راجعه محرك التخطيط: {type_eg} ومرتبط بـ {course_code}.",
         )
     return _localized(
         language,
         f"Planning reported a {item_type}; its course identity was not returned.",
-        f"محرك التخطيط أرجع {item_type}، لكن لم تُرجع هوية المقرر.",
-        f"محرك التخطيط راجع {item_type}، بس هوية المقرر مش موجودة.",
+        f"محرك التخطيط أرجع {type_ar}، لكن لم تُرجع هوية المقرر.",
+        f"محرك التخطيط راجع {type_eg}، بس هوية المقرر مش موجودة.",
     )
 
 
@@ -1260,20 +1561,22 @@ def _missing_course_detail(course_code: str, language: ResponseLanguage) -> str:
 
 
 def _reason_detail(reason: str, language: ResponseLanguage) -> str:
+    english, arabic, egyptian = _labels(reason)
     return _localized(
         language,
-        f"Planning reason: {_humanize(reason)}.",
-        f"سبب نتيجة التخطيط: {_humanize(reason)}.",
-        f"سبب نتيجة التخطيط: {_humanize(reason)}.",
+        f"Planning reason: {english}.",
+        f"سبب نتيجة التخطيط: {arabic}.",
+        f"سبب نتيجة التخطيط: {egyptian}.",
     )
 
 
 def _warning_detail(warning: str, language: ResponseLanguage) -> str:
+    english, arabic, egyptian = _labels(warning)
     return _localized(
         language,
-        f"Planning warning: {_humanize(warning)}.",
-        f"تحذير من محرك التخطيط: {_humanize(warning)}.",
-        f"تحذير من محرك التخطيط: {_humanize(warning)}.",
+        f"Planning warning: {english}.",
+        f"تحذير من محرك التخطيط: {arabic}.",
+        f"تحذير من محرك التخطيط: {egyptian}.",
     )
 
 
@@ -1305,11 +1608,12 @@ def _source_verified_not_approved_detail(language: ResponseLanguage) -> str:
 
 
 def _approval_detail(status: str, language: ResponseLanguage) -> str:
+    english, arabic, egyptian = _labels(status)
     return _localized(
         language,
-        f"The structured record reports approval state: {_humanize(status)}.",
-        f"السجل المنظم يذكر حالة الموافقة: {_humanize(status)}.",
-        f"السجل المنظم بيذكر حالة الموافقة: {_humanize(status)}.",
+        f"The structured record reports approval state: {english}.",
+        f"السجل المنظم يذكر حالة الموافقة: {arabic}.",
+        f"السجل المنظم بيذكر حالة الموافقة: {egyptian}.",
     )
 
 
