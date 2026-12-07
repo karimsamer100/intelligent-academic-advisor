@@ -54,8 +54,10 @@ _KNOWN_TOOLS = frozenset(
         "get_course_information",
         "degree_audit",
         "search_official_documents",
+        "check_semester_basket",
     }
 )
+_MAX_NOTE_COURSE_CODES = 8
 _COURSE_CODE_RE = re.compile(r"^[A-Z]{2,6}\d{3}$")
 _CONTROL_CHARS_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 _SAFE_FAILURE_NOTICE = "The advisor could not safely complete the request."
@@ -116,11 +118,10 @@ def build_assistant_note(executions: Iterable[AdvisorToolExecution]) -> str:
     for execution in executions:
         if execution.status != "executed" or execution.tool_name not in _KNOWN_TOOLS:
             continue
-        raw_code = execution.arguments.get("course_code")
-        code = raw_code.strip().upper() if isinstance(raw_code, str) else ""
-        if _COURSE_CODE_RE.fullmatch(code):
+        codes = _note_course_codes(execution)
+        if codes:
             has_course_code = True
-            entry = f"{execution.tool_name} for {code}"
+            entry = f"{execution.tool_name} for {', '.join(codes)}"
         else:
             entry = execution.tool_name
         if entry not in entries:
@@ -144,6 +145,24 @@ def build_assistant_note(executions: Iterable[AdvisorToolExecution]) -> str:
         "[Backend note for an earlier turn, not an answer: no academic tool was "
         "run. Nothing from that turn is a trusted academic fact.]"
     )
+
+
+def _note_course_codes(execution: AdvisorToolExecution) -> list[str]:
+    """Well-formed course codes from the call arguments; results are never read."""
+
+    if execution.tool_name == "check_semester_basket":
+        raw_codes = execution.arguments.get("course_codes")
+        raw_values = (
+            raw_codes[:_MAX_NOTE_COURSE_CODES] if isinstance(raw_codes, list) else []
+        )
+    else:
+        raw_values = [execution.arguments.get("course_code")]
+    codes: list[str] = []
+    for raw in raw_values:
+        code = raw.strip().upper() if isinstance(raw, str) else ""
+        if _COURSE_CODE_RE.fullmatch(code) and code not in codes:
+            codes.append(code)
+    return codes
 
 
 def build_history(

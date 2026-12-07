@@ -415,6 +415,7 @@ def test_real_composition_provider_failure_has_no_fabricated_academic_facts(
         "course_information": [],
         "degree_audit": [],
         "official_documents": [],
+        "semester_basket": [],
         "authority": [],
     }
     assert response.grounding.status == "NO_TRUSTED_FACTS"

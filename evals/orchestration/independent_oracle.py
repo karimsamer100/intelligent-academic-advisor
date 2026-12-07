@@ -51,6 +51,7 @@ _FACT_GROUPS = {
     "get_course_information": "course_information",
     "degree_audit": "degree_audit",
     "search_official_documents": "official_documents",
+    "check_semester_basket": "semester_basket",
 }
 _WHITESPACE_RE = re.compile(r"\s+")
 
@@ -383,6 +384,17 @@ def _fact_candidates(
     candidates: list[Mapping[str, Any]] = []
     for fact in group:
         if not isinstance(fact, Mapping):
+            continue
+        if group_name == "semester_basket" and course_code is not None:
+            # A basket holds several courses: a course-scoped expectation is
+            # checked against that course's entry, whatever order it was sent in.
+            courses = fact.get("courses")
+            candidates.extend(
+                entry
+                for entry in (courses if isinstance(courses, list) else [])
+                if isinstance(entry, Mapping)
+                and _normalise_course_code(entry.get("course_code")) == course_code
+            )
             continue
         if (
             course_code is not None

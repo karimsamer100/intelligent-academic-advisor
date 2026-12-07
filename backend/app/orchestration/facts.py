@@ -77,6 +77,7 @@ class AdvisorToolAuthority(_FactsModel):
         "get_course_information",
         "degree_audit",
         "search_official_documents",
+        "check_semester_basket",
     ]
     source: Literal["PLANNING", "RAG"]
     authoritative: bool | None = None
@@ -157,6 +158,55 @@ class AdvisorDegreeAuditFacts(_FactsModel):
     citations: list[AdvisorPlanningCitation] = Field(default_factory=list)
 
 
+class AdvisorBasketCourseFacts(_FactsModel):
+    """One course's eligibility inside a validated semester basket."""
+
+    course_code: str = Field(min_length=1)
+    course_name: str | None = None
+    credit_hours: int | float | None = None
+    decision: str = Field(min_length=1)
+    status: str = Field(min_length=1)
+    eligible: bool | None
+    requires_human_review: bool
+    rule_set_status: str = Field(min_length=1)
+    reasons: list[str] = Field(default_factory=list)
+    missing_requirements: list[dict[str, str]] = Field(default_factory=list)
+    conditions: list[dict[str, str]] = Field(default_factory=list)
+
+
+class AdvisorBasketLoadFacts(_FactsModel):
+    """Credit-load check; ``policy_status`` says whether limits were usable."""
+
+    status: str = Field(min_length=1)
+    policy_status: Literal["AVAILABLE", "UNAVAILABLE"]
+    term_type: str = Field(min_length=1)
+    total_credit_hours: int | float | None = None
+    course_count: int = Field(ge=0)
+    max_credit_hours: int | float | None = None
+    max_course_count: int | None = None
+    limit_combination: str | None = None
+    band_id: str | None = None
+    reasons: list[str] = Field(default_factory=list)
+
+
+class AdvisorSemesterBasketFacts(_FactsModel):
+    """Compact semester-basket validation facts for one tool execution."""
+
+    call_id: str = Field(min_length=1)
+    term_type: str = Field(min_length=1)
+    status: str = Field(min_length=1)
+    authoritative: bool
+    requires_human_review: bool
+    courses: list[AdvisorBasketCourseFacts] = Field(min_length=1)
+    load: AdvisorBasketLoadFacts
+    violations: list[dict[str, Any]] = Field(default_factory=list)
+    review_items: list[dict[str, Any]] = Field(default_factory=list)
+    reasons: list[str] = Field(default_factory=list)
+    coverage: dict[str, str]
+    citations: list[AdvisorPlanningCitation] = Field(default_factory=list)
+    truncated: bool = False
+
+
 class AdvisorOfficialDocumentFacts(_FactsModel):
     """RAG evidence facts; an empty result is explicitly not evidence."""
 
@@ -178,6 +228,7 @@ class AdvisorAcademicFacts(_FactsModel):
     official_documents: list[AdvisorOfficialDocumentFacts] = Field(
         default_factory=list
     )
+    semester_basket: list[AdvisorSemesterBasketFacts] = Field(default_factory=list)
     authority: list[AdvisorToolAuthority] = Field(default_factory=list)
 
 
@@ -199,6 +250,7 @@ def build_advisor_academic_facts(
     course_information: list[AdvisorCourseInformationFacts] = []
     degree_audit: list[AdvisorDegreeAuditFacts] = []
     official_documents: list[AdvisorOfficialDocumentFacts] = []
+    semester_basket: list[AdvisorSemesterBasketFacts] = []
     authority: list[AdvisorToolAuthority] = []
 
     for execution in executions:
@@ -277,6 +329,25 @@ def build_advisor_academic_facts(
                 )
             continue
 
+        if tool_name == "check_semester_basket":
+            fact = _validate_fact(
+                AdvisorSemesterBasketFacts,
+                {"call_id": call_id, **_pick(result, AdvisorSemesterBasketFacts)},
+            )
+            if fact is not None:
+                semester_basket.append(fact)
+                authority.append(
+                    AdvisorToolAuthority(
+                        call_id=call_id,
+                        tool_name=tool_name,
+                        source="PLANNING",
+                        authoritative=fact.authoritative,
+                        requires_human_review=fact.requires_human_review,
+                        limitations=_basket_limitations(fact),
+                    )
+                )
+            continue
+
         if tool_name == "search_official_documents":
             fact = _document_facts(call_id, result)
             if fact is not None:
@@ -301,6 +372,7 @@ def build_advisor_academic_facts(
         course_information=course_information,
         degree_audit=degree_audit,
         official_documents=official_documents,
+        semester_basket=semester_basket,
         authority=authority,
     )
 
@@ -369,6 +441,19 @@ def _planning_limitations(
     return limitations
 
 
+def _basket_limitations(fact: AdvisorSemesterBasketFacts) -> list[str]:
+    limitations = _planning_limitations(
+        fact.authoritative,
+        fact.coverage.get("eligibility_rules", "UNKNOWN"),
+        fact.requires_human_review,
+    )
+    if fact.load.policy_status != "AVAILABLE":
+        limitations.append("LOAD_POLICY_UNAVAILABLE")
+    if fact.coverage.get("offering") != "AVAILABLE":
+        limitations.append("OFFERING_UNAVAILABLE")
+    return limitations
+
+
 def _coverage_limitations(coverage: Mapping[str, str]) -> list[str]:
     return [
         f"{name.upper()}_{status}"
@@ -379,6 +464,9 @@ def _coverage_limitations(coverage: Mapping[str, str]) -> list[str]:
 
 __all__ = [
     "AdvisorAcademicFacts",
+    "AdvisorBasketCourseFacts",
+    "AdvisorBasketLoadFacts",
+    "AdvisorSemesterBasketFacts",
     "AdvisorToolAuthority",
     "AdvisorCourseInformationFacts",
     "AdvisorDegreeAuditFacts",

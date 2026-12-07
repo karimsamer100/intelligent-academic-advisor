@@ -18,11 +18,16 @@ from app.planning.repositories.adapters.academic_data_types import (
     AcademicDataConfig,
     AcademicDataSourceMode,
 )
+from app.planning.repositories.adapters.semester_load_policy_adapter import (
+    AcademicLoadRuleSource,
+    SemesterLoadPolicyAdapter,
+)
 from app.planning.repositories.adapters.student_json_repository import (
     JsonStudentRepository,
 )
 from app.planning.repositories.student_repository import StudentRepository
 from app.planning.rules.evaluator import RuleEvaluator
+from app.planning.semester.service import SemesterValidator
 from app.services.llm_service import LLMService
 from app.services.planning_service import PlanningService
 from app.services.rag_service import RAGService
@@ -108,11 +113,13 @@ def build_advisor_static_dependencies(
         source="normalized",
     )
     policy = ExecutionPolicy.development()
+    eligibility_service = EligibilityService(RuleEvaluator(policy, dataset_version))
+    # Only the explicit-basket validator is wired; candidate generation,
+    # single/multi-semester planning and what-if remain unconfigured.
     planning_engine = PlanningEngine(
-        eligibility_service=EligibilityService(
-            RuleEvaluator(policy, dataset_version)
-        ),
+        eligibility_service=eligibility_service,
         degree_audit_service=DegreeAuditService(policy, dataset_version),
+        semester_validator=SemesterValidator(eligibility_service),
     )
 
     return AdvisorStaticDependencies(
@@ -156,6 +163,11 @@ def build_advisor_application(
         rag_service=rag_service,
         student_repository=student_repository,
         academic_data=academic_data,
+        semester_load_policy=(
+            SemesterLoadPolicyAdapter(academic_data)
+            if isinstance(academic_data, AcademicLoadRuleSource)
+            else None
+        ),
     )
     orchestrator = AdvisorOrchestrator(
         llm_service,

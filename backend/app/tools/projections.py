@@ -7,6 +7,7 @@ explanation, so tool messages do not expose the full diagnostic payload.
 
 from __future__ import annotations
 
+import json
 from collections.abc import Iterable
 from typing import Any
 
@@ -46,6 +47,11 @@ from app.planning.domain.expressions import (
 from app.planning.domain.lifecycle import ApprovalStatus
 from app.planning.domain.provenance import Provenance
 from app.planning.domain.reasons import ReasonCode
+from app.planning.domain.semester import (
+    SemesterValidationIssue,
+    SemesterValidationResult,
+    SemesterValidationStatus,
+)
 from app.planning.domain.trace import DecisionStatus, DecisionTraceNode, TraceCode
 from app.planning.domain.version import DatasetVersion
 from app.planning.repositories.adapters.academic_data_types import (
@@ -59,7 +65,9 @@ from app.planning.repositories.adapters.academic_data_types import (
 # A deterministic character budget is used by tests as a tokenizer-free
 # approximation of an approximately 1.5K-token LLM tool message.
 DEGREE_AUDIT_PROJECTION_MAX_CHARS = 6000
+SEMESTER_BASKET_PROJECTION_MAX_CHARS = DEGREE_AUDIT_PROJECTION_MAX_CHARS
 _MAX_LIST_ITEMS = 20
+_BASKET_COURSE_LIST_ITEMS = 6
 _COURSE_TRACE_CODES = {
     TraceCode.COURSE_PASSED,
     TraceCode.COURSE_COMPLETED,
@@ -789,10 +797,168 @@ def _enum_values(values: Iterable[Any]) -> list[str]:
     return list(dict.fromkeys(value.value for value in values))[:_MAX_LIST_ITEMS]
 
 
+def project_semester_basket(
+    result: SemesterValidationResult,
+    *,
+    courses: Iterable[Course] = (),
+    load_policy_status: str,
+    load_policy_reasons: Iterable[ReasonCode] = (),
+    load_policy_citations: Iterable[Provenance] = (),
+    limit_combination: str | None = None,
+) -> dict[str, Any]:
+    """Return a compact, size-capped summary of one explicit basket validation.
+
+    ``authoritative`` is always false: offering and timetable data are not
+    modeled, so a validated basket is never a registration approval.
+    """
+
+    if not isinstance(result, SemesterValidationResult):
+        raise TypeError("result must be a SemesterValidationResult")
+
+    names = {course.identity: course.course_name for course in courses}
+    course_entries: list[dict[str, Any]] = []
+    rule_statuses: set[str] = set()
+    citations: list[Provenance] = list(load_policy_citations)
+    for item in result.course_results:
+        eligibility = item.eligibility
+        identity = item.proposed_course.identity
+        rule_statuses.add(eligibility.rule_set_status.value)
+        entry: dict[str, Any] = {
+            "course_code": identity.course_code,
+            "credit_hours": item.proposed_course.credit_hours,
+            "decision": eligibility.decision.value,
+            "status": eligibility.status.value,
+            "eligible": eligibility.eligible,
+            "requires_human_review": eligibility.requires_human_review,
+            "rule_set_status": eligibility.rule_set_status.value,
+            "reasons": _enum_values(eligibility.reason_codes)[:_BASKET_COURSE_LIST_ITEMS],
+            "missing_requirements": _eligibility_missing_requirements(eligibility)[
+                :_BASKET_COURSE_LIST_ITEMS
+            ],
+            "conditions": _eligibility_conditions(eligibility)[
+                :_BASKET_COURSE_LIST_ITEMS
+            ],
+        }
+        if identity in names:
+            entry["course_name"] = names[identity]
+        course_entries.append(entry)
+        citations.extend(eligibility.metadata.provenance)
+        for rule_result in eligibility.rule_results:
+            citations.extend(rule_result.provenance)
+
+    load = result.load_result
+    load_policy_available = load_policy_status == "AVAILABLE"
+    load_payload: dict[str, Any] = {
+        "status": load.status.value,
+        "policy_status": load_policy_status,
+        "term_type": load.term_type.value,
+        "total_credit_hours": load.total_credit_hours,
+        "course_count": load.course_count,
+        "max_credit_hours": load.max_credit_hours if load_policy_available else None,
+        "max_course_count": load.max_course_count if load_policy_available else None,
+        "limit_combination": limit_combination if load_policy_available else None,
+        "band_id": load.band_id if load_policy_available else None,
+        "reasons": list(
+            dict.fromkeys(
+                [*_enum_values(load_policy_reasons), *_enum_values(load.reason_codes)]
+            )
+        )[:_MAX_LIST_ITEMS],
+    }
+
+    if rule_statuses == {RuleSetStatus.COMPLETE.value}:
+        eligibility_coverage = RuleSetStatus.COMPLETE.value
+    elif rule_statuses == {RuleSetStatus.UNAVAILABLE.value}:
+        eligibility_coverage = RuleSetStatus.UNAVAILABLE.value
+    else:
+        eligibility_coverage = RuleSetStatus.INCOMPLETE.value
+
+    payload: dict[str, Any] = {
+        "term_type": load.term_type.value,
+        "status": result.status.value,
+        "authoritative": False,
+        "requires_human_review": bool(
+            result.metadata.requires_human_review
+            or result.status is SemesterValidationStatus.HUMAN_REVIEW_REQUIRED
+            or any(item["requires_human_review"] for item in course_entries)
+        ),
+        "courses": course_entries,
+        "load": load_payload,
+        "violations": [_compact_basket_issue(issue) for issue in result.violations][
+            :_MAX_LIST_ITEMS
+        ],
+        "review_items": [
+            _compact_basket_issue(issue) for issue in result.review_items
+        ][:_MAX_LIST_ITEMS],
+        "reasons": _enum_values(result.metadata.reason_codes),
+        "coverage": {
+            "eligibility_rules": eligibility_coverage,
+            "load_policy": load_policy_status,
+            "offering": "UNAVAILABLE",
+        },
+        "citations": _compact_citations(citations),
+    }
+    return _fit_basket_projection(payload)
+
+
+def _compact_basket_issue(issue: SemesterValidationIssue) -> dict[str, Any]:
+    value: dict[str, Any] = {"code": issue.code.value}
+    if issue.course is not None:
+        value["course_code"] = issue.course.course_code
+    if issue.reason_codes:
+        value["reason_codes"] = _enum_values(issue.reason_codes)
+    return value
+
+
+def _projection_size(payload: dict[str, Any]) -> int:
+    return len(json.dumps(payload, ensure_ascii=False, separators=(",", ":")))
+
+
+# (scope, field, keep): trimmed in order, least important detail first.
+# ``keep=None`` removes the field; "courses"/"issues" apply to every entry.
+_BASKET_TRIM_STEPS: tuple[tuple[str, str, int | None], ...] = (
+    ("top", "citations", 5),
+    ("courses", "course_name", None),
+    ("courses", "reasons", 2),
+    ("courses", "conditions", 2),
+    ("courses", "missing_requirements", 2),
+    ("top", "citations", 2),
+    ("issues", "reason_codes", None),
+    ("top", "reasons", 5),
+    ("courses", "reasons", 0),
+    ("courses", "conditions", 0),
+)
+
+
+def _fit_basket_projection(payload: dict[str, Any]) -> dict[str, Any]:
+    """Trim optional detail, least important first, until the cap is met."""
+
+    limit = SEMESTER_BASKET_PROJECTION_MAX_CHARS
+    if _projection_size(payload) <= limit:
+        return payload
+    payload["truncated"] = True
+    for scope, field, keep in _BASKET_TRIM_STEPS:
+        if scope == "top":
+            targets = [payload]
+        elif scope == "courses":
+            targets = payload["courses"]
+        else:
+            targets = [*payload["review_items"], *payload["violations"]]
+        for target in targets:
+            if keep is None:
+                target.pop(field, None)
+            elif field in target:
+                target[field] = target[field][:keep]
+        if _projection_size(payload) <= limit:
+            return payload
+    raise ValueError("semester basket projection exceeds its size cap")
+
+
 __all__ = [
     "DEGREE_AUDIT_PROJECTION_MAX_CHARS",
+    "SEMESTER_BASKET_PROJECTION_MAX_CHARS",
     "project_course_information",
     "project_degree_audit",
     "project_eligibility",
+    "project_semester_basket",
     "serialize_rule_expression",
 ]

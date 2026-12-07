@@ -115,6 +115,18 @@ class RawAcademicRuleMetadata:
     approval_status: str | None
     conflict_ids: tuple[str, ...]
     critical_for_planner: bool | None
+    # Scalar-only copies of the source record, retained for typed policy adapters
+    # (e.g. semester load policy).  Nested values are dropped, never coerced.
+    conditions: tuple[tuple[str, str | int | float | bool | None], ...] = ()
+    result: tuple[tuple[str, str | int | float | bool | None], ...] = ()
+    source_page: int | str | None = None
+    planner_usable: bool | None = None
+
+    def condition(self, key: str) -> str | int | float | bool | None:
+        return dict(self.conditions).get(key)
+
+    def result_value(self, key: str) -> str | int | float | bool | None:
+        return dict(self.result).get(key)
 
 
 @dataclass(frozen=True, slots=True)
@@ -658,9 +670,46 @@ def _load_academic_rule_metadata(
                 approval_status=approval_status,
                 conflict_ids=conflict_ids,
                 critical_for_planner=critical_for_planner,
+                conditions=_scalar_items(conditions),
+                result=_scalar_items(value.get("result")),
+                source_page=_scalar_page(value.get("source_page")),
+                planner_usable=(
+                    value.get("planner_usable")
+                    if isinstance(value.get("planner_usable"), bool)
+                    else None
+                ),
             )
         )
     return records
+
+
+def _scalar_items(
+    value: object,
+) -> tuple[tuple[str, str | int | float | bool | None], ...]:
+    """Copy scalar entries only; silent so existing diagnostics stay unchanged."""
+
+    if not isinstance(value, dict):
+        return ()
+    items: list[tuple[str, str | int | float | bool | None]] = []
+    for key in sorted(value):
+        item = value[key]
+        if not isinstance(key, str):
+            continue
+        if isinstance(item, float) and not math.isfinite(item):
+            continue
+        if item is None or isinstance(item, (str, int, float, bool)):
+            items.append((key, item))
+    return tuple(items)
+
+
+def _scalar_page(value: object) -> int | str | None:
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int) and value >= 1:
+        return value
+    if isinstance(value, str) and value.strip():
+        return value.strip()
+    return None
 
 
 def _load_program_requirements(

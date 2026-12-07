@@ -396,6 +396,26 @@ class JsonAcademicDataAdapter:
             modules=modules,
         )
 
+    def list_academic_rules(
+        self,
+        *,
+        regulation: Regulation,
+        rule_type: str | None = None,
+    ) -> tuple[RawAcademicRuleMetadata, ...]:
+        """Return loaded general academic-rule records for one regulation.
+
+        Records are returned as loaded; no approval state is upgraded here.
+        """
+
+        if not isinstance(regulation, Regulation):
+            raise TypeError("regulation must be a Regulation")
+        return tuple(
+            rule
+            for rule in self._academic_rules
+            if rule.regulation == regulation.year
+            and (rule_type is None or rule.rule_type == rule_type)
+        )
+
     def list_requirements(
         self,
         *,

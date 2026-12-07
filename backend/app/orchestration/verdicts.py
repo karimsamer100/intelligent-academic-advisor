@@ -24,6 +24,7 @@ from app.orchestration.facts import (
     AdvisorEligibilityFacts,
     AdvisorOfficialDocumentFacts,
     AdvisorPlanningCitation,
+    AdvisorSemesterBasketFacts,
 )
 
 
@@ -55,6 +56,8 @@ class RenderedVerdictKind(StrEnum):
     REQUIREMENTS_NOT_SATISFIED = "REQUIREMENTS_NOT_SATISFIED"
     DOCUMENTARY_EVIDENCE = "DOCUMENTARY_EVIDENCE"
     UNAVAILABLE = "UNAVAILABLE"
+    BASKET_VALID = "BASKET_VALID"
+    BASKET_INVALID = "BASKET_INVALID"
 
 
 class RenderedCitation(BaseModel):
@@ -86,6 +89,7 @@ class RenderedVerdict(BaseModel):
         "get_course_information",
         "degree_audit",
         "search_official_documents",
+        "check_semester_basket",
     ]
     kind: RenderedVerdictKind
     course_code: str | None = Field(default=None, min_length=1)
@@ -415,6 +419,9 @@ def render_verdicts(
         _render_course_information(fact, language) for fact in facts.course_information
     )
     rendered.extend(_render_degree_audit(fact, language) for fact in facts.degree_audit)
+    rendered.extend(
+        _render_semester_basket(fact, language) for fact in facts.semester_basket
+    )
     rendered.extend(
         _render_document_facts(fact, language) for fact in facts.official_documents
     )
@@ -870,6 +877,247 @@ def _render_degree_audit(
     )
 
 
+def _render_semester_basket(
+    fact: AdvisorSemesterBasketFacts,
+    language: ResponseLanguage,
+) -> RenderedVerdict:
+    kind = {
+        "VALID": RenderedVerdictKind.BASKET_VALID,
+        "INVALID": RenderedVerdictKind.BASKET_INVALID,
+        "CONDITIONAL": RenderedVerdictKind.CONDITIONAL,
+        "HUMAN_REVIEW_REQUIRED": RenderedVerdictKind.REQUIRES_HUMAN_REVIEW,
+        "UNSUPPORTED": RenderedVerdictKind.UNSUPPORTED,
+    }.get(fact.status, RenderedVerdictKind.INDETERMINATE)
+    codes = [course.course_code for course in fact.courses]
+    details: list[str] = []
+    uncertainty: list[str] = []
+    course_reasons: list[str] = []
+
+    for course in fact.courses:
+        course_kind = _eligibility_kind_values(
+            course.decision, course.status, course.eligible
+        )
+        details.append(_eligibility_headline(course_kind, course.course_code, language))
+        for item in course.missing_requirements:
+            details.append(
+                f"{course.course_code}: "
+                + _requirement_detail(item, language, conditional=False)
+            )
+        for item in course.conditions:
+            details.append(
+                f"{course.course_code}: "
+                + _requirement_detail(item, language, conditional=True)
+            )
+        course_reasons.extend(course.reasons)
+        if course.eligible is None:
+            uncertainty.append(f"{course.course_code}_ELIGIBILITY_UNRESOLVED")
+    for reason in dict.fromkeys(course_reasons):
+        details.append(_reason_detail(reason, language))
+
+    details.append(_basket_load_detail(fact, language))
+    if fact.load.policy_status != "AVAILABLE":
+        uncertainty.append("LOAD_POLICY_UNAVAILABLE")
+    elif fact.load.status != "VALID":
+        uncertainty.append(f"LOAD_{fact.load.status}")
+
+    eligibility_coverage = fact.coverage.get("eligibility_rules", "UNKNOWN")
+    if eligibility_coverage != "COMPLETE":
+        uncertainty.append(f"ELIGIBILITY_RULES_{eligibility_coverage}")
+        details.append(
+            _localized(
+                language,
+                "Eligibility rule coverage is incomplete or unavailable for at least one course; no missing rule is inferred.",
+                "تغطية قواعد الأهلية غير مكتملة أو غير متاحة لمقرر واحد على الأقل؛ ولا يتم افتراض أي قاعدة مفقودة.",
+                "تغطية قواعد الأهلية ناقصة أو مش متاحة لمقرر واحد على الأقل؛ ومش هنفترض قاعدة مش موجودة.",
+            )
+        )
+    if fact.requires_human_review:
+        uncertainty.append("HUMAN_REVIEW_REQUIRED")
+        if kind is not RenderedVerdictKind.REQUIRES_HUMAN_REVIEW:
+            details.append(
+                _localized(
+                    language,
+                    "At least one part of this result requires human or advisor review.",
+                    "جزء واحد على الأقل من هذه النتيجة يتطلب مراجعة بشرية أو مراجعة من المرشد.",
+                    "في جزء على الأقل من النتيجة دي محتاج مراجعة بشرية أو من المرشد.",
+                )
+            )
+    if fact.coverage.get("offering") != "AVAILABLE":
+        uncertainty.append("OFFERING_UNAVAILABLE")
+    details.append(
+        _localized(
+            language,
+            "This check does not confirm that these courses are offered this semester or fit the timetable; course offering and timetable data are unavailable.",
+            "هذا الفحص لا يؤكد طرح هذه المقررات في هذا الفصل أو توافقها مع الجدول الدراسي؛ فبيانات طرح المقررات والجدول الدراسي غير متاحة.",
+            "الفحص ده مش بيأكد إن المقررات دي مطروحة الترم ده أو إنها مناسبة للجدول؛ بيانات طرح المقررات والجدول مش متاحة.",
+        )
+    )
+    if fact.authoritative is False:
+        details.append(_non_authoritative_detail(language))
+        details.append(
+            _localized(
+                language,
+                "It is not a registration approval.",
+                "وهي ليست موافقة على التسجيل.",
+                "ومش موافقة على التسجيل.",
+            )
+        )
+    elif fact.authoritative is True:
+        details.append(_authoritative_detail(language))
+    citations = _planning_citations(fact.citations)
+    approval_status = _single_citation_state(citations, "approval_status")
+    if approval_status == "SOURCE_VERIFIED":
+        details.append(_source_verified_not_approved_detail(language))
+    elif approval_status:
+        details.append(_approval_detail(approval_status, language))
+    _append_unique(details, _citation_detail(citations, language))
+    if fact.truncated:
+        uncertainty.append("RESULT_TRUNCATED")
+        details.append(
+            _localized(
+                language,
+                "Some details were shortened to fit the response limit.",
+                "تم اختصار بعض التفاصيل لتناسب حد الاستجابة.",
+                "اتختصرت شوية تفاصيل عشان تناسب حد الرد.",
+            )
+        )
+    return RenderedVerdict(
+        call_id=fact.call_id,
+        source_tool="check_semester_basket",
+        kind=kind,
+        academic_status=fact.status,
+        headline=_basket_headline(kind, codes, language),
+        details=_deduplicate(details),
+        source_basis="PLANNING",
+        source_label="Planning semester-basket result",
+        authoritative=fact.authoritative,
+        approval_status=approval_status,
+        verification_status=_single_citation_state(citations, "verification_status"),
+        requires_human_review=fact.requires_human_review,
+        coverage={
+            **fact.coverage,
+            "load": fact.load.status,
+        },
+        uncertainty=_deduplicate(uncertainty),
+        citations=citations,
+    )
+
+
+def _basket_headline(
+    kind: RenderedVerdictKind,
+    codes: list[str],
+    language: ResponseLanguage,
+) -> str:
+    joined_en = ", ".join(codes)
+    joined_ar = "، ".join(codes)
+    values = {
+        RenderedVerdictKind.BASKET_VALID: (
+            f"Planning found that you can take {joined_en} together in one main semester, based on modeled eligibility and credit-load limits.",
+            f"وفقًا لنتيجة التخطيط، يمكنك دراسة {joined_ar} معًا في فصل دراسي رئيسي واحد، بحسب الأهلية وحدود العبء الدراسي المحسوبة.",
+            f"نتيجة التخطيط بتقول إنك تقدر تاخد {joined_ar} مع بعض في ترم رئيسي واحد، حسب الأهلية وحدود العبء الدراسي المحسوبة.",
+        ),
+        RenderedVerdictKind.BASKET_INVALID: (
+            f"Planning found that {joined_en} cannot be taken together as proposed in one main semester.",
+            f"وفقًا لنتيجة التخطيط، لا يمكن دراسة {joined_ar} معًا كما هو مقترح في فصل دراسي رئيسي واحد.",
+            f"نتيجة التخطيط بتقول إن {joined_ar} مينفعش يتاخدوا مع بعض بالشكل المقترح في ترم رئيسي واحد.",
+        ),
+        RenderedVerdictKind.CONDITIONAL: (
+            f"Taking {joined_en} together in one main semester is conditional on the requirements listed below.",
+            f"دراسة {joined_ar} معًا في فصل دراسي رئيسي واحد مشروطة بالمتطلبات الموضحة أدناه.",
+            f"إنك تاخد {joined_ar} مع بعض في ترم رئيسي واحد مشروط بالمتطلبات اللي تحت.",
+        ),
+        RenderedVerdictKind.REQUIRES_HUMAN_REVIEW: (
+            f"Planning could not confirm taking {joined_en} together in one main semester; this course set requires human or advisor review.",
+            f"تعذر على محرك التخطيط تأكيد دراسة {joined_ar} معًا في فصل دراسي رئيسي واحد؛ وهذه المجموعة تتطلب مراجعة بشرية أو مراجعة من المرشد.",
+            f"محرك التخطيط ماقدرش يأكد إنك تاخد {joined_ar} مع بعض في ترم رئيسي واحد؛ والمجموعة دي محتاجة مراجعة بشرية أو من المرشد.",
+        ),
+        RenderedVerdictKind.UNSUPPORTED: (
+            f"Planning cannot safely validate taking {joined_en} together in one main semester.",
+            f"لا يستطيع محرك التخطيط التحقق بأمان من دراسة {joined_ar} معًا في فصل دراسي رئيسي واحد.",
+            f"محرك التخطيط مش قادر يتحقق بأمان إنك تاخد {joined_ar} مع بعض في ترم رئيسي واحد.",
+        ),
+        RenderedVerdictKind.INDETERMINATE: (
+            f"Planning could not determine whether {joined_en} can be taken together in one main semester.",
+            f"تعذر على محرك التخطيط تحديد إمكانية دراسة {joined_ar} معًا في فصل دراسي رئيسي واحد.",
+            f"محرك التخطيط ماقدرش يحدد إذا كان ينفع تاخد {joined_ar} مع بعض في ترم رئيسي واحد.",
+        ),
+    }
+    return _localized(
+        language, *values.get(kind, values[RenderedVerdictKind.INDETERMINATE])
+    )
+
+
+def _basket_load_detail(
+    fact: AdvisorSemesterBasketFacts,
+    language: ResponseLanguage,
+) -> str:
+    load = fact.load
+    total = load.total_credit_hours
+    count = load.course_count
+    if isinstance(total, (int, float)) and not isinstance(total, bool):
+        proposed = _localized(
+            language,
+            f"{total} credit hours across {count} courses",
+            f"{total} ساعة معتمدة موزعة على {count} مقررات",
+            f"{total} ساعة معتمدة على {count} مقررات",
+        )
+    else:
+        proposed = _localized(
+            language,
+            f"{count} courses with unknown total credit hours",
+            f"{count} مقررات بإجمالي ساعات غير معروف",
+            f"{count} مقررات وإجمالي الساعات مش معروف",
+        )
+    if load.policy_status != "AVAILABLE":
+        return _localized(
+            language,
+            f"Credit-load check: the semester credit-load limits are unavailable or not approved in the structured data, so the load was not validated and requires human review. Proposed load: {proposed}.",
+            f"فحص العبء الدراسي: حدود العبء الدراسي للفصل غير متاحة أو غير معتمدة في البيانات المنظمة، لذلك لم يتم التحقق من العبء ويتطلب ذلك مراجعة بشرية. العبء المقترح: {proposed}.",
+            f"فحص العبء الدراسي: حدود العبء الدراسي للترم مش متاحة أو مش معتمدة في البيانات المنظمة، فماتحققناش من العبء ومحتاج مراجعة بشرية. العبء المقترح: {proposed}.",
+        )
+    limit_en = limit_ar = limit_eg = ""
+    if load.max_credit_hours is not None and load.max_course_count is not None:
+        limit_en = (
+            f" the modeled limit of {load.max_credit_hours} credit hours or "
+            f"{load.max_course_count} courses, whichever is greater"
+        )
+        limit_ar = (
+            f" الحد المحسوب وهو {load.max_credit_hours} ساعة معتمدة أو "
+            f"{load.max_course_count} مقررات، أيهما أكبر"
+        )
+        limit_eg = (
+            f" الحد المحسوب: {load.max_credit_hours} ساعة معتمدة أو "
+            f"{load.max_course_count} مقررات، أيهما أكبر"
+        )
+    if load.status == "VALID":
+        return _localized(
+            language,
+            f"Credit-load check: {proposed} is within{limit_en}.",
+            f"فحص العبء الدراسي: {proposed} ضمن{limit_ar}.",
+            f"فحص العبء الدراسي: {proposed} جوه{limit_eg}.",
+        )
+    if load.status == "INVALID":
+        return _localized(
+            language,
+            f"Credit-load check: {proposed} exceeds{limit_en}.",
+            f"فحص العبء الدراسي: {proposed} يتجاوز{limit_ar}.",
+            f"فحص العبء الدراسي: {proposed} أكتر من{limit_eg}.",
+        )
+    labels = [_labels(reason) for reason in load.reasons] or [_labels("UNKNOWN")]
+    return _localized(
+        language,
+        f"Credit-load check could not be completed for {proposed}: "
+        + ", ".join(label[0].lower() for label in labels)
+        + ".",
+        f"تعذر إكمال فحص العبء الدراسي لـ {proposed}: "
+        + "، ".join(label[1] for label in labels)
+        + ".",
+        f"فحص العبء الدراسي ماكملش لـ {proposed}: "
+        + "، ".join(label[2] for label in labels)
+        + ".",
+    )
+
+
 def _render_document_facts(
     fact: AdvisorOfficialDocumentFacts,
     language: ResponseLanguage,
@@ -1262,13 +1510,21 @@ def _render_text(
 
 
 def _eligibility_kind(fact: AdvisorEligibilityFacts) -> RenderedVerdictKind:
-    decision = fact.decision.upper()
-    status = fact.status.upper()
-    if decision == "ELIGIBLE" and fact.eligible is True:
+    return _eligibility_kind_values(fact.decision, fact.status, fact.eligible)
+
+
+def _eligibility_kind_values(
+    decision: str,
+    status: str,
+    eligible: bool | None,
+) -> RenderedVerdictKind:
+    decision = decision.upper()
+    status = status.upper()
+    if decision == "ELIGIBLE" and eligible is True:
         return RenderedVerdictKind.ELIGIBLE
-    if decision == "INELIGIBLE" and fact.eligible is False:
+    if decision == "INELIGIBLE" and eligible is False:
         return RenderedVerdictKind.INELIGIBLE
-    if decision == "CONDITIONAL" and fact.eligible is None:
+    if decision == "CONDITIONAL" and eligible is None:
         return RenderedVerdictKind.CONDITIONAL
     if decision in {"HUMAN_REVIEW_REQUIRED", "REQUIRES_ADVISOR_REVIEW"}:
         return RenderedVerdictKind.REQUIRES_HUMAN_REVIEW
@@ -1708,6 +1964,12 @@ def _tool_label(name: str, language: ResponseLanguage) -> str:
             "البحث في الوثائق الرسمية",
             "البحث في الوثائق الرسمية",
         ),
+        "check_semester_basket": _localized(
+            language,
+            "semester course-set check",
+            "فحص مجموعة مقررات الفصل",
+            "فحص مجموعة مقررات الترم",
+        ),
     }
     return labels.get(
         name,
@@ -1755,6 +2017,13 @@ def _render_tool_error(
             f"The course is known, but required academic coverage for {label} is incomplete; no final academic conclusion is inferred.",
             f"المقرر معروف، لكن التغطية الأكاديمية المطلوبة لـ{label} غير مكتملة؛ لذلك لا يتم استنتاج نتيجة أكاديمية نهائية.",
             f"المقرر معروف، بس التغطية الأكاديمية المطلوبة لـ{label} ناقصة؛ فمش هنستنتج نتيجة أكاديمية نهائية.",
+        )
+    if error.code == "INVALID_TOOL_ARGUMENTS" and error.tool_name == "check_semester_basket":
+        return _localized(
+            language,
+            "Please list between 1 and 8 different, valid course codes to check together; no academic decision was inferred.",
+            "يرجى إدخال من 1 إلى 8 أكواد مقررات مختلفة وصحيحة لفحصها معًا؛ ولم يتم استنتاج قرار أكاديمي.",
+            "اكتب من 1 لـ 8 أكواد مقررات مختلفة وصحيحة عشان نفحصها مع بعض؛ ومفيش قرار أكاديمي اتستنتج.",
         )
     if error.code == "INVALID_TOOL_ARGUMENTS":
         return _localized(

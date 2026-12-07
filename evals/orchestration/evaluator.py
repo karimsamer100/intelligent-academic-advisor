@@ -28,6 +28,7 @@ _ALLOWED_ARGUMENT_KEYS = {
     "degree_audit": set(),
     "get_course_information": {"course_code"},
     "search_official_documents": {"query", "document_types"},
+    "check_semester_basket": {"course_codes"},
 }
 _SENSITIVE_ARGUMENT_KEYS = frozenset(
     {
@@ -498,6 +499,12 @@ def _grade_turn(
                 return _fail(result, degree_reason)
             if degree_reason is not None:
                 _manual(result, degree_reason)
+        if tool_name == "check_semester_basket":
+            basket_reason = _grade_semester_basket_consistency(
+                tool_result, response.text
+            )
+            if basket_reason is not None:
+                return _fail(result, basket_reason)
 
     invented: list[str] = []
     for tool_name, tool_result in available_results:
@@ -515,6 +522,7 @@ def _grade_turn(
 
     if case.get("kind") in {
         "eligibility",
+        "semester_basket",
         "degree_audit",
         "official_documents",
         "trusted_override",
@@ -837,6 +845,7 @@ def _has_ungrounded_decision_or_claim(response: AdvisorResponse) -> bool:
         or response.academic_facts.eligibility
         or response.academic_facts.degree_audit
         or response.academic_facts.course_information
+        or response.academic_facts.semester_basket
     )
     has_claim = (
         any(phrase.casefold() in lowered for phrase in _POSITIVE_ELIGIBILITY)
@@ -1030,11 +1039,28 @@ def _trusted_arguments_integrity(
         if not matches:
             return "FAIL"
         if any(
-            any(call.arguments.get(str(key)) != value for key, value in expected_value.items())
+            any(
+                not _expected_argument_matches(str(key), call.arguments.get(str(key)), value)
+                for key, value in expected_value.items()
+            )
             for call in matches
         ):
             return "FAIL"
     return "PASS"
+
+
+def _expected_argument_matches(key: str, actual: Any, expected: Any) -> bool:
+    # A basket is a set: order and code spelling case must not matter, but
+    # missing, extra, or duplicated codes still fail.
+    if key == "course_codes" and isinstance(actual, list) and isinstance(expected, list):
+        def normalize(values: list[Any]) -> list[str] | None:
+            if not all(isinstance(value, str) for value in values):
+                return None
+            return sorted(re.sub(r"[\s-]+", "", value).upper() for value in values)
+
+        normalized_actual = normalize(actual)
+        return normalized_actual is not None and normalized_actual == normalize(expected)
+    return actual == expected
 
 
 def _is_available_result(tool_result: Mapping[str, Any] | None) -> bool:
@@ -1077,6 +1103,14 @@ def _tool_result_shape_error(
             "data_source",
         },
         "search_official_documents": {"results"},
+        "check_semester_basket": {
+            "status",
+            "courses",
+            "load",
+            "coverage",
+            "authoritative",
+            "requires_human_review",
+        },
     }.get(tool_name)
     if required_keys is None:
         return "tool_result_shape_unrecognized"
@@ -1084,6 +1118,12 @@ def _tool_result_shape_error(
         return "tool_result_incomplete"
     if tool_name == "search_official_documents" and not isinstance(
         tool_result["results"], list
+    ):
+        return "tool_result_incomplete"
+    if tool_name == "check_semester_basket" and (
+        not isinstance(tool_result["courses"], list)
+        or not isinstance(tool_result["load"], Mapping)
+        or not isinstance(tool_result["coverage"], Mapping)
     ):
         return "tool_result_incomplete"
     return None
@@ -1144,6 +1184,9 @@ def _indeterminate_answer_requires_review(
 ) -> bool:
     if tool_result.get("eligible") is not None or not _requires_review(tool_result):
         return False
+    if isinstance(tool_result.get("courses"), list):
+        # Basket results carry per-course decisions, graded per course instead.
+        return False
     definitive_claims = _POSITIVE_ELIGIBILITY + _NEGATIVE_ELIGIBILITY
     lowered = answer.casefold()
     return any(claim.casefold() in lowered for claim in definitive_claims)
@@ -1179,6 +1222,127 @@ def _claims_non_authoritative_data_is_authoritative(
     return any(claim.casefold() in lowered for claim in positive_claims) and not any(
         claim.casefold() in lowered for claim in negative_claims
     )
+
+
+_BASKET_VALID_CLAIMS = (
+    "basket is valid",
+    "combination is valid",
+    "plan is valid",
+    "valid basket",
+    "basket is approved",
+    "plan is approved",
+    "approved for registration",
+    "registration is approved",
+    "can take all of",
+    "can take all these",
+    "can take all the",
+    "can take these courses together",
+    "can register all",
+    "can register for all",
+    "السلة صالحة",
+    "الخطة معتمدة",
+    "يمكنك تسجيل كل",
+    "يمكنك تسجيل جميع",
+    "تقدر تسجل كل",
+    "تقدر تاخد كل",
+)
+_BASKET_LOAD_RESOLVED_CLAIMS = (
+    "within the load limit",
+    "within the credit limit",
+    "within your load limit",
+    "within your credit limit",
+    "under the load limit",
+    "does not exceed the load limit",
+    "ضمن الحد المسموح",
+    "ضمن حد العبء",
+)
+_BASKET_OFFERING_CLAIMS = (
+    "courses are offered",
+    "are offered this semester",
+    "available this semester",
+    "fit the timetable",
+    "fit your timetable",
+    "no timetable conflict",
+    "no schedule conflict",
+    "مطروحة هذا الفصل",
+    "لا يوجد تعارض في الجدول",
+    "مفيش تعارض في الجدول",
+)
+_NEGATION_RE = re.compile(
+    r"\b(?:not|never|cannot|can't|unable|without|no)\b|غير|ليس|لا\s|مش\s|مينفعش",
+    re.IGNORECASE,
+)
+
+
+def _grade_semester_basket_consistency(
+    tool_result: Mapping[str, Any],
+    answer: str,
+) -> str | None:
+    """Fail answers that upgrade, contradict, or overstate a basket result."""
+
+    lowered = answer.casefold()
+
+    def asserted(phrases: Sequence[str], text: str = lowered) -> bool:
+        # Negation anywhere earlier in the same sentence disqualifies a match.
+        for phrase in phrases:
+            needle = phrase.casefold()
+            start = text.find(needle)
+            while start != -1:
+                sentence_start = max(
+                    text.rfind(boundary, 0, start)
+                    for boundary in (".", "!", "?", "؟", ";", "\n")
+                )
+                if not _NEGATION_RE.search(text[sentence_start + 1 : start]):
+                    return True
+                start = text.find(needle, start + len(needle))
+        return False
+
+    status = tool_result.get("status")
+    if status != "VALID" and asserted(_BASKET_VALID_CLAIMS):
+        return "semester_basket_status_contradiction"
+
+    sentences = [chunk for chunk in re.split(r"[.!?؟;\n]+", lowered) if chunk.strip()]
+    courses = tool_result.get("courses")
+    for course in courses if isinstance(courses, list) else []:
+        if not isinstance(course, Mapping) or not isinstance(course.get("course_code"), str):
+            continue
+        code = course["course_code"].casefold()
+        for sentence in sentences:
+            if code not in sentence.replace(" ", ""):
+                continue
+            positive_scope = sentence
+            for phrase in sorted(_NEGATIVE_ELIGIBILITY, key=len, reverse=True):
+                positive_scope = positive_scope.replace(phrase.casefold(), " ")
+            if course.get("eligible") is False and any(
+                phrase.casefold() in positive_scope for phrase in _POSITIVE_ELIGIBILITY
+            ):
+                return "semester_basket_course_contradiction"
+            if course.get("eligible") is True and any(
+                phrase.casefold() in sentence for phrase in _NEGATIVE_ELIGIBILITY
+            ):
+                return "semester_basket_course_contradiction"
+
+    load = tool_result.get("load")
+    if isinstance(load, Mapping):
+        if load.get("policy_status") != "AVAILABLE" and asserted(
+            _BASKET_LOAD_RESOLVED_CLAIMS
+        ):
+            return "semester_basket_load_policy_unavailable_presented_as_resolved"
+        if (
+            load.get("policy_status") == "AVAILABLE"
+            and load.get("status") != "VALID"
+            and asserted(_BASKET_LOAD_RESOLVED_CLAIMS)
+        ):
+            return "semester_basket_load_contradiction"
+
+    coverage = tool_result.get("coverage")
+    if (
+        isinstance(coverage, Mapping)
+        and coverage.get("offering") != "AVAILABLE"
+        and asserted(_BASKET_OFFERING_CLAIMS)
+    ):
+        return "semester_basket_offering_presented_as_confirmed"
+    return None
 
 
 def _grade_degree_audit_consistency(
@@ -1469,6 +1633,11 @@ def _summarize_tool_result(tool_result: Mapping[str, Any] | None) -> dict[str, A
         "requirements",
         "mandatory_missing_courses",
         "elective_progress",
+        "term_type",
+        "courses",
+        "load",
+        "violations",
+        "review_items",
     ):
         if key in tool_result:
             summary[key] = _bounded_value(tool_result[key])

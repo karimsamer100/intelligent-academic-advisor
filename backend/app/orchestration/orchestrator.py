@@ -959,6 +959,16 @@ def _validate_course_code_argument(
 ) -> None:
     """Reject malformed course-code shapes before any tool side effect."""
 
+    if tool_name == "check_semester_basket":
+        values = arguments.get("course_codes")
+        if not isinstance(values, list):
+            return
+        try:
+            for value in values:
+                normalize_course_code(value, available_codes=())
+        except (TypeError, ValueError):
+            raise ToolMalformedCourseCodeError(tool_name) from None
+        return
     if tool_name not in {"check_course_eligibility", "get_course_information"}:
         return
     if "course_code" not in arguments:
@@ -991,6 +1001,7 @@ def _safe_rejected_arguments(arguments: Mapping[str, Any]) -> dict[str, Any]:
         return {}
     safe_keys = {
         "course_code",
+        "course_codes",
         "document_types",
         "query",
     }

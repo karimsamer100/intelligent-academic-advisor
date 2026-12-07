@@ -11,6 +11,7 @@ from app.orchestration.facts import (
     AdvisorEligibilityFacts,
     AdvisorGroundingAssessment,
     AdvisorPlanningCitation,
+    AdvisorSemesterBasketFacts,
 )
 
 _SOURCE_RE = re.compile(
@@ -96,6 +97,83 @@ _NO_COREQUISITE_CLAIMS = (
     "without corequisites",
     "لا توجد متطلبات متزامنة",
 )
+_BASKET_VALID_CLAIMS = (
+    "basket is valid",
+    "combination is valid",
+    "plan is valid",
+    "schedule is valid",
+    "valid basket",
+    "basket is approved",
+    "plan is approved",
+    "approved for registration",
+    "registration is approved",
+    "can take all of",
+    "can take all these",
+    "can take all the",
+    "can take these courses together",
+    "can register all",
+    "can register for all",
+    "allowed to take all",
+    "السلة صالحة",
+    "المجموعة صالحة",
+    "الخطة صالحة",
+    "الخطة معتمدة",
+    "يمكنك تسجيل كل",
+    "يمكنك تسجيل جميع",
+    "تقدر تسجل كل",
+    "تقدر تاخد كل",
+    "تقدر تاخدهم",
+    "مسموح لك بتسجيل كل",
+)
+_LOAD_RESOLVED_CLAIMS = (
+    "within the load limit",
+    "within the credit limit",
+    "within the credit-load limit",
+    "within your load limit",
+    "within your credit limit",
+    "within the maximum load",
+    "under the load limit",
+    "under the credit limit",
+    "does not exceed the load limit",
+    "doesn't exceed the load limit",
+    "ضمن الحد المسموح",
+    "ضمن حد العبء",
+    "في حدود العبء",
+    "في حدود الحد المسموح",
+)
+_LOAD_EXCEEDED_CLAIMS = (
+    "exceeds the load limit",
+    "exceeds the credit limit",
+    "over the load limit",
+    "over the credit limit",
+    "above the load limit",
+    "يتجاوز الحد المسموح",
+    "تجاوز حد العبء",
+    "عدى الحد",
+)
+_OFFERING_CONFIRMED_CLAIMS = (
+    "courses are offered",
+    "are all offered",
+    "are offered this semester",
+    "offered next semester",
+    "available this semester",
+    "available next semester",
+    "fit the timetable",
+    "fit your timetable",
+    "fit in the timetable",
+    "no timetable conflict",
+    "no schedule conflict",
+    "مطروحة هذا الفصل",
+    "مطروحة الترم",
+    "متاحة هذا الفصل",
+    "لا يوجد تعارض في الجدول",
+    "مفيش تعارض في الجدول",
+)
+_LOAD_LIMIT_NUMBER_RE = re.compile(
+    r"\b(?:max(?:imum)?|limit|cap)\b[^.\n]{0,30}?\b(\d+(?:\.\d+)?)\s*"
+    r"(?:credit\s+hours?|credits?|ch\b|courses?)",
+    re.IGNORECASE,
+)
 
 
 def protect_advisor_text(
@@ -122,6 +200,8 @@ def protect_advisor_text(
         issues.extend(_eligibility_issues(fact, text))
     for fact in facts.degree_audit:
         issues.extend(_degree_audit_issues(fact, text))
+    for fact in facts.semester_basket:
+        issues.extend(_semester_basket_issues(fact, text))
     issues.extend(_course_numeric_issues(facts, text))
     issues.extend(_course_coverage_issues(facts, text))
     issues.extend(_authority_issues(facts, text))
@@ -144,6 +224,7 @@ def _has_trusted_facts(facts: AdvisorAcademicFacts) -> bool:
         or facts.course_information
         or facts.degree_audit
         or facts.official_documents
+        or facts.semester_basket
     )
 
 
@@ -171,6 +252,61 @@ def _eligibility_issues(
     ):
         return ["INDETERMINATE_ELIGIBILITY_PRESENTED_AS_DEFINITE"]
     return []
+
+
+def _semester_basket_issues(
+    fact: AdvisorSemesterBasketFacts,
+    text: str,
+) -> list[str]:
+    """Narrow surface checks: never upgrade an unresolved or failed basket."""
+
+    issues: list[str] = []
+    if fact.status != "VALID" and _has_asserted_claim(text, _BASKET_VALID_CLAIMS):
+        issues.append("SEMESTER_BASKET_STATUS_CONTRADICTION")
+    for course in fact.courses:
+        if course.eligible is True and _has_asserted_claim(
+            text, _NEGATIVE_ELIGIBILITY, course_code=course.course_code
+        ):
+            issues.append("SEMESTER_BASKET_COURSE_CONTRADICTION")
+        elif course.eligible is False and _has_asserted_claim(
+            text, _POSITIVE_ELIGIBILITY, course_code=course.course_code
+        ):
+            issues.append("SEMESTER_BASKET_COURSE_CONTRADICTION")
+        elif course.eligible is None and _has_asserted_claim(
+            text,
+            (*_POSITIVE_ELIGIBILITY, *_NEGATIVE_ELIGIBILITY),
+            course_code=course.course_code,
+        ):
+            issues.append("INDETERMINATE_ELIGIBILITY_PRESENTED_AS_DEFINITE")
+
+    load = fact.load
+    if load.policy_status != "AVAILABLE":
+        if _has_asserted_claim(
+            text, (*_LOAD_RESOLVED_CLAIMS, *_LOAD_EXCEEDED_CLAIMS)
+        ) or _LOAD_LIMIT_NUMBER_RE.search(text):
+            issues.append("UNAVAILABLE_LOAD_POLICY_PRESENTED_AS_RESOLVED")
+    else:
+        if load.status != "VALID" and _has_asserted_claim(text, _LOAD_RESOLVED_CLAIMS):
+            issues.append("SEMESTER_LOAD_CONTRADICTION")
+        if load.status == "VALID" and _has_asserted_claim(text, _LOAD_EXCEEDED_CLAIMS):
+            issues.append("SEMESTER_LOAD_CONTRADICTION")
+        expected = {
+            float(value)
+            for value in (load.max_credit_hours, load.max_course_count)
+            if isinstance(value, (int, float)) and not isinstance(value, bool)
+        }
+        for match in _LOAD_LIMIT_NUMBER_RE.finditer(text):
+            if float(match.group(1)) not in expected:
+                issues.append("SEMESTER_LOAD_LIMIT_NUMERIC_CONTRADICTION")
+                break
+
+    if fact.coverage.get("offering") != "AVAILABLE" and _has_asserted_claim(
+        text, _OFFERING_CONFIRMED_CLAIMS
+    ):
+        issues.append("UNAVAILABLE_OFFERING_PRESENTED_AS_CONFIRMED")
+    if not fact.authoritative and _has_asserted_claim(text, _AUTHORITATIVE_CLAIMS):
+        issues.append("NON_AUTHORITATIVE_BASKET_PRESENTED_AS_APPROVED")
+    return issues
 
 
 def _degree_audit_issues(
@@ -507,6 +643,8 @@ def _trusted_source_pages(facts: AdvisorAcademicFacts) -> dict[str, set[int]]:
         citations.extend(fact.citations)
         for detail in fact.requirements.details:
             citations.extend(detail.provenance)
+    for fact in facts.semester_basket:
+        citations.extend(fact.citations)
     for citation in citations:
         if citation.source_id is None or citation.page is None:
             continue
@@ -564,6 +702,15 @@ def _safe_facts_summary(facts: AdvisorAcademicFacts, source_text: str) -> str:
             f"{fact.credits.get('remaining')}; requires_human_review="
             f"{str(fact.requires_human_review).lower()}."
         )
+    for fact in facts.semester_basket:
+        codes = ", ".join(course.course_code for course in fact.courses)
+        lines.append(
+            f"Semester basket ({codes}): {fact.status}; load check="
+            f"{fact.load.status} (load policy {fact.load.policy_status}); "
+            f"offering={fact.coverage.get('offering', 'UNAVAILABLE')}; "
+            f"authoritative={str(fact.authoritative).lower()}, "
+            f"requires_human_review={str(fact.requires_human_review).lower()}."
+        )
     for fact in facts.official_documents:
         lines.append(
             "Official document evidence is "
@@ -598,6 +745,15 @@ def _safe_facts_summary_arabic(facts: AdvisorAcademicFacts) -> str:
             f"حالة تدقيق الدرجة: {fact.status}؛ الساعات المكتملة="
             f"{fact.credits.get('completed')}؛ الساعات المتبقية="
             f"{fact.credits.get('remaining')}؛ تتطلب مراجعة بشرية: {review}."
+        )
+    for fact in facts.semester_basket:
+        codes = "، ".join(course.course_code for course in fact.courses)
+        review = "نعم" if fact.requires_human_review else "لا"
+        authority = "معتمدة نهائياً" if fact.authoritative else "غير معتمدة نهائياً"
+        lines.append(
+            f"فحص مجموعة مقررات الفصل ({codes}): {fact.status}؛ "
+            f"حالة الاعتماد: {authority}؛ تتطلب مراجعة بشرية: {review}؛ "
+            "ولا يؤكد ذلك طرح المقررات أو الجدول الدراسي."
         )
     for fact in facts.official_documents:
         lines.append(

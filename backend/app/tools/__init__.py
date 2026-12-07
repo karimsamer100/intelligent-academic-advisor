@@ -24,12 +24,18 @@ from app.tools.factory import build_academic_tool_registry
 from app.tools.interface import AcademicTool
 from app.tools.rag import SearchOfficialDocumentsArguments, SearchOfficialDocumentsTool
 from app.tools.registry import ToolRegistry
+from app.tools.semester_basket import (
+    CheckSemesterBasketArguments,
+    CheckSemesterBasketTool,
+)
 
 __all__ = [
     "AcademicTool",
     "build_academic_tool_registry",
     "CheckCourseEligibilityArguments",
     "CheckCourseEligibilityTool",
+    "CheckSemesterBasketArguments",
+    "CheckSemesterBasketTool",
     "GetCourseInformationArguments",
     "GetCourseInformationTool",
     "DegreeAuditArguments",

@@ -90,6 +90,7 @@ _ALLOWED_ARGUMENT_KEYS = {
     "degree_audit": set(),
     "get_course_information": {"course_code"},
     "search_official_documents": {"query", "document_types"},
+    "check_semester_basket": {"course_codes"},
 }
 _SENSITIVE_ARGUMENT_KEYS = frozenset(
     {
@@ -569,6 +570,11 @@ def _safe_tool_summary(result: Mapping[str, Any] | None) -> dict[str, Any] | Non
         "missing_requirements",
         "conditions",
         "citations",
+        "term_type",
+        "courses",
+        "load",
+        "violations",
+        "review_items",
     ):
         if key in result:
             summary[key] = _bounded_value(result[key])
