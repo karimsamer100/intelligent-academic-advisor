@@ -1101,9 +1101,13 @@ def _expected_argument_matches(
     if (
         tool_name == "search_official_documents"
         and key == "document_types"
-        and isinstance(actual, list)
         and isinstance(expected, list)
     ):
+        if actual is None:
+            # Omitted filter = unfiltered search across all canonical types.
+            return True
+        if not isinstance(actual, list):
+            return False
         if not all(isinstance(value, str) for value in actual + expected):
             return False
         actual_set = {value.strip().upper() for value in actual}

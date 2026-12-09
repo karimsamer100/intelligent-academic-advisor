@@ -449,3 +449,10 @@ def test_qa008_query_and_planning_arguments_remain_exact() -> None:
     assert _trusted_arguments_integrity(
         basket, [ToolCall(name="check_semester_basket", arguments={"course_codes": ["CSE221", "CSE241"]})]
     ) == "FAIL"
+
+
+def test_qa008_omitted_document_types_passes_but_malformed_filters_fail() -> None:
+    # B10-026 / B10-027: omitted filter == unfiltered search
+    assert _doc_search_integrity(None, arguments={"query": "completion documents"}) == "PASS"
+    for bad in ([], ["PROCEDURE"], ["INVALID"], ["REGULATION", "INVALID"], "REGULATION", 7):
+        assert _doc_search_integrity(bad) == "FAIL", bad
