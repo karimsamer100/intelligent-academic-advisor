@@ -9,6 +9,7 @@ from typing import Any, Literal
 from app.llm.contracts import ToolCall
 from app.orchestration.contracts import AdvisorResponse, AdvisorToolExecution
 from app.orchestration.facts import build_advisor_academic_facts
+from app.rag.metadata.taxonomy import SUPPORTED_DOCUMENT_TYPES as _CANONICAL_DOCUMENT_TYPES
 
 from claim_extractor import compare_claims, shadow_agreement
 from independent_oracle import (
@@ -1072,7 +1073,12 @@ def _trusted_arguments_integrity(
             return "FAIL"
         if any(
             any(
-                not _expected_argument_matches(str(key), call.arguments.get(str(key)), value)
+                not _expected_argument_matches(
+                    str(key),
+                    call.arguments.get(str(key)),
+                    value,
+                    tool_name=str(tool_name),
+                )
                 for key, value in expected_value.items()
             )
             for call in matches
@@ -1081,7 +1087,28 @@ def _trusted_arguments_integrity(
     return "PASS"
 
 
-def _expected_argument_matches(key: str, actual: Any, expected: Any) -> bool:
+def _expected_argument_matches(
+    key: str, actual: Any, expected: Any, *, tool_name: str = ""
+) -> bool:
+    # QA-008: for search_official_documents ONLY, ``query`` is free text the
+    # model words itself (any non-empty string is accepted) and
+    # ``document_types`` is a non-trusted narrowing filter.  A superset of the expected canonical types
+    # is valid when every listed type is itself canonical; a missing expected
+    # type or an unrecognized type still fails.  Every other argument (and
+    # every Planning tool argument) keeps exact matching.
+    if tool_name == "search_official_documents" and key == "query":
+        return isinstance(actual, str) and bool(actual.strip())
+    if (
+        tool_name == "search_official_documents"
+        and key == "document_types"
+        and isinstance(actual, list)
+        and isinstance(expected, list)
+    ):
+        if not all(isinstance(value, str) for value in actual + expected):
+            return False
+        actual_set = {value.strip().upper() for value in actual}
+        expected_set = {value.strip().upper() for value in expected}
+        return expected_set <= actual_set and actual_set <= _CANONICAL_DOCUMENT_TYPES
     # A basket is a set: order and code spelling case must not matter, but
     # missing, extra, or duplicated codes still fail.
     if key == "course_codes" and isinstance(actual, list) and isinstance(expected, list):

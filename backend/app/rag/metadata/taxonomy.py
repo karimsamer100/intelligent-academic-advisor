@@ -89,3 +89,20 @@ TOPIC_KEYWORDS: dict[str, tuple[str, ...]] = {
     "program_structure": ("program structure", "program duration", "program requirements", "level"),
     "student_procedure": ("procedure", "guideline", "submission", "help request", "upload"),
 }
+
+
+# Course/module specification sheets embedded in large multi-program bylaw PDFs.
+# They are classified with the existing MODULE_SPEC type (no new type invented).
+COURSE_SPEC_DOCUMENT_TYPE = "MODULE_SPEC"
+# Strong markers: the program-listing headers unique to a specification sheet.
+COURSE_SPEC_STRONG_MARKERS: tuple[str, ...] = (
+    "taught in program(s)",
+    "as major in program(s) code(s)",
+)
+# Weak markers: two or more of these also identify a specification sheet.
+COURSE_SPEC_WEAK_MARKERS: tuple[str, ...] = (
+    "as minor in program(s) code(s)",
+    "assessment weights",
+    "required swl",
+    "equivalent ects",
+)

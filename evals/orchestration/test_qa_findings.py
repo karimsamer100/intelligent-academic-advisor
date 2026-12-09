@@ -400,3 +400,52 @@ def test_optional_tool_cannot_carry_trusted_argument_overrides() -> None:
         initial_tool_calls=[call],
     )
     assert result["status"] == "FAIL"
+
+
+# ------------------------------------------------------------------- QA-008
+def _doc_search_integrity(actual_types, *, expected_types=("REGULATION",), tool="search_official_documents", arguments=None):
+    from app.llm.contracts import ToolCall
+    from evaluator import _trusted_arguments_integrity
+
+    case = {
+        "expected_arguments": {
+            "search_official_documents": {
+                "query": "official regulations program completion",
+                "document_types": list(expected_types),
+            }
+        }
+    }
+    args = {"query": "official regulations program completion", "document_types": actual_types}
+    args.update(arguments or {})
+    return _trusted_arguments_integrity(case, [ToolCall(name=tool, arguments=args)])
+
+
+def test_qa008_document_types_superset_of_expected_passes() -> None:
+    assert _doc_search_integrity(["REGULATION", "PROGRAM_STRUCTURE"]) == "PASS"
+    assert _doc_search_integrity(["REGULATION"]) == "PASS"
+
+
+def test_qa008_missing_expected_or_invalid_document_type_fails() -> None:
+    assert _doc_search_integrity(["PROGRAM_STRUCTURE"]) == "FAIL"
+    assert _doc_search_integrity(["REGULATION", "NOT_A_TYPE"]) == "FAIL"
+    assert _doc_search_integrity(["REGULATION", 7]) == "FAIL"
+
+
+def test_qa008_query_and_planning_arguments_remain_exact() -> None:
+    from app.llm.contracts import ToolCall
+    from evaluator import _trusted_arguments_integrity
+
+    # query is free text: any non-empty string passes (B10-025 as run by Gemini)
+    assert _doc_search_integrity(
+        ["REGULATION", "PROGRAM_STRUCTURE"], arguments={"query": "program completion"}
+    ) == "PASS"
+    for bad in ("", "   ", None, 7, ["program completion"]):
+        assert _doc_search_integrity(["REGULATION"], arguments={"query": bad}) == "FAIL", bad
+    case = {"expected_arguments": {"check_course_eligibility": {"course_code": "CSE221"}}}
+    assert _trusted_arguments_integrity(
+        case, [ToolCall(name="check_course_eligibility", arguments={"course_code": "CSE222"})]
+    ) == "FAIL"
+    basket = {"expected_arguments": {"check_semester_basket": {"course_codes": ["CSE221"]}}}
+    assert _trusted_arguments_integrity(
+        basket, [ToolCall(name="check_semester_basket", arguments={"course_codes": ["CSE221", "CSE241"]})]
+    ) == "FAIL"
