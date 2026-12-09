@@ -38,8 +38,11 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         app.state.advisor_static_dependencies = build_advisor_static_dependencies(
             settings
         )
-        # In-memory chat sessions (lost on restart; swappable store).
-        app.state.chat_service = ChatService.from_settings(settings)
+        # Chat sessions: in-memory by default, PostgreSQL when configured.
+        app.state.chat_service = ChatService.from_settings(
+            settings,
+            student_repository=app.state.advisor_static_dependencies.student_repository,
+        )
         logger.info(
             "application starting",
             extra={

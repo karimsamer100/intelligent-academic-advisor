@@ -30,6 +30,8 @@ from app.services.chat_service import (
     UsageRecordingProvider,
 )
 from app.services.llm_service import LLMService
+from app.services.student_summary_service import StudentSummaryService
+from app.tools.degree_audit import DegreeAuditTool
 from app.services.rag_service import RAGService
 
 DbSession = Annotated[Session, Depends(get_db)]
@@ -146,6 +148,24 @@ def get_current_student_id() -> str:
 
 
 CurrentStudentIdDependency = Annotated[str, Depends(get_current_student_id)]
+
+
+def get_student_summary_service(
+    static_dependencies: AdvisorStaticDependenciesDependency,
+) -> StudentSummaryService:
+    return StudentSummaryService(
+        student_repository=static_dependencies.student_repository,
+        audit_tool=DegreeAuditTool(
+            student_repository=static_dependencies.student_repository,
+            academic_data=static_dependencies.academic_data,
+            planning_service=static_dependencies.planning_service,
+        ),
+    )
+
+
+StudentSummaryServiceDependency = Annotated[
+    StudentSummaryService, Depends(get_student_summary_service)
+]
 
 
 def get_chat_service(request: Request) -> ChatService:

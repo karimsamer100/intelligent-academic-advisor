@@ -25,6 +25,7 @@ import uuid
 from collections import OrderedDict
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
 from typing import Any, Literal, Protocol, TypeVar
 
 from pydantic import BaseModel
@@ -84,6 +85,14 @@ class ChatSessionTurnLimitError(AppError):
     message = "This chat session reached its turn limit. Start a new session."
 
 
+class ChatStorageUnavailableError(AppError):
+    """The configured persistent session store could not be reached (fail closed)."""
+
+    status_code = 503
+    code = "CHAT_STORAGE_UNAVAILABLE"
+    message = "Chat history storage is currently unavailable. Please try again later."
+
+
 class ChatIdentityUnavailableError(AppError):
     status_code = 403
     code = "CHAT_IDENTITY_UNAVAILABLE"
@@ -97,6 +106,30 @@ class ChatTurnRecord:
 
     user_message: str
     assistant_note: str
+
+
+_TITLE_MAX_CHARS = 60
+_PREVIEW_MAX_CHARS = 80
+
+
+def make_title(message: str) -> str:
+    """Session title from the first user message (collapsed, <= 60 chars)."""
+
+    text = " ".join(sanitize_user_text(message).split())
+    if len(text) <= _TITLE_MAX_CHARS:
+        return text
+    return text[: _TITLE_MAX_CHARS - 1].rstrip() + "\u2026"
+
+
+def make_preview(message: str) -> str:
+    text = " ".join(sanitize_user_text(message).split())
+    if len(text) <= _PREVIEW_MAX_CHARS:
+        return text
+    return text[: _PREVIEW_MAX_CHARS - 1].rstrip() + "\u2026"
+
+
+def utc_now() -> datetime:
+    return datetime.now(timezone.utc)
 
 
 def sanitize_user_text(text: str) -> str:
@@ -198,22 +231,77 @@ def build_history(
 
 
 # ------------------------------------------------------------- session store
+@dataclass(frozen=True, slots=True)
+class StoredTurn:
+    """One completed turn as shown to the UI (never replayed into the LLM)."""
+
+    turn_index: int
+    user_message: str
+    assistant_answer: str
+    created_at: datetime
+    tool_notes: dict[str, Any]
+    metadata: dict[str, Any]
+
+
+@dataclass(frozen=True, slots=True)
+class SessionSummary:
+    session_id: str
+    title: str
+    turn_count: int
+    created_at: datetime
+    updated_at: datetime
+    last_message_preview: str
+
+
+@dataclass(frozen=True, slots=True)
+class SessionDetail:
+    session_id: str
+    title: str
+    created_at: datetime
+    updated_at: datetime
+    turns: tuple[StoredTurn, ...]
+
+
 @dataclass(slots=True)
 class ChatSession:
     session_id: str
     student_id: str
     created_at: float
     last_seen: float
+    # LLM-history view only: user text + backend note (bounded by build_history).
     turns: list[ChatTurnRecord] = field(default_factory=list)
     lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
+    # Memory store only: the full UI history and wall-clock timestamps.
+    title: str | None = None
+    stored_turns: list[StoredTurn] = field(default_factory=list, repr=False)
+    created_dt: datetime | None = None
+    updated_dt: datetime | None = None
 
 
 class SessionStore(Protocol):
-    """Swappable session storage (in-memory now, PostgreSQL later)."""
+    """Swappable session storage (memory or PostgreSQL).
 
-    def create(self, student_id: str) -> ChatSession: ...
+    Every method is scoped by the backend-bound ``student_id``; a missing,
+    expired or foreign session is indistinguishable (``None`` / ``False``).
+    """
+
+    def create(
+        self,
+        student_id: str,
+        *,
+        regulation: str | None = None,
+        program: str | None = None,
+    ) -> ChatSession: ...
 
     def get(self, session_id: str, student_id: str) -> ChatSession | None: ...
+
+    def append_turn(self, session: ChatSession, turn: StoredTurn) -> None: ...
+
+    def list_sessions(self, student_id: str, limit: int) -> list[SessionSummary]: ...
+
+    def get_detail(self, session_id: str, student_id: str) -> SessionDetail | None: ...
+
+    def delete(self, session_id: str, student_id: str) -> bool: ...
 
 
 class InMemorySessionStore:
@@ -225,12 +313,14 @@ class InMemorySessionStore:
         idle_seconds: float,
         max_sessions: int,
         clock: Callable[[], float] = time.monotonic,
+        wall_clock: Callable[[], datetime] = utc_now,
     ) -> None:
         if idle_seconds <= 0 or max_sessions <= 0:
             raise ValueError("idle_seconds and max_sessions must be positive")
         self._idle_seconds = idle_seconds
         self._max_sessions = max_sessions
         self._clock = clock
+        self._wall_clock = wall_clock
         self._sessions: OrderedDict[str, ChatSession] = OrderedDict()
         self._guard = threading.Lock()
 
@@ -238,15 +328,25 @@ class InMemorySessionStore:
         with self._guard:
             return len(self._sessions)
 
-    def create(self, student_id: str) -> ChatSession:
+    def create(
+        self,
+        student_id: str,
+        *,
+        regulation: str | None = None,
+        program: str | None = None,
+    ) -> ChatSession:
+        del regulation, program  # persisted only by the PostgreSQL store
         with self._guard:
             now = self._clock()
             self._sweep(now)
+            wall = self._wall_clock()
             session = ChatSession(
                 session_id=str(uuid.uuid4()),
                 student_id=student_id,
                 created_at=now,
                 last_seen=now,
+                created_dt=wall,
+                updated_dt=wall,
             )
             self._sessions[session.session_id] = session
             while len(self._sessions) > self._max_sessions:
@@ -263,6 +363,65 @@ class InMemorySessionStore:
             session.last_seen = now
             self._sessions.move_to_end(session_id)
             return session
+
+    def append_turn(self, session: ChatSession, turn: StoredTurn) -> None:
+        with self._guard:
+            session.turns.append(
+                ChatTurnRecord(
+                    user_message=sanitize_user_text(turn.user_message),
+                    assistant_note=str(turn.tool_notes.get("assistant_note", "")),
+                )
+            )
+            session.stored_turns.append(turn)
+            if session.title is None:
+                session.title = make_title(turn.user_message)
+            session.updated_dt = turn.created_at
+
+    def list_sessions(self, student_id: str, limit: int) -> list[SessionSummary]:
+        with self._guard:
+            self._sweep(self._clock())
+            owned = [
+                s
+                for s in self._sessions.values()
+                if s.student_id == student_id and s.stored_turns
+            ]
+            owned.sort(key=lambda s: s.updated_dt, reverse=True)  # type: ignore[arg-type,return-value]
+            return [
+                SessionSummary(
+                    session_id=s.session_id,
+                    title=s.title or "",
+                    turn_count=len(s.stored_turns),
+                    created_at=s.created_dt,  # type: ignore[arg-type]
+                    updated_at=s.updated_dt,  # type: ignore[arg-type]
+                    last_message_preview=make_preview(s.stored_turns[-1].user_message),
+                )
+                for s in owned[:limit]
+            ]
+
+    def get_detail(self, session_id: str, student_id: str) -> SessionDetail | None:
+        with self._guard:
+            now = self._clock()
+            self._sweep(now)
+            session = self._sessions.get(session_id)
+            if session is None or session.student_id != student_id:
+                return None
+            session.last_seen = now
+            return SessionDetail(
+                session_id=session.session_id,
+                title=session.title or "",
+                created_at=session.created_dt,  # type: ignore[arg-type]
+                updated_at=session.updated_dt,  # type: ignore[arg-type]
+                turns=tuple(session.stored_turns),
+            )
+
+    def delete(self, session_id: str, student_id: str) -> bool:
+        with self._guard:
+            self._sweep(self._clock())
+            session = self._sessions.get(session_id)
+            if session is None or session.student_id != student_id:
+                return False
+            del self._sessions[session_id]
+            return True
 
     def _sweep(self, now: float) -> None:
         expired = [
@@ -340,24 +499,58 @@ class ChatService:
         history_max_turns: int,
         history_max_chars: int,
         clock: Callable[[], float] = time.perf_counter,
+        profile_resolver: Callable[[str], tuple[str | None, str | None]] | None = None,
+        wall_clock: Callable[[], datetime] = utc_now,
     ) -> None:
         self._store = store
         self._max_turns_per_session = max_turns_per_session
         self._history_max_turns = history_max_turns
         self._history_max_chars = history_max_chars
         self._clock = clock
+        self._profile_resolver = profile_resolver
+        self._wall_clock = wall_clock
 
     @classmethod
-    def from_settings(cls, settings: Any) -> "ChatService":
-        return cls(
-            InMemorySessionStore(
+    def from_settings(
+        cls, settings: Any, *, student_repository: Any = None
+    ) -> "ChatService":
+        store: SessionStore
+        if getattr(settings, "chat_session_store_backend", "memory") == "postgres":
+            # Explicitly configured: never fall back to memory.  Connectivity
+            # problems surface per operation as ChatStorageUnavailableError.
+            from app.db.session import get_session_factory
+            from app.repositories.chat_session_store import PostgresSessionStore
+
+            store = PostgresSessionStore(
+                get_session_factory(),
+                idle_seconds=settings.chat_session_idle_seconds,
+            )
+        else:
+            store = InMemorySessionStore(
                 idle_seconds=settings.chat_session_idle_seconds,
                 max_sessions=settings.chat_max_sessions,
-            ),
+            )
+        return cls(
+            store,
             max_turns_per_session=settings.chat_max_turns_per_session,
             history_max_turns=settings.chat_history_max_turns,
             history_max_chars=settings.chat_history_max_chars,
+            profile_resolver=_profile_resolver(student_repository),
         )
+
+    # ----------------------------------------------------- UI read/delete API
+    def list_sessions(self, student_id: str, limit: int) -> list[SessionSummary]:
+        return self._store.list_sessions(student_id, limit)
+
+    def get_session(self, session_id: str, student_id: str) -> SessionDetail:
+        detail = self._store.get_detail(session_id, student_id)
+        if detail is None:
+            raise ChatSessionNotFoundError()
+        return detail
+
+    def delete_session(self, session_id: str, student_id: str) -> None:
+        if not self._store.delete(session_id, student_id):
+            raise ChatSessionNotFoundError()
 
     @property
     def store(self) -> SessionStore:
@@ -372,7 +565,14 @@ class ChatService:
         orchestration: ChatOrchestration,
     ) -> ChatTurnResult:
         if session_id is None:
-            session = self._store.create(student_id)
+            regulation, program = (
+                self._profile_resolver(student_id)
+                if self._profile_resolver is not None
+                else (None, None)
+            )
+            session = self._store.create(
+                student_id, regulation=regulation, program=program
+            )
         else:
             session = self._store.get(session_id, student_id)
             if session is None:
@@ -410,11 +610,20 @@ class ChatService:
             failed = response.provider_failure
             if not failed:
                 # Only completed turns enter history; failed turns are dropped.
-                session.turns.append(
-                    ChatTurnRecord(
+                note = build_assistant_note(response.tool_executions)
+                self._store.append_turn(
+                    session,
+                    StoredTurn(
+                        turn_index=turn_index,
                         user_message=sanitize_user_text(message),
-                        assistant_note=build_assistant_note(response.tool_executions),
-                    )
+                        assistant_answer=response.text,
+                        created_at=self._wall_clock(),
+                        tool_notes={
+                            "assistant_note": note,
+                            "tools": _tool_note_entries(response.tool_executions),
+                        },
+                        metadata=build_turn_metadata(response),
+                    ),
                 )
             logger.info(
                 "chat turn",
@@ -440,6 +649,75 @@ class ChatService:
             session.lock.release()
 
 
+def _profile_resolver(
+    repository: Any,
+) -> Callable[[str], tuple[str | None, str | None]] | None:
+    if repository is None:
+        return None
+
+    def resolve(student_id: str) -> tuple[str | None, str | None]:
+        try:
+            state = repository.get_student_state(student_id)
+        except Exception:  # noqa: BLE001 - profile is best-effort metadata
+            return None, None
+        if state is None:
+            return None, None
+        return str(state.regulation.value), str(state.program.value)
+
+    return resolve
+
+
+def _tool_note_entries(executions: Iterable[AdvisorToolExecution]) -> list[dict[str, Any]]:
+    entries: list[dict[str, Any]] = []
+    for execution in executions:
+        if execution.status != "executed" or execution.tool_name not in _KNOWN_TOOLS:
+            continue
+        entry = {
+            "tool_name": execution.tool_name,
+            "course_codes": _note_course_codes(execution),
+        }
+        if entry not in entries:
+            entries.append(entry)
+    return entries
+
+
+def build_turn_metadata(response: AdvisorResponse) -> dict[str, Any]:
+    """Structured UI metadata for one completed turn (no raw tool results)."""
+
+    composition = response.composition
+    tools_used = list(
+        dict.fromkeys(
+            e.tool_name for e in response.tool_executions if e.status == "executed"
+        )
+    )
+    citations: list[dict[str, Any]] = []
+    for verdict in response.rendered_verdicts:
+        for citation in verdict.citations:
+            entry = {
+                key: value
+                for key, value in (
+                    ("source_id", citation.source_id),
+                    ("page", citation.page),
+                    ("rule_id", citation.rule_id),
+                )
+                if value is not None
+            }
+            if entry not in citations:
+                citations.append(entry)
+    authority = response.academic_facts.authority
+    return {
+        "requires_human_review": response.requires_human_review,
+        # True only when every Planning result explicitly claims authority.
+        "authoritative": bool(authority)
+        and all(a.authoritative is True for a in authority),
+        "response_mode": composition.response_mode if composition else "template",
+        "composition_status": composition.composition_status if composition else None,
+        "tools_used": tools_used,
+        "citations": citations,
+        "provenance_attached": bool(citations),
+    }
+
+
 def _safe_failure_response(message: str) -> AdvisorResponse:
     """A localized, deterministic failure answer with no internal details."""
 
@@ -459,6 +737,12 @@ __all__ = [
     "ChatSessionBusyError",
     "ChatSessionNotFoundError",
     "ChatSessionTurnLimitError",
+    "ChatStorageUnavailableError",
+    "SessionDetail",
+    "SessionSummary",
+    "StoredTurn",
+    "build_turn_metadata",
+    "make_title",
     "ChatTurnRecord",
     "ChatTurnResult",
     "InMemorySessionStore",

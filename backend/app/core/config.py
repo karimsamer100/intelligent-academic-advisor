@@ -112,6 +112,10 @@ class Settings(BaseSettings):
     chat_history_max_turns: int = Field(default=4, ge=0)
     chat_history_max_chars: int = Field(default=3000, ge=0)
     chat_message_max_chars: int = Field(default=2000, gt=0)
+    # "memory" (default; lost on restart) or "postgres" (persistent).  With
+    # "postgres" the store fails closed (503) if the database is unreachable;
+    # it never falls back to memory.
+    chat_session_store_backend: Literal["memory", "postgres"] = "memory"
 
     # --- optional B8 advisor policy ---------------------------------------
     # All values are unset by default so current application behavior is
@@ -147,7 +151,13 @@ class Settings(BaseSettings):
     # --- logging / http ----------------------------------------------------
     log_level: str = "INFO"
     # Comma-separated list (or a JSON list) of allowed origins.
-    cors_origins: str = "http://localhost:3000,http://localhost:5173"
+    # CORS_ALLOWED_ORIGINS is the setting to use; the older CORS_ORIGINS name
+    # is still honoured (and wins) when it is explicitly set.
+    cors_allowed_origins: str = (
+        "http://localhost:3000,http://localhost:5173,"
+        "http://127.0.0.1:3000,http://127.0.0.1:5173"
+    )
+    cors_origins: str | None = None
 
     # --- validators --------------------------------------------------------
     @field_validator("database_url", mode="before")
@@ -310,7 +320,11 @@ class Settings(BaseSettings):
 
     @property
     def cors_origin_list(self) -> list[str]:
-        raw = self.cors_origins.strip()
+        raw = (
+            self.cors_origins
+            if self.cors_origins is not None
+            else self.cors_allowed_origins
+        ).strip()
         if raw.startswith("["):
             try:
                 parsed = json.loads(raw)

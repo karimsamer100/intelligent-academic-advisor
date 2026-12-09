@@ -7,7 +7,8 @@ or the student identifier.
 
 from __future__ import annotations
 
-from typing import Literal
+from datetime import datetime
+from typing import Any, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -47,4 +48,67 @@ class ChatResponse(BaseModel):
     grounding_status: Literal["NO_TRUSTED_FACTS", "GROUNDED", "SAFE_FALLBACK"]
 
 
-__all__ = ["ChatRequest", "ChatResponse"]
+class SessionSummaryItem(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    session_id: str
+    title: str
+    turn_count: int
+    created_at: datetime
+    updated_at: datetime
+    last_message_preview: str
+
+
+class SessionListResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    sessions: list[SessionSummaryItem]
+
+
+class TurnMetadata(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    requires_human_review: bool = True
+    authoritative: bool = False
+    response_mode: str = "template"
+    composition_status: str | None = None
+    tools_used: list[str] = Field(default_factory=list)
+    citations: list[dict[str, Any]] = Field(default_factory=list)
+    provenance_attached: bool = False
+
+
+class SessionTurnItem(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    turn_index: int
+    user_message: str
+    assistant_answer: str
+    created_at: datetime
+    requires_human_review: bool
+    authoritative: bool
+    response_mode: str
+    composition_status: str | None
+    tools_used: list[str]
+    citations: list[dict[str, Any]]
+    provenance_attached: bool
+
+
+class SessionDetailResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    session_id: str
+    title: str
+    created_at: datetime
+    updated_at: datetime
+    turns: list[SessionTurnItem]
+
+
+__all__ = [
+    "ChatRequest",
+    "ChatResponse",
+    "SessionDetailResponse",
+    "SessionListResponse",
+    "SessionSummaryItem",
+    "SessionTurnItem",
+    "TurnMetadata",
+]
