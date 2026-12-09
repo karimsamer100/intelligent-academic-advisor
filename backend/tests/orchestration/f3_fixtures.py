@@ -206,6 +206,8 @@ class ScriptedProvider:
         if not self.script:
             raise AssertionError("scripted provider exhausted")
         item = self.script.pop(0)
+        if callable(item):
+            item = item(request)
         if isinstance(item, Exception):
             raise item
         return item
@@ -228,3 +230,81 @@ def tool_call_response(course: str = "CSE341") -> GenerationResponse:
 
 def text_response(text: str) -> GenerationResponse:
     return GenerationResponse(content=text)
+
+
+def plan_from_request(request: GenerationRequest, **kwargs: Any) -> GenerationResponse:
+    """Build a complete valid plan from the catalog the orchestrator sent."""
+
+    catalog = json.loads(request.messages[1].content or "{}")
+    blocks = [
+        {"atom_id": atom["id"], "variant": list(atom["variants"])[-1]}
+        for atom in catalog["atoms"]
+    ]
+    return GenerationResponse(content=json.dumps({"blocks": blocks, **kwargs}))
+
+
+def more_tools_response() -> GenerationResponse:
+    return GenerationResponse(content='{"needs_more_tools": true, "blocks": []}')
+
+
+def planning_registry(eligibility_payload: dict[str, Any] | None = None):
+    """A registry exposing all four composable Planning tools (fake results)."""
+
+    from pydantic import BaseModel, ConfigDict
+
+    from app.tools.interface import AcademicTool
+    from app.tools.registry import ToolRegistry
+
+    class CodeArgs(BaseModel):
+        model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+        course_code: str
+
+    class NoArgs(BaseModel):
+        model_config = ConfigDict(extra="forbid")
+
+    class BasketArgs(BaseModel):
+        model_config = ConfigDict(extra="forbid")
+        course_codes: list[str]
+
+    def result(model: Any) -> dict[str, Any]:
+        return model.model_dump(mode="json", exclude={"call_id"})
+
+    class Elig(AcademicTool[CodeArgs]):
+        name = "check_course_eligibility"
+        description = "eligibility"
+        arguments_model = CodeArgs
+
+        def _execute(self, arguments: CodeArgs, trusted_context: Any) -> dict[str, Any]:
+            return eligibility_payload or result(elig("INELIGIBLE", code=arguments.course_code))
+
+    class Info(AcademicTool[CodeArgs]):
+        name = "get_course_information"
+        description = "course information"
+        arguments_model = CodeArgs
+
+        def _execute(self, arguments: CodeArgs, trusted_context: Any) -> dict[str, Any]:
+            data = result(course_info())
+            data["course"] = {**data["course"], "code": arguments.course_code}
+            return data
+
+    class Audit(AcademicTool[NoArgs]):
+        name = "degree_audit"
+        description = "degree audit"
+        arguments_model = NoArgs
+
+        def _execute(self, arguments: NoArgs, trusted_context: Any) -> dict[str, Any]:
+            return result(audit())
+
+    class Basket(AcademicTool[BasketArgs]):
+        name = "check_semester_basket"
+        description = "basket"
+        arguments_model = BasketArgs
+
+        def _execute(self, arguments: BasketArgs, trusted_context: Any) -> dict[str, Any]:
+            return result(basket("VALID", codes=tuple(arguments.course_codes)))
+
+    return ToolRegistry([Elig(), Info(), Audit(), Basket()])
+
+
+def call(name: str, arguments: dict[str, Any], call_id: str = "c1") -> GenerationResponse:
+    return GenerationResponse(tool_calls=[ToolCall(call_id=call_id, name=name, arguments=arguments)])

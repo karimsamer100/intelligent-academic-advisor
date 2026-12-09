@@ -20,7 +20,9 @@ from app.orchestration.composer import prepare_composition
 
 
 def _respond(plan: str | None, mode: str = "composed_shadow"):
-    script = [tool_call_response(), text_response("Hi, I can help with advising.")]
+    script = [tool_call_response()]
+    if mode == "template":
+        script.append(text_response("Done."))
     if plan is not None:
         script.append(text_response(plan))
     registry, *_ = _registry(eligibility=RecordingEligibilityTool(INELIGIBLE_PAYLOAD))
@@ -117,7 +119,7 @@ def test_sb_002_egyptian_language_and_claims_in_both_modes(mode: str) -> None:
     question = QUESTIONS["EGYPTIAN_ARABIC"]
     base = _respond(None, mode="template")
     inputs = prepare_composition(base.academic_facts, "EGYPTIAN_ARABIC", question)
-    script = [tool_call_response(), text_response("اهلا"), text_response(plan_json(inputs, close=True))]
+    script = [tool_call_response(), text_response(plan_json(inputs, close=True))]
     registry, *_ = _registry(eligibility=RecordingEligibilityTool(INELIGIBLE_PAYLOAD))
     response = AdvisorOrchestrator(
         LLMService(ScriptedProvider(script)), registry,
@@ -132,3 +134,23 @@ def test_sb_002_egyptian_language_and_claims_in_both_modes(mode: str) -> None:
         agreement = payload["claim_extractor"]
         assert agreement["composed_invented_claim_rate"] == 0
         assert agreement["composed_omission_rate"] == 0
+
+
+def test_multi_round_composed_turn_has_zero_claim_drift() -> None:
+    from tests.orchestration.f3_fixtures import (
+        ScriptedProvider as SP, call, more_tools_response, plan_from_request, planning_registry,
+    )
+
+    script = [
+        call("check_course_eligibility", {"course_code": "CSE241"}, "c1"),
+        lambda r: more_tools_response(),
+        call("get_course_information", {"course_code": "CSE241"}, "c2"),
+        plan_from_request,
+    ]
+    response = AdvisorOrchestrator(
+        LLMService(SP(script)), planning_registry(),
+        composition_policy=ResponseCompositionPolicy(mode="composed"),
+    ).respond(AdvisorRequest(user_message=QUESTIONS["ENGLISH"], student_id="S1"))
+    assert response.composition.composition_status == "COMPOSED"
+    comparison = compare_claims(response.text, response.academic_facts)
+    assert not comparison.invented and not comparison.omitted, comparison

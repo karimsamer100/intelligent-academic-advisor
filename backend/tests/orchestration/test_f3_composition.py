@@ -23,7 +23,7 @@ from app.orchestration.composer import (
     compose_from_plan_text,
 )
 from app.orchestration.contracts import AdvisorRequest
-from app.orchestration.orchestrator import AdvisorOrchestrator
+from app.orchestration.orchestrator import AdvisorOrchestrationLimits, AdvisorOrchestrator
 from app.services.llm_service import LLMService
 from tests.orchestration.f3_fixtures import (
     QUESTIONS,
@@ -385,10 +385,9 @@ def test_unsupported_mixed_register_is_not_composed() -> None:
 
 # --------------------------------------------- orchestrator-level behaviour
 def _run(mode: str, plan: GenerationResponse | Exception | None, *, payload=None, question=None):
-    script: list[GenerationResponse | Exception] = [
-        tool_call_response(),
-        text_response("Hello, I can help with advising."),
-    ]
+    script: list[GenerationResponse | Exception] = [tool_call_response()]
+    if mode == "template":
+        script.append(text_response("Done."))  # not an accepted conversational phrase
     if plan is not None:
         script.append(plan)
     provider = ScriptedProvider(script)
@@ -431,13 +430,13 @@ def test_shadow_mode_serves_template_and_records_composed_text(register: str) ->
     )
     assert meta.composed_text and meta.composed_text != template.text
     assert meta.fallback_reason is None
-    assert len(provider.requests) == 3
+    assert len(provider.requests) == 2  # tool call + plan; no prose call
     # Only the active register is ever sent to the model.
-    catalog = provider.requests[2].messages[1].content
+    catalog = provider.requests[1].messages[1].content
     prefixes = {"ENGLISH": "en.", "ARABIC": "ar.", "EGYPTIAN_ARABIC": "eg."}
     others = [p for r, p in prefixes.items() if r != register]
     assert prefixes[register] in catalog and not any(f'"{p}' in catalog for p in others)
-    assert provider.requests[2].tools == []
+    assert provider.requests[1].tools == []
 
 
 @pytest.mark.parametrize("register", REGISTERS)
@@ -699,3 +698,175 @@ def test_egyptian_eligibility_phrasing_is_colloquial() -> None:
         inputs = prepare(facts, "EGYPTIAN_ARABIC")
         text = " ".join(inputs.atoms[0].variants.values())
         assert "تستوفي" not in text and "بتستوفي" not in text
+
+
+# ------------------------------------------- F3 latency: two-call path
+from tests.orchestration.f3_fixtures import (  # noqa: E402
+    call,
+    more_tools_response,
+    plan_from_request,
+    planning_registry,
+)
+
+_TOOL_TURNS = {
+    "check_course_eligibility": ("check_course_eligibility", {"course_code": "CSE341"}),
+    "get_course_information": ("get_course_information", {"course_code": "CSE341"}),
+    "degree_audit": ("degree_audit", {}),
+    "check_semester_basket": ("check_semester_basket", {"course_codes": ["CSE221", "CSE231", "MTH201"]}),
+}
+
+
+def _turn(mode: str, script: list, *, question: str | None = None, limits=None):
+    provider = ScriptedProvider(script)
+    kwargs = {"limits": limits} if limits else {}
+    orchestrator = AdvisorOrchestrator(
+        LLMService(provider),
+        planning_registry(),
+        composition_policy=ResponseCompositionPolicy(mode=mode),  # type: ignore[arg-type]
+        **kwargs,
+    )
+    response = orchestrator.respond(
+        AdvisorRequest(user_message=question or QUESTIONS["ENGLISH"], student_id="S1")
+    )
+    return response, provider
+
+
+@pytest.mark.parametrize("mode", ["composed", "composed_shadow"])
+@pytest.mark.parametrize("tool", list(_TOOL_TURNS))
+def test_single_round_turn_makes_exactly_two_calls(mode: str, tool: str) -> None:
+    name, args = _TOOL_TURNS[tool]
+    response, provider = _turn(mode, [call(name, args), plan_from_request])
+    assert len(provider.requests) == 2
+    assert response.composition.composition_status == "COMPOSED"
+    assert response.composition.served == ("composed" if mode == "composed" else "template")
+    template, tprovider = _turn("template", [call(name, args), text_response("Done.")])
+    assert len(tprovider.requests) == 2  # template mode unchanged: tool + prose
+    assert template.composition is None
+    if mode == "composed_shadow":
+        assert response.text == template.text  # served template, no prose
+        assert response.rendered_verdicts == template.rendered_verdicts
+
+
+ELIG = ("check_course_eligibility", {"course_code": "CSE241"})
+INFO = ("get_course_information", {"course_code": "CSE241"})
+
+
+@pytest.mark.parametrize("mode", ["composed", "composed_shadow"])
+def test_multi_round_sequential_tools_compose_over_all_facts(mode: str) -> None:
+    response, provider = _turn(
+        mode,
+        [call(*ELIG, "c1"), lambda r: more_tools_response(), call(*INFO, "c2"), plan_from_request],
+    )
+    assert len(provider.requests) == 4
+    assert response.composition.composition_status == "COMPOSED"
+    facts = response.academic_facts
+    assert len(facts.eligibility) == 1 and len(facts.course_information) == 1
+    text = response.composition.composed_text
+    assert "Course: CSE241" in text or "CSE241 is the course" in text
+    assert "CSE241" in text and "credit" in text.lower()
+    assert [r.tools != [] for r in provider.requests] == [True, False, True, False]
+
+
+def test_needs_more_tools_repeated_fails_closed_to_template() -> None:
+    script = [call(*ELIG, "c1"), lambda r: more_tools_response(), call(*INFO, "c2"), lambda r: more_tools_response()]
+    response, provider = _turn("composed", script)
+    template, _ = _turn("template", [call(*ELIG, "c1"), call(*INFO, "c2"), text_response("Done.")])
+    assert len(provider.requests) == 4
+    assert response.composition.fallback_reason == "NEEDS_MORE_TOOLS_REPEATED"
+    assert response.text == template.text
+
+
+def test_needs_more_tools_without_a_new_tool_call_fails_closed() -> None:
+    script = [call(*ELIG, "c1"), lambda r: more_tools_response(), text_response("Sure, here you go.")]
+    response, provider = _turn("composed", script)
+    template, _ = _turn("template", [call(*ELIG, "c1"), text_response("Done.")])
+    assert len(provider.requests) == 3
+    assert response.composition.fallback_reason == "NEEDS_MORE_TOOLS_NO_NEW_TOOL"
+    assert response.composition.composition_status == "FALLBACK"
+    assert response.text == template.text
+
+
+def test_needs_more_tools_with_exhausted_tool_budget_fails_closed() -> None:
+    limits = AdvisorOrchestrationLimits(max_tool_rounds=1)
+    script = [call(*ELIG, "c1"), lambda r: more_tools_response()]
+    response, provider = _turn("composed", script, limits=limits)
+    assert len(provider.requests) == 2
+    assert response.composition.fallback_reason == "NEEDS_MORE_TOOLS_BUDGET_EXHAUSTED"
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        '{"needs_more_tools": true, "blocks": [{"move": "CLOSE", "variant": "en.neu1"}]}',
+        '{"needs_more_tools": true, "blocks": [], "follow_up": "OFFER_AUDIT"}',
+        '{"needs_more_tools": false, "blocks": []}',
+        '{"needs_more_tools": "yes", "blocks": []}',
+    ],
+)
+def test_needs_more_tools_schema_is_strict(payload: str) -> None:
+    with pytest.raises(CompositionFailure) as caught:
+        composer_module.parse_plan(payload)
+    assert caught.value.reason == "PLAN_SCHEMA_INVALID"
+    assert composer_module.parse_plan('{"needs_more_tools": true, "blocks": [], "follow_up": "NONE"}').needs_more_tools
+
+
+def _bad_plans():
+    base = lambda r: plan_from_request(r)  # noqa: E731
+
+    def mutate(fn):
+        def make(request):
+            payload = json.loads(base(request).content)
+            fn(payload)
+            return GenerationResponse(content=json.dumps(payload))
+        return make
+
+    return {
+        "malformed": lambda r: text_response("{oops"),
+        "schema": lambda r: text_response('{"blocks": [{"text": "hi"}]}'),
+        "move": mutate(lambda p: p["blocks"].insert(0, {"move": "OPEN_ACK", "variant": "en.pos1"})),
+        "omitted": mutate(lambda p: p["blocks"].pop()),
+    }
+
+
+@pytest.mark.parametrize("name", ["malformed", "schema", "move", "omitted"])
+def test_failures_fall_back_with_exactly_two_calls(name: str) -> None:
+    n, a = _TOOL_TURNS["check_course_eligibility"]
+    response, provider = _turn("composed", [call(n, a), _bad_plans()[name]])
+    template, _ = _turn("template", [call(n, a), text_response("Done.")])
+    assert len(provider.requests) == 2
+    assert response.composition.composition_status == "FALLBACK"
+    assert response.text == template.text
+
+
+@pytest.mark.parametrize("failure", ["provenance", "footer", "tone"])
+def test_check_failures_fall_back_with_exactly_two_calls(monkeypatch, failure: str) -> None:
+    n, a = _TOOL_TURNS["check_course_eligibility"]
+    if failure == "provenance":
+        pool = dict(composer_module.MOVE_POOLS["ENGLISH"])
+        pool["CLOSE"] = (composer_module.MoveVariant("en.neu1", "The 21-hour cap is fine.", "neu"),) + pool["CLOSE"][1:]
+        monkeypatch.setitem(composer_module.MOVE_POOLS, "ENGLISH", pool)
+        plan = lambda r: GenerationResponse(  # noqa: E731
+            content=json.dumps({"blocks": [*json.loads(plan_from_request(r).content)["blocks"], {"move": "CLOSE", "variant": "en.neu1"}]})
+        )
+        reason = "PROVENANCE_FAILED"
+    elif failure == "footer":
+        monkeypatch.setattr(composer_module, "_footer_lines", lambda f, r: composer_module.build_footer_lines(f, r)[1:])
+        plan, reason = plan_from_request, "FOOTER_INVARIANT_FAILED"
+    else:
+        monkeypatch.setattr(composer_module, "lint_tone", lambda t, r: (_ for _ in ()).throw(CompositionFailure("TONE_LINT_FAILED")))
+        plan, reason = plan_from_request, "TONE_LINT_FAILED"
+    response, provider = _turn("composed", [call(n, a), plan])
+    template, _ = _turn("template", [call(n, a), text_response("Done.")])
+    assert len(provider.requests) == 2
+    assert response.composition.fallback_reason == reason
+    assert response.text == template.text
+
+
+def test_ineligible_turns_keep_the_ordinary_loop_untouched() -> None:
+    # Mixed-language question: not composed, ordinary tool loop + prose call.
+    q = "Can I take CSE341 هل ممكن أسجل المقرر ده وأنا عايز أعرف أكتر عن الموضوع كله"
+    n, a = _TOOL_TURNS["check_course_eligibility"]
+    response, provider = _turn("composed", [call(n, a), text_response("Done.")], question=q)
+    assert len(provider.requests) == 2
+    assert response.composition.composition_status in (None, "FALLBACK")
+    assert response.composition.served == "template"

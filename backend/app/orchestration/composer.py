@@ -20,7 +20,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, ValidationError, model_validator
 
 from app.orchestration.atoms import (
     POSITIVE,
@@ -88,8 +88,19 @@ class MoveRef(_Strict):
 
 
 class ResponsePlan(_Strict):
-    blocks: list[AtomRef | MoveRef] = Field(min_length=1, max_length=MAX_PLAN_BLOCKS)
+    blocks: list[AtomRef | MoveRef] = Field(default_factory=list, max_length=MAX_PLAN_BLOCKS)
     follow_up: FollowUp | None = None
+    # True (with blocks == []) asks the orchestrator for another tool round.
+    needs_more_tools: StrictBool = False
+
+    @model_validator(mode="after")
+    def _check_shape(self) -> "ResponsePlan":
+        if self.needs_more_tools:
+            if self.blocks or self.follow_up not in (None, "NONE"):
+                raise ValueError("needs_more_tools requires empty blocks and no follow_up")
+        elif not self.blocks:
+            raise ValueError("blocks must be non-empty")
+        return self
 
 
 class CompositionFailure(Exception):
@@ -468,7 +479,9 @@ PLAN_SYSTEM_PROMPT = (
     "Include EVERY atom marked required exactly once, in a natural order, each with one of its own "
     "variant ids. Moves are optional, each at most once, using only the listed variant ids: "
     "OPEN_ACK first, CLOSE last, others in between. Never invent ids, text or keys; "
-    "a mistake discards your plan."
+    "a mistake discards your plan. Set needs_more_tools to true (with blocks: []) ONLY if the "
+    "student's question needs another academic tool call that the current atoms do not cover; "
+    "otherwise set needs_more_tools to false and return the complete blocks."
 )
 
 
@@ -749,7 +762,16 @@ def compose_from_plan_text(
 ) -> ComposedResponse:
     """Parse, validate, assemble and verify.  Raises ``CompositionFailure``."""
 
-    plan = parse_plan(raw_plan)
+    return compose_from_plan(parse_plan(raw_plan), inputs, facts)
+
+
+def compose_from_plan(
+    plan: ResponsePlan,
+    inputs: CompositionInputs,
+    facts: AdvisorAcademicFacts,
+) -> ComposedResponse:
+    if plan.needs_more_tools:
+        raise CompositionFailure("NEEDS_MORE_TOOLS_UNEXPECTED")
     blocks = validate_plan(plan, inputs)
     text, spans = _assemble(blocks, plan, inputs, facts)
     verify_assembly(text, spans, inputs, facts)
@@ -770,7 +792,9 @@ __all__ = [
     "ResponseCompositionPolicy",
     "ResponsePlan",
     "build_footer_lines",
+    "compose_from_plan",
     "compose_from_plan_text",
+    "parse_plan",
     "prepare_composition",
     "select_register",
 ]

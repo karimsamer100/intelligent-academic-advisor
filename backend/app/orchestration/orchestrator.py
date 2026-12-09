@@ -39,7 +39,8 @@ from app.orchestration.composer import (
     PLAN_SYSTEM_PROMPT,
     CompositionFailure,
     ResponseCompositionPolicy,
-    compose_from_plan_text,
+    compose_from_plan,
+    parse_plan,
     prepare_composition,
     select_register,
 )
@@ -334,6 +335,8 @@ class AdvisorOrchestrator:
         tools_enabled = True
         repair_generation_used = False
         pending_generation_phase = AdvisorGenerationPhase.TOOL_SELECTION
+        composition_meta: CompositionMetadata | None = None
+        bounced = False
 
         while True:
             remaining_seconds = self._remaining_seconds(deadline)
@@ -377,6 +380,9 @@ class AdvisorOrchestrator:
                 )
 
             if not generation_response.tool_calls:
+                if bounced:
+                    # The model asked for another tool round but called none.
+                    return self._bounce_failure(executions, messages)
                 if self._deadline_expired(deadline):
                     return self._deadline_response(
                         executions=executions,
@@ -399,12 +405,15 @@ class AdvisorOrchestrator:
                     ),
                 )
                 if self._composition_policy.enabled:
-                    response = self._compose(
-                        response,
-                        executions=executions,
-                        question=_user_question(messages),
-                        deadline=deadline,
-                        notice_present=_generation_is_incomplete(generation_response),
+                    response = response.model_copy(
+                        update={
+                            "composition": composition_meta
+                            or CompositionMetadata(
+                                response_mode=self._composition_policy.mode,
+                                applicable=False,
+                                fallback_reason="NOT_APPLICABLE:NO_TOOLS",
+                            )
+                        }
                     )
                 return response
 
@@ -625,6 +634,46 @@ class AdvisorOrchestrator:
             if not tools_enabled:
                 pending_generation_phase = AdvisorGenerationPhase.FINAL
 
+            if self._composition_policy.enabled:
+                step = self._composition_step(
+                    executions,
+                    messages,
+                    deadline,
+                    bounced=bounced,
+                    can_bounce=tools_enabled,
+                )
+                if step.kind == "response":
+                    assert step.response is not None
+                    return step.response
+                if step.kind == "more_tools":
+                    bounced = True
+                    tools_enabled = True
+                    pending_generation_phase = AdvisorGenerationPhase.TOOL_SELECTION
+                else:
+                    composition_meta = step.meta
+
+    def _bounce_failure(
+        self,
+        executions: list[AdvisorToolExecution],
+        messages: list[LLMMessage],
+    ) -> AdvisorResponse:
+        response = self._response(
+            _NO_PROSE_TEXT, executions=executions, transcript=messages
+        )
+        return response.model_copy(
+            update={
+                "composition": CompositionMetadata(
+                    response_mode=self._composition_policy.mode,
+                    applicable=True,
+                    composition_status="FALLBACK",
+                    fallback_reason="NEEDS_MORE_TOOLS_NO_NEW_TOOL",
+                    composition_register=select_register(
+                        _user_question(messages) or "x"
+                    ),
+                )
+            }
+        )
+
     def _turn_deadline(self) -> float | None:
         if self._limits.turn_timeout_seconds is None:
             return None
@@ -820,116 +869,149 @@ class AdvisorOrchestrator:
             )
         )
 
-    def _compose(
+    def _composition_step(
         self,
-        response: AdvisorResponse,
-        *,
         executions: list[AdvisorToolExecution],
-        question: str | None,
+        messages: list[LLMMessage],
         deadline: float | None,
-        notice_present: bool,
-    ) -> AdvisorResponse:
-        """F3: structured composition with a deterministic fail-closed fallback.
+        *,
+        bounced: bool,
+        can_bounce: bool,
+    ) -> "_CompositionStep":
+        """F3: after a tool round, replace the free-text call by the plan call.
 
-        The template text already in ``response`` is the fallback.  In
-        ``composed_shadow`` mode the composed text is only recorded.
+        Returns ``response`` (final answer: composed, or the deterministic
+        template on any failure), ``more_tools`` (the model asked for another
+        tool round) or ``continue`` (not eligible: the ordinary loop proceeds
+        untouched).  A failed plan call or check fails closed immediately,
+        with no retry generation.
         """
 
         policy = self._composition_policy
         mode = policy.mode
+        question = _user_question(messages)
+        facts = build_advisor_academic_facts(executions)
 
-        def meta(**values: Any) -> AdvisorResponse:
-            return response.model_copy(
-                update={"composition": CompositionMetadata(response_mode=mode, **values)}
+        def meta(**values: Any) -> CompositionMetadata:
+            return CompositionMetadata(response_mode=mode, **values)
+
+        reason = self._composition_not_applicable(facts, executions, question)
+        if reason is not None:
+            return _CompositionStep(
+                "continue",
+                meta=meta(applicable=False, fallback_reason=f"NOT_APPLICABLE:{reason}"),
             )
-
-        not_applicable = self._composition_not_applicable(
-            response, executions, question, notice_present
-        )
-        if not_applicable is not None:
-            return meta(applicable=False, fallback_reason=f"NOT_APPLICABLE:{not_applicable}")
         assert question is not None
         register = select_register(question)
         if register is None or register not in policy.languages:
-            return meta(
-                applicable=True,
-                composition_status="FALLBACK",
-                fallback_reason="REGISTER_UNSUPPORTED",
-                composition_register=register,
+            return _CompositionStep(
+                "continue",
+                meta=meta(
+                    applicable=True,
+                    composition_status="FALLBACK",
+                    fallback_reason="REGISTER_UNSUPPORTED",
+                    composition_register=register,
+                ),
             )
         try:
-            inputs = prepare_composition(response.academic_facts, register, question)
-            remaining = self._remaining_seconds(deadline)
-            if remaining is not None and remaining <= 0:
-                raise CompositionFailure("DEADLINE")
-            request = GenerationRequest(
-                messages=[
-                    LLMMessage(role=MessageRole.SYSTEM, content=PLAN_SYSTEM_PROMPT),
-                    LLMMessage(role=MessageRole.USER, content=inputs.catalog_json),
-                ],
-                tools=[],
-                max_tokens=self._limits.max_tokens_for(AdvisorGenerationPhase.FINAL)
-                or 1536,
-                timeout_seconds=remaining,
-                thinking=self._limits.thinking_for(AdvisorGenerationPhase.FINAL),
-            )
-            prepared = prepare_generation_request(request, self._context_policy)
-            self._observe_context_budget(prepared.decision)
-            if prepared.request is None:
-                raise CompositionFailure("CONTEXT_BUDGET")
-            try:
-                plan_response = self._generate(prepared.request)
-            except Exception:
-                raise CompositionFailure("PROVIDER_ERROR") from None
-            if self._deadline_expired(deadline):
-                raise CompositionFailure("DEADLINE")
-            if plan_response.tool_calls:
-                raise CompositionFailure("PLAN_NOT_JSON")
-            composed = compose_from_plan_text(
-                plan_response.content, inputs, response.academic_facts
-            )
+            inputs = prepare_composition(facts, register, question)
         except CompositionFailure as failure:
-            return meta(
-                applicable=True,
-                composition_status="FALLBACK",
-                fallback_reason=failure.reason,
-                composition_register=register,
+            return _CompositionStep(
+                "continue",
+                meta=meta(
+                    applicable=True,
+                    composition_status="FALLBACK",
+                    fallback_reason=failure.reason,
+                    composition_register=register,
+                ),
             )
+
+        def fallback(failure_reason: str) -> "_CompositionStep":
+            response = self._response(
+                _NO_PROSE_TEXT, executions=executions, transcript=messages
+            )
+            return _CompositionStep(
+                "response",
+                response=response.model_copy(
+                    update={
+                        "composition": meta(
+                            applicable=True,
+                            composition_status="FALLBACK",
+                            fallback_reason=failure_reason,
+                            composition_register=register,
+                        )
+                    }
+                ),
+            )
+
+        try:
+            plan = parse_plan(self._request_plan(inputs, deadline))
+            if plan.needs_more_tools:
+                if bounced:
+                    raise CompositionFailure("NEEDS_MORE_TOOLS_REPEATED")
+                if not can_bounce:
+                    raise CompositionFailure("NEEDS_MORE_TOOLS_BUDGET_EXHAUSTED")
+                return _CompositionStep("more_tools")
+            composed = compose_from_plan(plan, inputs, facts)
+        except CompositionFailure as failure:
+            return fallback(failure.reason)
         except Exception:
             logger.exception("unexpected composition failure")
-            return meta(
-                applicable=True,
-                composition_status="FALLBACK",
-                fallback_reason="INTERNAL_ERROR",
-                composition_register=register,
-            )
+            return fallback("INTERNAL_ERROR")
         serve_composed = mode == "composed"
-        updated = meta(
-            applicable=True,
-            composition_status="COMPOSED",
-            served="composed" if serve_composed else "template",
-            composition_register=register,
-            composed_text=composed.text,
-            plan=composed.plan.model_dump(),
+        response = self._response(
+            _NO_PROSE_TEXT, executions=executions, transcript=messages
         )
+        update: dict[str, Any] = {
+            "composition": meta(
+                applicable=True,
+                composition_status="COMPOSED",
+                served="composed" if serve_composed else "template",
+                composition_register=register,
+                composed_text=composed.text,
+                plan=composed.plan.model_dump(),
+            )
+        }
         if serve_composed:
-            updated = updated.model_copy(update={"text": composed.text})
-        return updated
+            update["text"] = composed.text
+        return _CompositionStep("response", response=response.model_copy(update=update))
+
+    def _request_plan(self, inputs: Any, deadline: float | None) -> str | None:
+        remaining = self._remaining_seconds(deadline)
+        if remaining is not None and remaining <= 0:
+            raise CompositionFailure("DEADLINE")
+        request = GenerationRequest(
+            messages=[
+                LLMMessage(role=MessageRole.SYSTEM, content=PLAN_SYSTEM_PROMPT),
+                LLMMessage(role=MessageRole.USER, content=inputs.catalog_json),
+            ],
+            tools=[],
+            max_tokens=self._limits.max_tokens_for(AdvisorGenerationPhase.FINAL) or 1536,
+            timeout_seconds=remaining,
+            thinking=self._limits.thinking_for(AdvisorGenerationPhase.FINAL),
+        )
+        prepared = prepare_generation_request(request, self._context_policy)
+        self._observe_context_budget(prepared.decision)
+        if prepared.request is None:
+            raise CompositionFailure("CONTEXT_BUDGET")
+        try:
+            plan_response = self._generate(prepared.request)
+        except Exception:
+            raise CompositionFailure("PROVIDER_ERROR") from None
+        if self._deadline_expired(deadline):
+            raise CompositionFailure("DEADLINE")
+        if plan_response.tool_calls:
+            raise CompositionFailure("PLAN_NOT_JSON")
+        return plan_response.content
 
     def _composition_not_applicable(
         self,
-        response: AdvisorResponse,
+        facts: Any,
         executions: list[AdvisorToolExecution],
         question: str | None,
-        notice_present: bool,
     ) -> str | None:
-        facts = response.academic_facts
-        if response.provider_failure:
-            return "PROVIDER_FAILURE"
         if not question:
             return "NO_QUESTION"
-        if notice_present:
-            return "NOTICE"
         if not executions:
             return "NO_TOOLS"
         if any(e.status != "executed" for e in executions):
@@ -947,8 +1029,6 @@ class AdvisorOrchestrator:
         )
         if fact_count != len(executions):
             return "UNPROJECTED_RESULT"
-        if response.rendered_verdicts is None or len(response.rendered_verdicts) != fact_count:
-            return "VERDICT_MISMATCH"
         return None
 
     def _generate(self, request: GenerationRequest) -> GenerationResponse:
@@ -1047,6 +1127,18 @@ class AdvisorOrchestrator:
             transcript=transcript,
             notice="The advisor could not safely complete the request.",
         ).model_copy(update={"provider_failure": True})
+
+
+# Neutral text used where no model prose exists (F3 two-call path); it is never
+# displayed because verdicts exist whenever composition is eligible.
+_NO_PROSE_TEXT = "The advisor returned no answer."
+
+
+@dataclass(frozen=True, slots=True)
+class _CompositionStep:
+    kind: str  # "response" | "more_tools" | "continue"
+    response: AdvisorResponse | None = None
+    meta: CompositionMetadata | None = None
 
 
 @dataclass(frozen=True, slots=True)

@@ -1030,9 +1030,9 @@ def _run_case(
         final_answer=graded.get("final_answer"),
         redact=lambda text: _redact_student_sensitive_text(text, discovery.student_id),
     )
-    # One extra structured-plan generation is allowed when F3 composition ran.
-    composition_extra = 1 if graded["shadow_composition"] is not None else 0
-    if len(provider.calls) > 4 + composition_extra:
+    # F3 composition replaces the free-text call with the plan call, so a
+    # composed turn stays within the same bound (tool round + plan, per round).
+    if len(provider.calls) > 4:
         graded["status"] = "FAIL"
         graded["reasons"].append("orchestration_generation_bound_exceeded")
     if turn_index is not None:
