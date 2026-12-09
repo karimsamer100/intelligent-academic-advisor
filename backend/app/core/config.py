@@ -130,6 +130,20 @@ class Settings(BaseSettings):
     advisor_context_reserved_output_tokens: int | None = Field(default=None, gt=0)
     advisor_context_max_evidence_chars: int | None = Field(default=None, gt=0)
 
+    # --- F3 response composition (rollout flag) ---------------------------
+    # "template" (default): deterministic text only.  "composed_shadow": run
+    # structured composition, record it, still serve the template text.
+    # "composed": serve the composed text when every fail-closed check passes.
+    advisor_response_mode: Literal["template", "composed_shadow", "composed"] = (
+        "template"
+    )
+    # Comma-separated allow-lists; only Planning tools / these registers compose.
+    advisor_composed_tools: str = (
+        "check_course_eligibility,get_course_information,degree_audit,"
+        "check_semester_basket"
+    )
+    advisor_composed_languages: str = "ENGLISH,ARABIC,EGYPTIAN_ARABIC"
+
     # --- logging / http ----------------------------------------------------
     log_level: str = "INFO"
     # Comma-separated list (or a JSON list) of allowed origins.
@@ -187,6 +201,48 @@ class Settings(BaseSettings):
         if not value.startswith("/") or (len(value) > 1 and value.endswith("/")):
             raise ValueError("API_V1_PREFIX must start with '/' and must not end with '/'")
         return value
+
+    @field_validator("advisor_response_mode", mode="before")
+    @classmethod
+    def _normalize_response_mode(cls, value: Any) -> Any:
+        return value.strip().lower() if isinstance(value, str) else value
+
+    @field_validator("advisor_composed_tools")
+    @classmethod
+    def _validate_composed_tools(cls, value: str) -> str:
+        allowed = {
+            "check_course_eligibility",
+            "get_course_information",
+            "degree_audit",
+            "check_semester_basket",
+        }
+        names = [part.strip() for part in value.split(",") if part.strip()]
+        unknown = sorted(set(names) - allowed)
+        if unknown:
+            raise ValueError(
+                f"ADVISOR_COMPOSED_TOOLS may only name Planning tools {sorted(allowed)}; got {unknown}"
+            )
+        return ",".join(names)
+
+    @field_validator("advisor_composed_languages")
+    @classmethod
+    def _validate_composed_languages(cls, value: str) -> str:
+        allowed = {"ENGLISH", "ARABIC", "EGYPTIAN_ARABIC"}
+        names = [part.strip().upper() for part in value.split(",") if part.strip()]
+        unknown = sorted(set(names) - allowed)
+        if unknown:
+            raise ValueError(
+                f"ADVISOR_COMPOSED_LANGUAGES may only name {sorted(allowed)}; got {unknown}"
+            )
+        return ",".join(names)
+
+    @property
+    def composed_tool_names(self) -> frozenset[str]:
+        return frozenset(p for p in self.advisor_composed_tools.split(",") if p)
+
+    @property
+    def composed_language_names(self) -> frozenset[str]:
+        return frozenset(p for p in self.advisor_composed_languages.split(",") if p)
 
     @field_validator("log_level")
     @classmethod

@@ -49,6 +49,7 @@ from app.orchestration.contracts import (
     AdvisorRequest,
     AdvisorResponse,
 )
+from app.orchestration.composer import ResponseCompositionPolicy
 from app.orchestration.orchestrator import AdvisorOrchestrationLimits
 from app.orchestration.prompts import ADVISOR_SYSTEM_PROMPT_VERSION
 from app.rag.provider import get_retriever
@@ -68,6 +69,7 @@ from evaluator import (
     empty_independent_evaluation,
     evaluate_independent_turn,
     grade_turn,
+    shadow_composition_payload,
     skip_case,
 )
 from manifest import (
@@ -915,6 +917,7 @@ def _run_case(
                 orchestration_limits=AdvisorOrchestrationLimits.from_settings(settings),
                 context_budget_policy=ContextBudgetPolicy.from_settings(settings),
                 context_observer=context_decisions.append,
+                composition_policy=ResponseCompositionPolicy.from_settings(settings),
             )
             turn_started = time.perf_counter()
             setup_ms = (turn_started - started) * 1000
@@ -1010,6 +1013,7 @@ def _run_case(
     ]
     graded["academic_facts"] = _safe_academic_facts(response)
     graded["grounding"] = _safe_grounding(response)
+    graded["shadow_composition"] = shadow_composition_payload(response)
     provider_ms = sum(call.latency_ms for call in provider.calls)
     graded["latency_breakdown_ms"] = {
         # Application composition and dependency setup before the turn starts.
@@ -1026,7 +1030,9 @@ def _run_case(
         final_answer=graded.get("final_answer"),
         redact=lambda text: _redact_student_sensitive_text(text, discovery.student_id),
     )
-    if len(provider.calls) > 4:
+    # One extra structured-plan generation is allowed when F3 composition ran.
+    composition_extra = 1 if graded["shadow_composition"] is not None else 0
+    if len(provider.calls) > 4 + composition_extra:
         graded["status"] = "FAIL"
         graded["reasons"].append("orchestration_generation_bound_exceeded")
     if turn_index is not None:

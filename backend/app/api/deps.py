@@ -16,6 +16,7 @@ from app.orchestration.composition import (
     build_advisor_application,
     build_advisor_static_dependencies,
 )
+from app.orchestration.composer import ResponseCompositionPolicy
 from app.orchestration.orchestrator import AdvisorOrchestrator
 from app.orchestration.orchestrator import AdvisorOrchestrationLimits
 from app.rag import provider as rag_provider
@@ -101,6 +102,7 @@ def get_advisor_application(
         academic_data=static_dependencies.academic_data,
         orchestration_limits=AdvisorOrchestrationLimits.from_settings(settings),
         context_budget_policy=ContextBudgetPolicy.from_settings(settings),
+        composition_policy=ResponseCompositionPolicy.from_settings(settings),
     )
 
 
@@ -176,6 +178,7 @@ def get_chat_orchestration(
         academic_data=static_dependencies.academic_data,
         orchestration_limits=AdvisorOrchestrationLimits.from_settings(settings),
         context_budget_policy=ContextBudgetPolicy.from_settings(settings),
+        composition_policy=ResponseCompositionPolicy.from_settings(settings),
     )
     return ChatOrchestration(orchestrator=application.orchestrator, usage=recorder.usage)
 

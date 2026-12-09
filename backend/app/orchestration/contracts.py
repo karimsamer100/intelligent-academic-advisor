@@ -57,6 +57,23 @@ class AdvisorToolExecution(_AdvisorModel):
     result: dict[str, Any] | None = None
 
 
+class CompositionMetadata(_AdvisorModel):
+    """Record of one F3 structured-composition attempt (metadata only).
+
+    ``served`` says which text the student actually received.  In
+    ``composed_shadow`` mode ``composed_text`` is recorded but never served.
+    """
+
+    response_mode: Literal["template", "composed_shadow", "composed"]
+    applicable: bool
+    composition_status: Literal["COMPOSED", "FALLBACK"] | None = None
+    fallback_reason: str | None = None
+    served: Literal["template", "composed"] = "template"
+    composition_register: str | None = None
+    composed_text: str | None = None
+    plan: dict[str, Any] | None = None
+
+
 class AdvisorResponse(_AdvisorModel):
     """The stateless result of one bounded advisor turn.
 
@@ -82,6 +99,8 @@ class AdvisorResponse(_AdvisorModel):
     # itself) failed.  Callers that keep conversation history must not store
     # such a turn.
     provider_failure: bool = False
+    # None unless ADVISOR_RESPONSE_MODE is composed_shadow / composed.
+    composition: CompositionMetadata | None = None
 
 
 __all__ = [
@@ -91,6 +110,7 @@ __all__ = [
     "AdvisorRequest",
     "AdvisorResponse",
     "AdvisorToolExecution",
+    "CompositionMetadata",
     "AcceptedSupplementaryExplanation",
     "RenderedVerdict",
 ]

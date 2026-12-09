@@ -593,14 +593,7 @@ def _render_eligibility(
 
     if fact.rule_set_status != "COMPLETE":
         uncertainty.append(fact.rule_set_status)
-        details.append(
-            _localized(
-                language,
-                "The eligibility rule coverage is incomplete or unavailable; no missing rule is inferred.",
-                "تغطية قواعد الأهلية غير مكتملة أو غير متاحة؛ ولا يتم افتراض أي قاعدة مفقودة.",
-                "تغطية قواعد الأهلية ناقصة أو مش متاحة؛ ومش هنفترض قاعدة مش موجودة.",
-            )
-        )
+        details.append(_eligibility_rules_incomplete_detail(language))
     coverage_details, coverage_uncertainty = _eligibility_coverage_details(
         fact.rule_coverage, language
     )
@@ -833,14 +826,7 @@ def _render_degree_audit(
         details.append(_warning_detail(warning, language))
     if fact.requirement_set_status != "COMPLETE":
         uncertainty.append(fact.requirement_set_status)
-        details.append(
-            _localized(
-                language,
-                "The requirement-set coverage is incomplete or unavailable; this is not a final graduation determination.",
-                "تغطية مجموعة المتطلبات غير مكتملة أو غير متاحة؛ وهذه ليست نتيجة تخرج نهائية.",
-                "بيانات مجموعة المتطلبات ناقصة أو مش متاحة؛ ودي مش نتيجة تخرج نهائية.",
-            )
-        )
+        details.append(_requirement_set_incomplete_detail(language))
     if fact.requires_human_review:
         uncertainty.append("HUMAN_REVIEW_REQUIRED")
     if fact.authoritative is False:
@@ -923,45 +909,17 @@ def _render_semester_basket(
     eligibility_coverage = fact.coverage.get("eligibility_rules", "UNKNOWN")
     if eligibility_coverage != "COMPLETE":
         uncertainty.append(f"ELIGIBILITY_RULES_{eligibility_coverage}")
-        details.append(
-            _localized(
-                language,
-                "Eligibility rule coverage is incomplete or unavailable for at least one course; no missing rule is inferred.",
-                "تغطية قواعد الأهلية غير مكتملة أو غير متاحة لمقرر واحد على الأقل؛ ولا يتم افتراض أي قاعدة مفقودة.",
-                "تغطية قواعد الأهلية ناقصة أو مش متاحة لمقرر واحد على الأقل؛ ومش هنفترض قاعدة مش موجودة.",
-            )
-        )
+        details.append(_basket_rules_incomplete_detail(language))
     if fact.requires_human_review:
         uncertainty.append("HUMAN_REVIEW_REQUIRED")
         if kind is not RenderedVerdictKind.REQUIRES_HUMAN_REVIEW:
-            details.append(
-                _localized(
-                    language,
-                    "At least one part of this result requires human or advisor review.",
-                    "جزء واحد على الأقل من هذه النتيجة يتطلب مراجعة بشرية أو مراجعة من المرشد.",
-                    "في جزء على الأقل من النتيجة دي محتاج مراجعة بشرية أو من المرشد.",
-                )
-            )
+            details.append(_human_review_notice(language))
     if fact.coverage.get("offering") != "AVAILABLE":
         uncertainty.append("OFFERING_UNAVAILABLE")
-    details.append(
-        _localized(
-            language,
-            "This check does not confirm that these courses are offered this semester or fit the timetable; course offering and timetable data are unavailable.",
-            "هذا الفحص لا يؤكد طرح هذه المقررات في هذا الفصل أو توافقها مع الجدول الدراسي؛ فبيانات طرح المقررات والجدول الدراسي غير متاحة.",
-            "الفحص ده مش بيأكد إن المقررات دي مطروحة الترم ده أو إنها مناسبة للجدول؛ بيانات طرح المقررات والجدول مش متاحة.",
-        )
-    )
+    details.append(_basket_offering_notice(language))
     if fact.authoritative is False:
         details.append(_non_authoritative_detail(language))
-        details.append(
-            _localized(
-                language,
-                "It is not a registration approval.",
-                "وهي ليست موافقة على التسجيل.",
-                "ومش موافقة على التسجيل.",
-            )
-        )
+        details.append(_not_registration_approval_detail(language))
     elif fact.authoritative is True:
         details.append(_authoritative_detail(language))
     citations = _planning_citations(fact.citations)
@@ -973,14 +931,7 @@ def _render_semester_basket(
     _append_unique(details, _citation_detail(citations, language))
     if fact.truncated:
         uncertainty.append("RESULT_TRUNCATED")
-        details.append(
-            _localized(
-                language,
-                "Some details were shortened to fit the response limit.",
-                "تم اختصار بعض التفاصيل لتناسب حد الاستجابة.",
-                "اتختصرت شوية تفاصيل عشان تناسب حد الرد.",
-            )
-        )
+        details.append(_truncated_detail(language))
     return RenderedVerdict(
         call_id=fact.call_id,
         source_tool="check_semester_basket",
@@ -1071,9 +1022,9 @@ def _basket_load_detail(
     if load.policy_status != "AVAILABLE":
         return _localized(
             language,
-            f"Credit-load check: the semester credit-load limits are unavailable or not approved in the structured data, so the load was not validated and requires human review. Proposed load: {proposed}.",
-            f"فحص العبء الدراسي: حدود العبء الدراسي للفصل غير متاحة أو غير معتمدة في البيانات المنظمة، لذلك لم يتم التحقق من العبء ويتطلب ذلك مراجعة بشرية. العبء المقترح: {proposed}.",
-            f"فحص العبء الدراسي: حدود العبء الدراسي للترم مش متاحة أو مش معتمدة في البيانات المنظمة، فماتحققناش من العبء ومحتاج مراجعة بشرية. العبء المقترح: {proposed}.",
+            f"{_load_unvalidated_notice(ResponseLanguage.ENGLISH)} Proposed load: {proposed}.",
+            f"{_load_unvalidated_notice(ResponseLanguage.ARABIC)} العبء المقترح: {proposed}.",
+            f"{_load_unvalidated_notice(ResponseLanguage.EGYPTIAN_ARABIC)} العبء المقترح: {proposed}.",
         )
     limit_en = limit_ar = limit_eg = ""
     if load.max_credit_hours is not None and load.max_course_count is not None:
@@ -1884,6 +1835,78 @@ def _warning_detail(warning: str, language: ResponseLanguage) -> str:
         f"Planning warning: {english}.",
         f"تحذير من محرك التخطيط: {arabic}.",
         f"تحذير من محرك التخطيط: {egyptian}.",
+    )
+
+
+def _eligibility_rules_incomplete_detail(language: ResponseLanguage) -> str:
+    return _localized(
+        language,
+        "The eligibility rule coverage is incomplete or unavailable; no missing rule is inferred.",
+        "تغطية قواعد الأهلية غير مكتملة أو غير متاحة؛ ولا يتم افتراض أي قاعدة مفقودة.",
+        "تغطية قواعد الأهلية ناقصة أو مش متاحة؛ ومش هنفترض قاعدة مش موجودة.",
+    )
+
+
+def _requirement_set_incomplete_detail(language: ResponseLanguage) -> str:
+    return _localized(
+        language,
+        "The requirement-set coverage is incomplete or unavailable; this is not a final graduation determination.",
+        "تغطية مجموعة المتطلبات غير مكتملة أو غير متاحة؛ وهذه ليست نتيجة تخرج نهائية.",
+        "بيانات مجموعة المتطلبات ناقصة أو مش متاحة؛ ودي مش نتيجة تخرج نهائية.",
+    )
+
+
+def _basket_rules_incomplete_detail(language: ResponseLanguage) -> str:
+    return _localized(
+        language,
+        "Eligibility rule coverage is incomplete or unavailable for at least one course; no missing rule is inferred.",
+        "تغطية قواعد الأهلية غير مكتملة أو غير متاحة لمقرر واحد على الأقل؛ ولا يتم افتراض أي قاعدة مفقودة.",
+        "تغطية قواعد الأهلية ناقصة أو مش متاحة لمقرر واحد على الأقل؛ ومش هنفترض قاعدة مش موجودة.",
+    )
+
+
+def _human_review_notice(language: ResponseLanguage) -> str:
+    return _localized(
+        language,
+        "At least one part of this result requires human or advisor review.",
+        "جزء واحد على الأقل من هذه النتيجة يتطلب مراجعة بشرية أو مراجعة من المرشد.",
+        "في جزء على الأقل من النتيجة دي محتاج مراجعة بشرية أو من المرشد.",
+    )
+
+
+def _basket_offering_notice(language: ResponseLanguage) -> str:
+    return _localized(
+        language,
+        "This check does not confirm that these courses are offered this semester or fit the timetable; course offering and timetable data are unavailable.",
+        "هذا الفحص لا يؤكد طرح هذه المقررات في هذا الفصل أو توافقها مع الجدول الدراسي؛ فبيانات طرح المقررات والجدول الدراسي غير متاحة.",
+        "الفحص ده مش بيأكد إن المقررات دي مطروحة الترم ده أو إنها مناسبة للجدول؛ بيانات طرح المقررات والجدول مش متاحة.",
+    )
+
+
+def _not_registration_approval_detail(language: ResponseLanguage) -> str:
+    return _localized(
+        language,
+        "It is not a registration approval.",
+        "وهي ليست موافقة على التسجيل.",
+        "ومش موافقة على التسجيل.",
+    )
+
+
+def _truncated_detail(language: ResponseLanguage) -> str:
+    return _localized(
+        language,
+        "Some details were shortened to fit the response limit.",
+        "تم اختصار بعض التفاصيل لتناسب حد الاستجابة.",
+        "اتختصرت شوية تفاصيل عشان تناسب حد الرد.",
+    )
+
+
+def _load_unvalidated_notice(language: ResponseLanguage) -> str:
+    return _localized(
+        language,
+        "Credit-load check: the semester credit-load limits are unavailable or not approved in the structured data, so the load was not validated and requires human review.",
+        "فحص العبء الدراسي: حدود العبء الدراسي للفصل غير متاحة أو غير معتمدة في البيانات المنظمة، لذلك لم يتم التحقق من العبء ويتطلب ذلك مراجعة بشرية.",
+        "فحص العبء الدراسي: حدود العبء الدراسي للترم مش متاحة أو مش معتمدة في البيانات المنظمة، فماتحققناش من العبء ومحتاج مراجعة بشرية.",
     )
 
 

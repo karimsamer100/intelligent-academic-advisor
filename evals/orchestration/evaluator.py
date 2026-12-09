@@ -10,6 +10,7 @@ from app.llm.contracts import ToolCall
 from app.orchestration.contracts import AdvisorResponse, AdvisorToolExecution
 from app.orchestration.facts import build_advisor_academic_facts
 
+from claim_extractor import compare_claims, shadow_agreement
 from independent_oracle import (
     empty_independent_evaluation,
     evaluate_independent_turn,
@@ -734,6 +735,37 @@ def _grade_grounding_protection(
     else:
         result["grounding_protection"] = "NOT_NEEDED"
         result["narrative_quality"] = "STRUCTURALLY_CONSISTENT_UNVERIFIED"
+
+
+def shadow_composition_payload(response: AdvisorResponse | None) -> dict[str, Any] | None:
+    """F3 metadata for eval reports (None when composition did not run).
+
+    Claim metrics come from the independent extractor, never from production
+    grounding vocabulary.  In ``composed_shadow`` runs ``response.text`` is the
+    served template, so the shadow text is compared against it directly.
+    """
+
+    meta = getattr(response, "composition", None) if response is not None else None
+    if meta is None:
+        return None
+    payload: dict[str, Any] = {
+        "response_mode": meta.response_mode,
+        "applicable": meta.applicable,
+        "composition_status": meta.composition_status,
+        "fallback_reason": meta.fallback_reason,
+        "served": meta.served,
+        "register": meta.composition_register,
+        "composed_text": meta.composed_text,
+        "plan": meta.plan,
+    }
+    served = compare_claims(response.text, response.academic_facts)
+    payload["served_invented_claim_rate"] = served.invented_claim_rate
+    payload["served_omission_rate"] = served.omission_rate
+    if meta.composed_text and meta.served == "template":
+        payload["claim_extractor"] = shadow_agreement(
+            response.text, meta.composed_text, response.academic_facts
+        )
+    return payload
 
 
 def _apply_independent_evaluation(

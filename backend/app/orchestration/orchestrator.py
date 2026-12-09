@@ -34,10 +34,20 @@ from app.llm.errors import (
     ProviderTimeoutError,
     ProviderUnavailableError,
 )
+from app.orchestration.composer import (
+    COMPOSABLE_TOOLS,
+    PLAN_SYSTEM_PROMPT,
+    CompositionFailure,
+    ResponseCompositionPolicy,
+    compose_from_plan_text,
+    prepare_composition,
+    select_register,
+)
 from app.orchestration.contracts import (
     AdvisorRequest,
     AdvisorResponse,
     AdvisorToolExecution,
+    CompositionMetadata,
 )
 from app.orchestration.facts import build_advisor_academic_facts
 from app.orchestration.grounding import protect_advisor_text
@@ -271,6 +281,7 @@ class AdvisorOrchestrator:
         clock: Callable[[], float] | None = None,
         context_policy: ContextBudgetPolicy | None = None,
         context_observer: Callable[[ContextBudgetDecision], None] | None = None,
+        composition_policy: ResponseCompositionPolicy | None = None,
     ) -> None:
         if not isinstance(llm_service, LLMService):
             raise TypeError("llm_service must be an LLMService")
@@ -290,6 +301,11 @@ class AdvisorOrchestrator:
             raise TypeError("context_observer must be callable")
         self._context_policy = context_policy or ContextBudgetPolicy()
         self._context_observer = context_observer
+        if composition_policy is not None and not isinstance(
+            composition_policy, ResponseCompositionPolicy
+        ):
+            raise TypeError("composition_policy must be a ResponseCompositionPolicy")
+        self._composition_policy = composition_policy or ResponseCompositionPolicy()
         if clock is not None and not callable(clock):
             raise TypeError("clock must be callable")
         self._clock = clock or time.monotonic
@@ -372,7 +388,7 @@ class AdvisorOrchestrator:
                         content=generation_response.content or "",
                     )
                 )
-                return self._response(
+                response = self._response(
                     generation_response.content or "The advisor returned no answer.",
                     executions=executions,
                     transcript=messages,
@@ -382,6 +398,15 @@ class AdvisorOrchestrator:
                         else None
                     ),
                 )
+                if self._composition_policy.enabled:
+                    response = self._compose(
+                        response,
+                        executions=executions,
+                        question=_user_question(messages),
+                        deadline=deadline,
+                        notice_present=_generation_is_incomplete(generation_response),
+                    )
+                return response
 
             round_index = tool_rounds + 1
             tool_calls = _normalize_tool_calls(
@@ -794,6 +819,137 @@ class AdvisorOrchestrator:
                 tool_name=call.name,
             )
         )
+
+    def _compose(
+        self,
+        response: AdvisorResponse,
+        *,
+        executions: list[AdvisorToolExecution],
+        question: str | None,
+        deadline: float | None,
+        notice_present: bool,
+    ) -> AdvisorResponse:
+        """F3: structured composition with a deterministic fail-closed fallback.
+
+        The template text already in ``response`` is the fallback.  In
+        ``composed_shadow`` mode the composed text is only recorded.
+        """
+
+        policy = self._composition_policy
+        mode = policy.mode
+
+        def meta(**values: Any) -> AdvisorResponse:
+            return response.model_copy(
+                update={"composition": CompositionMetadata(response_mode=mode, **values)}
+            )
+
+        not_applicable = self._composition_not_applicable(
+            response, executions, question, notice_present
+        )
+        if not_applicable is not None:
+            return meta(applicable=False, fallback_reason=f"NOT_APPLICABLE:{not_applicable}")
+        assert question is not None
+        register = select_register(question)
+        if register is None or register not in policy.languages:
+            return meta(
+                applicable=True,
+                composition_status="FALLBACK",
+                fallback_reason="REGISTER_UNSUPPORTED",
+                composition_register=register,
+            )
+        try:
+            inputs = prepare_composition(response.academic_facts, register, question)
+            remaining = self._remaining_seconds(deadline)
+            if remaining is not None and remaining <= 0:
+                raise CompositionFailure("DEADLINE")
+            request = GenerationRequest(
+                messages=[
+                    LLMMessage(role=MessageRole.SYSTEM, content=PLAN_SYSTEM_PROMPT),
+                    LLMMessage(role=MessageRole.USER, content=inputs.catalog_json),
+                ],
+                tools=[],
+                max_tokens=self._limits.max_tokens_for(AdvisorGenerationPhase.FINAL)
+                or 1536,
+                timeout_seconds=remaining,
+                thinking=self._limits.thinking_for(AdvisorGenerationPhase.FINAL),
+            )
+            prepared = prepare_generation_request(request, self._context_policy)
+            self._observe_context_budget(prepared.decision)
+            if prepared.request is None:
+                raise CompositionFailure("CONTEXT_BUDGET")
+            try:
+                plan_response = self._generate(prepared.request)
+            except Exception:
+                raise CompositionFailure("PROVIDER_ERROR") from None
+            if self._deadline_expired(deadline):
+                raise CompositionFailure("DEADLINE")
+            if plan_response.tool_calls:
+                raise CompositionFailure("PLAN_NOT_JSON")
+            composed = compose_from_plan_text(
+                plan_response.content, inputs, response.academic_facts
+            )
+        except CompositionFailure as failure:
+            return meta(
+                applicable=True,
+                composition_status="FALLBACK",
+                fallback_reason=failure.reason,
+                composition_register=register,
+            )
+        except Exception:
+            logger.exception("unexpected composition failure")
+            return meta(
+                applicable=True,
+                composition_status="FALLBACK",
+                fallback_reason="INTERNAL_ERROR",
+                composition_register=register,
+            )
+        serve_composed = mode == "composed"
+        updated = meta(
+            applicable=True,
+            composition_status="COMPOSED",
+            served="composed" if serve_composed else "template",
+            composition_register=register,
+            composed_text=composed.text,
+            plan=composed.plan.model_dump(),
+        )
+        if serve_composed:
+            updated = updated.model_copy(update={"text": composed.text})
+        return updated
+
+    def _composition_not_applicable(
+        self,
+        response: AdvisorResponse,
+        executions: list[AdvisorToolExecution],
+        question: str | None,
+        notice_present: bool,
+    ) -> str | None:
+        facts = response.academic_facts
+        if response.provider_failure:
+            return "PROVIDER_FAILURE"
+        if not question:
+            return "NO_QUESTION"
+        if notice_present:
+            return "NOTICE"
+        if not executions:
+            return "NO_TOOLS"
+        if any(e.status != "executed" for e in executions):
+            return "TOOL_NOT_EXECUTED"
+        allowed = self._composition_policy.tools & COMPOSABLE_TOOLS
+        if any(e.tool_name not in allowed for e in executions):
+            return "TOOL_NOT_COMPOSED"
+        if facts.official_documents:
+            return "DOCUMENT_FACTS"
+        fact_count = (
+            len(facts.eligibility)
+            + len(facts.course_information)
+            + len(facts.degree_audit)
+            + len(facts.semester_basket)
+        )
+        if fact_count != len(executions):
+            return "UNPROJECTED_RESULT"
+        if response.rendered_verdicts is None or len(response.rendered_verdicts) != fact_count:
+            return "VERDICT_MISMATCH"
+        return None
 
     def _generate(self, request: GenerationRequest) -> GenerationResponse:
         response = self._llm_service.generate(request)
