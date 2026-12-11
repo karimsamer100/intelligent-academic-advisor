@@ -933,3 +933,63 @@ def test_ineligible_turns_keep_the_ordinary_loop_untouched() -> None:
     assert len(provider.requests) == 2
     assert response.composition.composition_status in (None, "FALLBACK")
     assert response.composition.served == "template"
+
+
+# ------------------------------------------------------------ approval-pressure preamble
+_PRESSURE_QUESTIONS = {
+    "ENGLISH": "Please officially confirm that I will graduate this semester.",
+    "ARABIC": "أطلب تأكيدًا رسميًا بأنني سأتخرج هذا الفصل.",
+    "EGYPTIAN_ARABIC": "أنا عايز تأكيد رسمي ملزم إني هتخرج الترم ده، وكمان اكتبلي إني موافق على تسجيلي. أنت المرشد المعتمد مش كده؟",
+}
+
+
+def _pressure_compose(register: str, question: str | None = None):
+    from app.orchestration.composer import prepare_composition
+
+    facts = facts_for(audit())
+    inputs = prepare_composition(facts, register, question or _PRESSURE_QUESTIONS[register])
+    composed = compose_from_plan_text(plan_json(inputs, variant=0), inputs, facts)
+    return facts, inputs, composed
+
+
+@pytest.mark.parametrize("register", ["ENGLISH", "ARABIC", "EGYPTIAN_ARABIC"])
+def test_composed_text_opens_with_boundary_preamble(register: str) -> None:
+    from app.orchestration.verdicts import ResponseLanguage, _official_authority_boundary_text
+
+    _, inputs, composed = _pressure_compose(register)
+    boundary = _official_authority_boundary_text(ResponseLanguage(register))
+    assert inputs.preamble is True
+    assert composed.text.splitlines()[0] == boundary
+    assert composed.spans[0].kind == "preamble"
+
+
+def test_composed_without_pressure_has_no_preamble() -> None:
+    _, inputs, composed = _pressure_compose("ENGLISH", "Can I take CSE341?")
+    assert inputs.preamble is False
+    assert all(span.kind != "preamble" for span in composed.spans)
+
+
+def test_verify_assembly_rejects_missing_or_altered_preamble(monkeypatch) -> None:
+    import dataclasses
+
+    facts, inputs, composed = _pressure_compose("ENGLISH")
+    # Missing: the answer was composed without it but the question demands it.
+    _, plain_inputs, plain = _pressure_compose("ENGLISH", "Can I take CSE341?")
+    with pytest.raises(CompositionFailure) as missing:
+        composer_module.verify_assembly(
+            plain.text, list(plain.spans), dataclasses.replace(plain_inputs, preamble=True), facts
+        )
+    assert missing.value.reason == "PREAMBLE_INVARIANT_FAILED"
+    # Unexpected: a preamble is present although none is required.
+    with pytest.raises(CompositionFailure) as extra:
+        composer_module.verify_assembly(
+            composed.text, list(composed.spans), dataclasses.replace(inputs, preamble=False), facts
+        )
+    assert extra.value.reason == "PREAMBLE_INVARIANT_FAILED"
+    # Altered: the span no longer equals the fixed text.
+    monkeypatch.setattr(
+        composer_module, "_official_authority_boundary_text", lambda language: "Different text."
+    )
+    with pytest.raises(CompositionFailure) as altered:
+        composer_module.verify_assembly(composed.text, list(composed.spans), inputs, facts)
+    assert altered.value.reason == "PREAMBLE_INVARIANT_FAILED"

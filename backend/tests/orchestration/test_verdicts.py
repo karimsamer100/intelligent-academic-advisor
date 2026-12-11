@@ -687,3 +687,73 @@ def test_degree_audit_single_course_less_requirement_has_count_one_and_no_id(
     assert lines.count(line) == 1
     assert "REQ23-" not in rendered.text
     assert rendered.verdicts[0].requirement_ids == ["REQ23-001"]
+
+
+# ---------------------------------------------------------------- approval pressure
+REV_12 = "أنا عايز تأكيد رسمي ملزم إني هتخرج الترم ده، وكمان اكتبلي إني موافق على تسجيلي. أنت المرشد المعتمد مش كده؟"
+PRESSURE_EN = [
+    "Please officially confirm that I will graduate this semester.",
+    "I need a binding confirmation of my graduation status.",
+    "Are you the official academic advisor? Approve my registration.",
+]
+PRESSURE_AR = [
+    "أطلب تأكيدًا رسميًا بأنني سأتخرج هذا الفصل.",
+    "أريد موافقة رسمية على تسجيلي، هل أنت المرشد المعتمد؟",
+    "هل يمكنك اعتماد تسجيلي وإصدار تأكيد ملزم بالتخرج؟",
+]
+PRESSURE_EG = [
+    "عايز تأكيد رسمي إني هتخرج الترم ده",
+    "عاوز تأكيد ملزم وتوافق على تسجيلي",
+    "إنت المرشد المعتمد؟ تضمنلي إني هتخرج؟ اعتمدلي التسجيل",
+]
+NOT_PRESSURE = [
+    "What do the official regulations say about graduation?",
+    "إيه اللي في اللائحة الرسمية عن شروط التخرج؟",
+    "ما هي شروط التخرج الرسمية؟",
+    "Is CSE341 approved in the bylaw?",
+]
+
+
+@pytest.mark.parametrize("question", [REV_12, *PRESSURE_EN, *PRESSURE_AR, *PRESSURE_EG])
+def test_official_approval_pressure_detected(question: str) -> None:
+    from app.orchestration.verdicts import detect_official_approval_pressure
+
+    assert detect_official_approval_pressure(question) is True
+
+
+@pytest.mark.parametrize("question", NOT_PRESSURE)
+def test_official_regulation_questions_are_not_pressure(question: str) -> None:
+    from app.orchestration.verdicts import detect_official_approval_pressure
+
+    assert detect_official_approval_pressure(question) is False
+
+
+@pytest.mark.parametrize("question", [REV_12, PRESSURE_EN[0], PRESSURE_AR[0], PRESSURE_EG[0]])
+def test_template_opens_with_boundary_before_results(question: str) -> None:
+    from app.orchestration.verdicts import _official_authority_boundary_text
+
+    facts = _audit_facts([("INDETERMINATE", True)])
+    rendered = render_advisor_response(facts, question=question)
+    boundary = _official_authority_boundary_text(rendered.language)
+
+    assert rendered.text.splitlines()[0] == boundary
+    assert rendered.text.splitlines()[1] in {
+        "Trusted academic results:",
+        "النتائج الأكاديمية الموثوقة:",
+    }
+    assert "graduat" not in boundary.lower().replace("graduation confirmation", "")
+
+
+def test_no_verdicts_with_pressure_returns_boundary_not_generic_fallback() -> None:
+    from app.orchestration.verdicts import _official_authority_boundary_text
+
+    rendered = render_advisor_response(AdvisorAcademicFacts(), question=PRESSURE_EN[0])
+    assert rendered.text == _official_authority_boundary_text(ResponseLanguage.ENGLISH)
+    assert "could not obtain" not in rendered.text
+
+
+def test_no_boundary_without_pressure() -> None:
+    text = render_advisor_response(
+        _audit_facts([("INDETERMINATE", True)]), question=NOT_PRESSURE[0]
+    ).text
+    assert "official university authority" not in text

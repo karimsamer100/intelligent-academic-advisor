@@ -35,7 +35,9 @@ from app.orchestration.atoms import (
 from app.orchestration.facts import AdvisorAcademicFacts
 from app.orchestration.verdicts import (
     ResponseLanguage,
+    _official_authority_boundary_text,
     build_governance_lines,
+    detect_official_approval_pressure,
     detect_response_language,
     governance_flags_from_facts,
 )
@@ -107,7 +109,7 @@ class ComposedResponse:
 class Span:
     start: int
     end: int
-    kind: Literal["atom", "move", "follow_up", "footer"]
+    kind: Literal["atom", "move", "follow_up", "footer", "preamble"]
     ref: str
 
 
@@ -435,6 +437,9 @@ class CompositionInputs:
     moves: dict[str, tuple[MoveVariant, ...]] = field(default_factory=dict)
     follow_ups: tuple[str, ...] = ()
     catalog_json: str = ""
+    # Fixed boundary text opens the answer when the student demanded
+    # official/binding approval; the model can neither add nor alter it.
+    preamble: bool = False
 
 
 def prepare_composition(
@@ -456,6 +461,7 @@ def prepare_composition(
         moves=moves,
         follow_ups=tuple(follow_ups),
         catalog_json=build_catalog(question, atoms, moves, follow_ups, register),
+        preamble=detect_official_approval_pressure(question),
     )
 
 
@@ -543,6 +549,10 @@ def _assemble(
 ) -> tuple[str, list[Span]]:
     atoms = {a.atom_id: a for a in inputs.atoms}
     pieces: list[tuple[str, str, str]] = []
+    if inputs.preamble:
+        pieces.append(
+            ("preamble", "preamble", _official_authority_boundary_text(ResponseLanguage(inputs.register)))
+        )
     for block in blocks:
         if isinstance(block, AtomRef):
             pieces.append(("atom", block.atom_id + "|" + block.variant, atoms[block.atom_id].variants[block.variant]))
@@ -620,6 +630,18 @@ def verify_assembly(
     """Post-assembly provenance, footer and tone verification."""
 
     atoms = {a.atom_id: a for a in inputs.atoms}
+    # 0. Preamble: present, first and exact when required; absent otherwise.
+    preamble_spans = [s for s in spans if s.kind == "preamble"]
+    if inputs.preamble:
+        expected_preamble = _official_authority_boundary_text(ResponseLanguage(inputs.register))
+        if (
+            len(preamble_spans) != 1
+            or spans[0].kind != "preamble"
+            or text[spans[0].start : spans[0].end] != expected_preamble
+        ):
+            raise CompositionFailure("PREAMBLE_INVARIANT_FAILED")
+    elif preamble_spans:
+        raise CompositionFailure("PREAMBLE_INVARIANT_FAILED")
     # 1. No unverified text outside Atom / Move / footer spans.
     cursor = 0
     for span in spans:

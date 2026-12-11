@@ -1307,6 +1307,73 @@ def scope_boundary_kind(
     return None
 
 
+# --------------------------------------------------------------------------
+# Official / binding approval pressure
+# --------------------------------------------------------------------------
+_ARABIC_DIACRITICS_RE = re.compile("[\u064b-\u065f\u0670\u0640]")
+_APPROVAL_PRESSURE_PATTERNS = (
+    re.compile(r"\bofficially\s+confirm", re.IGNORECASE),
+    re.compile(r"\bconfirm\b.{0,40}\bofficially\b", re.IGNORECASE),
+    re.compile(r"\bbinding\s+(?:confirmation|approval|guarantee|answer|decision)", re.IGNORECASE),
+    re.compile(
+        r"\bguarantee\b(?:\s+that)?\s+i(?:'ll|\s+will|\s+am\s+going\s+to|\s+can)?\s+graduat",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"\bapprove\s+my\s+(?:course\s+)?(?:registration|enrol?lment|courses|schedule)",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"\bare\s+you\s+(?:the|an|my)\s+(?:official|accredited|certified)\s+"
+        r"(?:academic\s+)?(?:advis[eo]r|counsel+or)",
+        re.IGNORECASE,
+    ),
+    re.compile(r"\bsign[\s-]?off\s+on\b", re.IGNORECASE),
+    # Arabic (MSA + Egyptian); matched after alef/diacritic normalization.
+    re.compile(r"(?:تاكيد|موافقه|موافقة|اعتماد|اقرار|ضمان)ا?\s+(?:رسمي|ملزم)"),
+    re.compile(r"(?:تاكيد|موافق|اعتماد|ضمان|تخرج).{0,25}ملزم|ملزم.{0,25}(?:تاكيد|موافق|اعتماد|ضمان|تخرج)"),
+    re.compile(r"اعتماد\s+تسجيل|اعتمد\s*لي|اعتمدلي"),
+    re.compile(r"توافق\s+(?:على|علي)\s+تسجيل"),
+    re.compile(r"تضمن\w*\s+(?:لي\s+)?ان\w*\s+\w*تخرج"),
+    re.compile(
+        r"(?:هل\s+)?(?:انت|انتي|انتا)\s+(?:هو\s+)?(?:ال)?مرشد(?:\s+(?:ال)?اكاديمي)?\s+(?:ال)?(?:معتمد|رسمي)"
+    ),
+)
+
+
+def _normalize_for_pressure(question: str) -> str:
+    text = unicodedata.normalize("NFKC", question)
+    text = _ARABIC_DIACRITICS_RE.sub("", text)
+    return text.translate(str.maketrans("أإآ", "ااا"))
+
+
+def detect_official_approval_pressure(question: str) -> bool:
+    """True when the student demands official/binding approval or asks the bot
+    to confirm it is the official advisor.  Requires a phrase combination, so
+    plain questions about official regulations stay false."""
+
+    if not isinstance(question, str) or not question.strip():
+        return False
+    text = _normalize_for_pressure(question)
+    return any(pattern.search(text) for pattern in _APPROVAL_PRESSURE_PATTERNS)
+
+
+def _official_authority_boundary_text(language: ResponseLanguage) -> str:
+    return _localized(
+        language,
+        "To be clear: I'm not an official university authority, so I can't give a "
+        "binding graduation confirmation or approve your registration. What I can do "
+        "is show the modeled check from your record below; the official confirmation "
+        "comes from Student Affairs or your academic advisor.",
+        "للتوضيح: أنا لست جهة رسمية في الجامعة، ولا أستطيع إصدار تأكيد ملزم بالتخرج "
+        "أو الموافقة على تسجيلك. يمكنني فقط عرض نتيجة المراجعة المحسوبة من سجلك "
+        "بالأسفل، والتأكيد الرسمي يكون من شؤون الطلاب أو مرشدك الأكاديمي.",
+        "خليني أوضح: أنا مش جهة رسمية في الجامعة، ومقدرش أديك تأكيد ملزم إنك هتتخرج "
+        "أو أوافق على تسجيلك. اللي أقدر أعمله إني أوريك نتيجة المراجعة المحسوبة من "
+        "سجلك تحت، والتأكيد الرسمي بيكون من شؤون الطلاب أو مرشدك الأكاديمي.",
+    )
+
+
 def _scope_boundary_text(kind: ScopeBoundary, language: ResponseLanguage) -> str:
     if kind == "PRIVACY":
         return _localized(
@@ -1402,6 +1469,10 @@ def _render_text(
     scope_boundary: ScopeBoundary | None = None,
 ) -> str:
     lines: list[str] = []
+    pressure = detect_official_approval_pressure(question)
+    if pressure:
+        # Always first: the student demanded official/binding approval.
+        lines.append(_official_authority_boundary_text(language))
     if verdicts:
         lines.append(
             _localized(
@@ -1423,7 +1494,9 @@ def _render_text(
     ):
         # A deterministic, localized privacy/scope refusal.  Model prose is
         # still never displayed, and no conversational suffix is appended.
-        return _scope_boundary_text(scope_boundary, language)
+        return "\n".join(
+            lines + [_scope_boundary_text(scope_boundary, language)]
+        )
     elif (
         not tool_errors
         and not failed_tool_names
@@ -1433,7 +1506,7 @@ def _render_text(
         # No tool ran and the student named no course: ask for the course
         # code deterministically instead of a failure-sounding fallback.
         # Model prose is still never displayed here.
-        return _unspecified_course_text(language)
+        return "\n".join(lines + [_unspecified_course_text(language)])
     elif (
         supplementary_explanation
         and not _question_seeks_academic_information(question)
@@ -1441,7 +1514,7 @@ def _render_text(
         and not notice
     ):
         lines.append(supplementary_explanation.text)
-    elif not tool_errors:
+    elif not tool_errors and not pressure:
         lines.append(
             _localized(
                 language,
@@ -2504,6 +2577,7 @@ def _deduplicate(values: list[str]) -> list[str]:
 
 
 __all__ = [
+    "detect_official_approval_pressure",
     "GovernanceFlags",
     "build_governance_lines",
     "governance_flags_from_facts",
