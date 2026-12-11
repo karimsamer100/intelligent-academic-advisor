@@ -123,6 +123,11 @@ class Settings(BaseSettings):
     # it never falls back to memory.
     chat_session_store_backend: Literal["memory", "postgres"] = "memory"
 
+    # --- SIS paste import (G2) ----------------------------------------------
+    # Where confirmed imports live.  "memory" is lost on restart (and invisible
+    # to the seed CLI); "postgres" needs migration 0004.  Never falls back.
+    student_record_store_backend: Literal["memory", "postgres"] = "memory"
+
     # --- demo sign-in (G1) ---------------------------------------------------
     # "off" (default): today's behavior, the identity is DEV_STUDENT_ID.
     # "demo": identity comes from a signed Bearer token issued by /auth/sign-in

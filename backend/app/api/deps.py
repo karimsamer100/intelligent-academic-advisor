@@ -39,6 +39,8 @@ from app.services.auth_service import (
     load_demo_accounts,
 )
 from app.services.llm_service import LLMService
+from app.sis_import.errors import RecordStoreUnavailableError
+from app.sis_import.service import AcademicDataCatalog, SisImportService
 from app.services.student_summary_service import StudentSummaryService
 from app.tools.degree_audit import DegreeAuditTool
 from app.services.rag_service import RAGService
@@ -147,9 +149,11 @@ def get_auth_service(request: Request) -> AuthService:
     settings = get_settings()
     if settings.auth_mode != "demo" or settings.auth_secret is None:
         raise AuthDisabledError()
+    store = get_advisor_static_dependencies(request).imported_record_store
     return AuthService(
         accounts=load_demo_accounts(str(settings.demo_accounts_path)),
         secret=settings.auth_secret.get_secret_value(),
+        has_confirmed_import=store.has_active if store is not None else None,
     )
 
 
@@ -193,6 +197,19 @@ def get_current_student_id(request: Request) -> str:
     return settings.dev_student_id
 
 
+def get_expected_university_id(request: Request) -> str | None:
+    """Demo mode: the signed-in student's university code (from the token only).
+
+    A pasted SIS profile must belong to that account.  ``AUTH_MODE=off`` has no
+    account, so there is nothing to compare against.
+    """
+
+    if get_settings().auth_mode != "demo":
+        return None
+    account = get_current_account(request, get_auth_service(request))
+    return account.account_id if account.role == "student" else None
+
+
 def get_current_advisor(
     account: Annotated[DemoAccount, Depends(get_current_account)],
 ) -> DemoAccount:
@@ -217,6 +234,20 @@ def get_student_summary_service(
         ),
     )
 
+
+def get_sis_import_service(
+    static_dependencies: AdvisorStaticDependenciesDependency,
+) -> SisImportService:
+    store = static_dependencies.imported_record_store
+    if store is None:
+        raise RecordStoreUnavailableError()
+    return SisImportService(
+        catalog=AcademicDataCatalog(static_dependencies.academic_data), store=store
+    )
+
+
+SisImportServiceDependency = Annotated[SisImportService, Depends(get_sis_import_service)]
+ExpectedUniversityIdDependency = Annotated[str | None, Depends(get_expected_university_id)]
 
 StudentSummaryServiceDependency = Annotated[
     StudentSummaryService, Depends(get_student_summary_service)

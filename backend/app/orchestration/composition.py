@@ -26,6 +26,12 @@ from app.planning.repositories.adapters.student_json_repository import (
     JsonStudentRepository,
 )
 from app.planning.repositories.student_repository import StudentRepository
+from app.sis_import.repository import ImportedRecordStudentRepository
+from app.sis_import.store import (
+    ImportedRecordStore,
+    InMemoryImportedRecordStore,
+    SqlImportedRecordStore,
+)
 from app.planning.rules.evaluator import RuleEvaluator
 from app.planning.semester.service import SemesterValidator
 from app.services.llm_service import LLMService
@@ -52,6 +58,7 @@ class AdvisorStaticDependencies:
     planning_service: PlanningService
     student_repository: StudentRepository
     academic_data: JsonAcademicDataAdapter
+    imported_record_store: ImportedRecordStore | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -124,11 +131,24 @@ def build_advisor_static_dependencies(
         semester_validator=SemesterValidator(eligibility_service),
     )
 
+    record_store = _build_record_store(settings)
     return AdvisorStaticDependencies(
         planning_service=PlanningService(planning_engine),
-        student_repository=JsonStudentRepository(settings.student_data_path),
+        # A confirmed SIS import wins; students without one use the JSON fixtures.
+        student_repository=ImportedRecordStudentRepository(
+            JsonStudentRepository(settings.student_data_path), record_store
+        ),
         academic_data=academic_data,
+        imported_record_store=record_store,
     )
+
+
+def _build_record_store(settings: Settings) -> ImportedRecordStore:
+    if settings.student_record_store_backend == "postgres":
+        from app.db.session import get_session_factory
+
+        return SqlImportedRecordStore(get_session_factory())
+    return InMemoryImportedRecordStore()
 
 
 def build_advisor_application(
