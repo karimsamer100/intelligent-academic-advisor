@@ -577,3 +577,113 @@ def test_safe_model_conversation_is_displayed_without_academic_facts() -> None:
 
     assert rendered.supplementary_explanation is not None
     assert rendered.text == "Hello! I can help with advising."
+
+
+# ---------------------------------------------------------------- grouped audit lines
+_AUDIT_QUESTIONS = {
+    "en": "Run my degree audit please.",
+    "ar": "هل أستطيع تسجيل CSE221؟ اشرح نتيجة التخطيط مع الحفاظ على أي عدم يقين.",
+    "eg": "اعمل مراجعة تخرج لسجلي الدراسي ووضّح لي عدد الساعات المكتملة والمتطلبات المتبقية وأي قيود.",
+}
+
+
+def _audit_facts(specs, course_codes=None) -> AdvisorAcademicFacts:
+    from app.orchestration.facts import (
+        AdvisorDegreeAuditFacts,
+        AdvisorRequirementFacts,
+        AdvisorRequirementSummary,
+    )
+
+    codes = course_codes or {}
+    details = [
+        AdvisorRequirementFacts(
+            id=f"REQ23-{n:03d}",
+            outcome=outcome,
+            requires_human_review=review,
+            course_code=codes.get(n),
+        )
+        for n, (outcome, review) in enumerate(specs, 1)
+    ]
+    return AdvisorAcademicFacts(
+        degree_audit=[
+            AdvisorDegreeAuditFacts(
+                call_id="audit-1",
+                status="HUMAN_REVIEW_REQUIRED",
+                requirement_set_status="COMPLETE",
+                authoritative=False,
+                requires_human_review=True,
+                credits={"completed": 84, "remaining": 60},
+                requirements=AdvisorRequirementSummary(
+                    satisfied_count=0, total_count=len(details), details=details
+                ),
+            )
+        ]
+    )
+
+
+@pytest.mark.parametrize(
+    ("lang", "group_line", "course_line"),
+    [
+        (
+            "en",
+            "8 modeled requirements are indeterminate; an academic advisor needs to review them.",
+            "Requirement CSE141: Indeterminate; human review is required.",
+        ),
+        (
+            "ar",
+            "8 من المتطلبات المحسوبة نتيجتها غير محدد، وتحتاج إلى مراجعة من المرشد الأكاديمي.",
+            "المتطلب CSE141: غير محدد؛ يتطلب مراجعة بشرية.",
+        ),
+        (
+            "eg",
+            "8 من المتطلبات المحسوبة نتيجتها مش محدد، ومحتاجة مراجعة من المرشد الأكاديمي.",
+            "المتطلب CSE141: مش محدد؛ محتاج مراجعة بشرية.",
+        ),
+    ],
+)
+def test_degree_audit_groups_course_less_requirement_lines(
+    lang: str, group_line: str, course_line: str
+) -> None:
+    facts = _audit_facts([("INDETERMINATE", True)] * 9, course_codes={9: "CSE141"})
+    rendered = render_advisor_response(facts, question=_AUDIT_QUESTIONS[lang])
+    lines = [line.strip() for line in rendered.text.splitlines()]
+
+    assert lines.count(group_line) == 1
+    assert lines.count(course_line) == 1
+    assert "REQ23-" not in rendered.text and "REQ18-" not in rendered.text
+    verdict = rendered.verdicts[0]
+    assert verdict.requirement_ids == [f"REQ23-{n:03d}" for n in range(1, 10)]
+
+
+def test_degree_audit_mixed_outcomes_make_one_line_per_group_in_stable_order() -> None:
+    facts = _audit_facts(
+        [("INDETERMINATE", True)] * 3 + [("UNSATISFIED", False)] * 2
+    )
+    text = render_advisor_response(facts, question=_AUDIT_QUESTIONS["en"]).text
+    first = "3 modeled requirements are indeterminate; an academic advisor needs to review them."
+    second = "2 modeled requirements are unsatisfied."
+
+    lines = [line.strip() for line in text.splitlines()]
+    assert lines.count(first) == 1
+    assert lines.count(second) == 1
+    assert text.index(first) < text.index(second)
+    assert "REQ23-" not in text
+
+
+@pytest.mark.parametrize(
+    ("lang", "line"),
+    [
+        ("en", "1 modeled requirement is indeterminate; an academic advisor needs to review it."),
+        ("ar", "1 من المتطلبات المحسوبة نتيجتها غير محدد، وتحتاج إلى مراجعة من المرشد الأكاديمي."),
+    ],
+)
+def test_degree_audit_single_course_less_requirement_has_count_one_and_no_id(
+    lang: str, line: str
+) -> None:
+    facts = _audit_facts([("INDETERMINATE", True)])
+    rendered = render_advisor_response(facts, question=_AUDIT_QUESTIONS[lang])
+
+    lines = [item.strip() for item in rendered.text.splitlines()]
+    assert lines.count(line) == 1
+    assert "REQ23-" not in rendered.text
+    assert rendered.verdicts[0].requirement_ids == ["REQ23-001"]

@@ -612,17 +612,80 @@ def _audit_with_ids():
     )
 
 
-@pytest.mark.parametrize("register", ["ARABIC", "EGYPTIAN_ARABIC"])
+def _audit_requirements(specs, course_codes=()):
+    """Degree audit whose requirements are ``specs`` = [(outcome, review), ...].
+
+    ``course_codes`` maps requirement index -> course code.
+    """
+
+    from app.orchestration.facts import (
+        AdvisorDegreeAuditFacts, AdvisorRequirementFacts, AdvisorRequirementSummary,
+    )
+
+    codes = dict(course_codes)
+    details = [
+        AdvisorRequirementFacts(
+            id=f"REQ23-{n:03d}", outcome=outcome, requires_human_review=review,
+            course_code=codes.get(n - 1),
+        )
+        for n, (outcome, review) in enumerate(specs, 1)
+    ]
+    return AdvisorDegreeAuditFacts(
+        call_id="a1", status="HUMAN_REVIEW_REQUIRED", requirement_set_status="COMPLETE",
+        authoritative=False, requires_human_review=True,
+        credits={"completed": 84, "remaining": 60},
+        requirements=AdvisorRequirementSummary(
+            satisfied_count=0, total_count=len(details), details=details
+        ),
+    )
+
+
+def _audit_eight_plus_course():
+    return _audit_requirements(
+        [("INDETERMINATE", True)] * 9, course_codes={8: "CSE141"}
+    )
+
+
+_GROUP_MARKERS = {
+    "ENGLISH": "modeled requirements are indeterminate",
+    "ARABIC": "8 من المتطلبات المحسوبة نتيجتها غير محدد",
+    "EGYPTIAN_ARABIC": "8 من المتطلبات المحسوبة نتيجتها مش محدد",
+}
+
+
+@pytest.mark.parametrize("register", ["ENGLISH", "ARABIC", "EGYPTIAN_ARABIC"])
 @pytest.mark.parametrize("variant", [0, -1])
-def test_arabic_audit_keeps_every_requirement_id(register: str, variant: int) -> None:
-    facts = facts_for(_audit_with_ids())
+def test_degree_audit_groups_course_less_requirements(register: str, variant: int) -> None:
+    facts = facts_for(_audit_eight_plus_course())
     inputs = prepare(facts, register)
     out = compose_from_plan_text(plan_json(inputs, variant=variant), inputs, facts)
-    for n in range(1, 11):
-        assert f"REQ23-{n:03d}" in out.text
+    assert "REQ23-" not in out.text and "REQ18-" not in out.text
+    group_lines = [a for a in inputs.atoms if a.kind == "requirement_group"]
+    course_lines = [a for a in inputs.atoms if a.kind == "requirement_detail"]
+    assert len(group_lines) == 1 and len(course_lines) == 1
+    assert group_lines[0].identifiers == frozenset()
+    assert "CSE141" in out.text
+    assert out.text.count("8") >= 1
+    if variant == 0:
+        assert _GROUP_MARKERS[register] in out.text
     assert "أحد المتطلبات" not in out.text
-    lines = [l for l in out.text.splitlines() if "REQ23-" in l]
-    assert len(lines) == len(set(lines)) == 10  # distinguishable lines
+
+
+@pytest.mark.parametrize("register", ["ARABIC", "EGYPTIAN_ARABIC"])
+def test_arabic_audit_mixed_outcomes_group_in_stable_order(register: str) -> None:
+    facts = facts_for(
+        _audit_requirements(
+            [("INDETERMINATE", True)] * 3 + [("UNSATISFIED", False)] * 2
+        )
+    )
+    inputs = prepare(facts, register)
+    groups = [a for a in inputs.atoms if a.kind == "requirement_group"]
+    assert [a.atom_id.rsplit(".", 1)[-1] for a in groups] == ["0", "1"]
+    out = compose_from_plan_text(plan_json(inputs, variant=0), inputs, facts)
+    assert "REQ23-" not in out.text
+    first = out.text.index("3 من المتطلبات")
+    second = out.text.index("2 من المتطلبات")
+    assert first < second
 
 
 @pytest.mark.parametrize("register", ["ARABIC", "EGYPTIAN_ARABIC"])
@@ -643,7 +706,7 @@ def test_arabic_course_info_keeps_catalog_name(register: str) -> None:
     "stray", ["Blocked", "Unsatisfied", "completed", "Eligible", "Forged Course Name"]
 )
 def test_stray_latin_still_fails_tone_lint_in_arabic(monkeypatch, stray: str) -> None:
-    facts = facts_for(_audit_with_ids())
+    facts = facts_for(_audit_eight_plus_course())
     real = composer_module.build_atoms
 
     def leaky(f, register):
@@ -676,13 +739,13 @@ def test_unmapped_enum_label_in_arabic_requirement_fails_closed() -> None:
 
 
 def test_identifier_exemption_is_limited_to_its_own_atom_span(monkeypatch) -> None:
-    facts = facts_for(_audit_with_ids())
+    facts = facts_for(_audit_eight_plus_course())
     real = composer_module.build_atoms
 
     def swap(f, register):
         built = real(f, register)
-        reqs = [a for a in built if a.kind == "requirement_detail"]
-        # REQ23-002's id leaks into the first requirement's sentence.
+        reqs = [a for a in built if a.kind == "requirement_group"]
+        # A requirement id leaks into the grouped requirement sentence.
         object.__setattr__(reqs[0], "variants", {k: v + " REQ23-002" for k, v in reqs[0].variants.items()})
         return built
 

@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from collections.abc import Iterable
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any, Literal
@@ -372,6 +373,56 @@ def _labels(value: str) -> tuple[str, str, str]:
     if arabic is None:
         return english, f"قيمة غير مصنفة ({key})", f"قيمة مش متصنفة ({key})"
     return english, arabic[0], arabic[1]
+
+
+def _group_requirements_without_course(
+    details: Iterable[Any],
+) -> list[tuple[str, bool, int]]:
+    """Group course-less requirement details as (outcome, needs_review, count).
+
+    Groups keep the order of their first appearance so output is stable.  Raw
+    requirement IDs are deliberately dropped here; they stay available in the
+    structured ``requirement_ids`` field.
+    """
+
+    groups: dict[tuple[str, bool], int] = {}
+    for detail in details:
+        if detail.course_code:
+            continue
+        key = (detail.outcome, bool(detail.requires_human_review))
+        groups[key] = groups.get(key, 0) + 1
+    return [(outcome, review, count) for (outcome, review), count in groups.items()]
+
+
+def _requirement_group_variants(
+    outcome: str, review: bool, count: int
+) -> tuple[tuple[str, str], tuple[str, str], tuple[str, str]]:
+    """Two (primary, alternate) wordings each for EN, MSA and Egyptian Arabic."""
+
+    en, ar, eg = _labels(outcome)
+    en = en.lower()
+    noun = "requirement is" if count == 1 else "requirements are"
+    pronoun = "it" if count == 1 else "them"
+    en_tail = f"; an academic advisor needs to review {pronoun}" if review else ""
+    en_alt_tail = "; advisor review is needed" if review else ""
+    ar_tail = "، وتحتاج إلى مراجعة من المرشد الأكاديمي" if review else ""
+    eg_tail = "، ومحتاجة مراجعة من المرشد الأكاديمي" if review else ""
+    ar_alt_tail = "، وتحتاج إلى مراجعة من المرشد الأكاديمي" if review else ""
+    eg_alt_tail = "، ومحتاجة مراجعة من المرشد الأكاديمي" if review else ""
+    return (
+        (
+            f"{count} modeled {noun} {en}{en_tail}.",
+            f"Modeled requirements with outcome {en}: {count}{en_alt_tail}.",
+        ),
+        (
+            f"{count} من المتطلبات المحسوبة نتيجتها {ar}{ar_tail}.",
+            f"عدد المتطلبات المحسوبة التي نتيجتها {ar}: {count}{ar_alt_tail}.",
+        ),
+        (
+            f"{count} من المتطلبات المحسوبة نتيجتها {eg}{eg_tail}.",
+            f"عدد المتطلبات المحسوبة اللي نتيجتها {eg}: {count}{eg_alt_tail}.",
+        ),
+    )
 
 
 def detect_response_language(question: str) -> ResponseLanguage:
@@ -804,8 +855,10 @@ def _render_degree_audit(
     for course_code in fact.mandatory_missing_courses:
         details.append(_missing_course_detail(course_code, language))
     for detail in requirements.details:
+        if not detail.course_code:
+            continue
         wording_en, wording_ar, wording_eg = _labels(detail.outcome)
-        subject = detail.course_code or detail.id
+        subject = detail.course_code
         needs_review = detail.requires_human_review
         details.append(
             _localized(
@@ -822,6 +875,13 @@ def _render_degree_audit(
                 + ".",
             )
         )
+    for outcome, review, count in _group_requirements_without_course(
+        requirements.details
+    ):
+        (en_text, _), (ar_text, _), (eg_text, _) = _requirement_group_variants(
+            outcome, review, count
+        )
+        details.append(_localized(language, en_text, ar_text, eg_text))
     for warning in fact.warnings:
         details.append(_warning_detail(warning, language))
     if fact.requirement_set_status != "COMPLETE":

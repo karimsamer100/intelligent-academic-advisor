@@ -33,7 +33,9 @@ from app.orchestration.verdicts import (
     _basket_headline,
     _eligibility_headline,
     _eligibility_kind_values,
+    _group_requirements_without_course,
     _labels,
+    _requirement_group_variants,
     _mapping_list,
     _string_value,
 )
@@ -1078,9 +1080,11 @@ def _degree_audit_atoms(
             )
         )
     for i, detail in enumerate(summary.details):
+        if not detail.course_code:
+            continue
         en, ar, eg = _labels(detail.outcome)
         review = detail.requires_human_review
-        subject = detail.course_code or detail.id
+        subject = detail.course_code
         en_text = f"Requirement {subject}: {en}" + ("; human review is required" if review else "") + "."
         en_alt = f"{subject} — {en}" + (" (human review required)" if review else "") + "."
         ar_subject = f"المتطلب {subject}"
@@ -1098,7 +1102,21 @@ def _degree_audit_atoms(
                     (f"{ar_subject}: {eg}" + ("؛ محتاج مراجعة بشرية" if review else "") + ".", eg_alt),
                 ),
                 {"id": detail.id, "course_code": detail.course_code},
-                identifiers=(detail.id,) if not detail.course_code else (),
+            )
+        )
+    # Course-less requirements are summarised per (outcome, review) group; no
+    # internal requirement ID is shown (they remain in ``requirement_ids``).
+    for j, (outcome, review, count) in enumerate(
+        _group_requirements_without_course(summary.details)
+    ):
+        en_v, ar_v, eg_v = _requirement_group_variants(outcome, review, count)
+        atoms.append(
+            _atom(
+                f"{base}.reqgroup.{j}",
+                f"{path}.requirements",
+                "requirement_group",
+                _v(reg, en_v, ar_v, eg_v),
+                {"count": count},
             )
         )
     for i, warning in enumerate(fact.warnings):

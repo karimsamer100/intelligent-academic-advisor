@@ -174,11 +174,12 @@ def test_arabic_degree_audit_has_no_leaked_english_labels(question: str) -> None
     assert _leaked_latin(text) == [], text
     for leaked in ("completed", "required", "remaining", "Unsatisfied", "Indeterminate", "Satisfied"):
         assert leaked not in text
-    for identifier in ("REQ23-001", "REQ23-002", "REQ23-003", "CSE141"):
-        assert identifier in text
+    assert "CSE141" in text
+    for internal_id in ("REQ23-001", "REQ23-002", "REQ23-003"):
+        assert internal_id not in text
     for number in ("12", "144", "132"):
         assert number in text
-    assert "مراجعة بشرية" in text
+    assert "مراجعة من المرشد الأكاديمي" in text
 
 
 @pytest.mark.parametrize(
@@ -188,13 +189,13 @@ def test_arabic_degree_audit_has_no_leaked_english_labels(question: str) -> None
             EGYPTIAN_QUESTION,
             ResponseLanguage.EGYPTIAN_ARABIC,
             "الساعات المحسوبة: المكتملة 12، المطلوبة 144، المتبقية 132.",
-            "المتطلب REQ23-003: مش محدد؛ محتاج مراجعة بشرية.",
+            "1 من المتطلبات المحسوبة نتيجتها مش محدد، ومحتاجة مراجعة من المرشد الأكاديمي.",
         ),
         (
             ARABIC_QUESTION,
             ResponseLanguage.ARABIC,
             "الساعات المحسوبة: المكتملة 12، المطلوبة 144، المتبقية 132.",
-            "المتطلب REQ23-003: غير محدد؛ يتطلب مراجعة بشرية.",
+            "1 من المتطلبات المحسوبة نتيجتها غير محدد، وتحتاج إلى مراجعة من المرشد الأكاديمي.",
         ),
     ],
 )
@@ -250,8 +251,12 @@ def test_english_rendering_is_unchanged() -> None:
     assert "Planning reason: Unapproved rule." in text
     assert "Planning reason: Already completed." in text
     assert "Modeled credits: completed 12, required 144, remaining 132." in text
-    assert "Requirement REQ23-001: Unsatisfied." in text
-    assert "Requirement REQ23-003: Indeterminate; human review is required." in text
+    assert "1 modeled requirement is unsatisfied." in text
+    assert (
+        "1 modeled requirement is indeterminate; an academic advisor needs to review it."
+        in text
+    )
+    assert "REQ23-" not in text
     assert "Prerequisite information is unknown; absence is not established." in text
     assert "Corequisite information is unavailable; absence is not established." in text
     assert "The structured record reports approval state: Blocked." in text
