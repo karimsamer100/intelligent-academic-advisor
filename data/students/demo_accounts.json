@@ -1,0 +1,55 @@
+{
+  "_comment": "Synthetic demo accounts only. Password hashes (scrypt), no plain passwords.",
+  "students": [
+    {
+      "account_id": "99P0001",
+      "student_id": "DEMO-STUDENT-001",
+      "display_name": "Demo Student One",
+      "first_name": "Demo",
+      "password_hash": "scrypt$16384$8$1$etQ2GQFmLbAMDo20vS0yWQ==$5BqfMez1NH+yQ35QSWt1Ge7Jilz+8eBlO89b3eyCEzrSLKz8F7nmkNnweQ905nrzaENaBd/FPSlUidUL0rugGA=="
+    },
+    {
+      "account_id": "99P0002",
+      "student_id": "DEMO-STUDENT-002",
+      "display_name": "Demo Student Two",
+      "first_name": "Demo",
+      "password_hash": "scrypt$16384$8$1$YY+57oUOgOrjVXI0tr/1Hg==$/iLmLp2joaXdo1F/AS/37Qx+Q6vM8OF5GIJIqymZUo+Wyia0Y7K3iFKJrrGqnd0+l9Vfu/tzURA4qX8ZzH/lPQ=="
+    },
+    {
+      "account_id": "99P0003",
+      "student_id": "DEMO-STUDENT-003",
+      "display_name": "Demo Student Three",
+      "first_name": "Demo",
+      "password_hash": "scrypt$16384$8$1$AKZezwYpARo9Een5gMHIxQ==$pSVaTZje7R6U1IhdCcbGm1aYGvTMmLI9rq3CZyQ0uhw9mQVt4B8PXvFIQ2R3E8j9e+r48ZCPXsHdjVPFrSanFQ=="
+    },
+    {
+      "account_id": "99P0004",
+      "student_id": "DEMO-STUDENT-004",
+      "display_name": "Demo Student Four",
+      "first_name": "Demo",
+      "password_hash": "scrypt$16384$8$1$qgEVZPW4zxQdTHQ/KK9j7w==$Bo5zgqJunZ9R7blBzeOctd6EUETZSqwUUjwG1QPN1FHclhhcMhpqQB0Ji+49T/JxDsWes41/ozcxbwo3kOhTeA=="
+    }
+  ],
+  "advisors": [
+    {
+      "account_id": "ST-0217",
+      "display_name": "Dr. Demo Advisor One",
+      "first_name": "Demo",
+      "assigned_student_ids": [
+        "DEMO-STUDENT-001",
+        "DEMO-STUDENT-002"
+      ],
+      "password_hash": "scrypt$16384$8$1$xlQa14QKpbDgVooTZNoHqA==$RDVsRDLwjT1ObW3ixsgpMb5SkdrLLISOHc/IrengfOWKjaDD7X6E1H22Ca4fSSBWSMXn3S94AV8Zswnd/QaCeQ=="
+    },
+    {
+      "account_id": "ST-0342",
+      "display_name": "Dr. Demo Advisor Two",
+      "first_name": "Demo",
+      "assigned_student_ids": [
+        "DEMO-STUDENT-003",
+        "DEMO-STUDENT-004"
+      ],
+      "password_hash": "scrypt$16384$8$1$TX4LXu9sjbjBjY/jircP8w==$/rdHbRpAlZ1pf21XcI9Kd4ZCA//6xmx8hb9jcPFMyrd5T1wxDcKMpxLRAWAfoqI5UYDsgziyXknpEvJQxgTQ2g=="
+    }
+  ]
+}

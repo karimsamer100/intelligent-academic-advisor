@@ -96,7 +96,8 @@ def create_app() -> FastAPI:
         allow_origins=origins,
         allow_credentials="*" not in origins,
         allow_methods=["*"],
-        allow_headers=["*"],
+        # Browsers do not cover Authorization with the "*" wildcard.
+        allow_headers=["Authorization", "Content-Type", "Accept", "X-Request-ID"],
         expose_headers=["X-Request-ID"],
     )
 

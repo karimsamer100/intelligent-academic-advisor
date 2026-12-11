@@ -123,6 +123,14 @@ class Settings(BaseSettings):
     # it never falls back to memory.
     chat_session_store_backend: Literal["memory", "postgres"] = "memory"
 
+    # --- demo sign-in (G1) ---------------------------------------------------
+    # "off" (default): today's behavior, the identity is DEV_STUDENT_ID.
+    # "demo": identity comes from a signed Bearer token issued by /auth/sign-in
+    # for the fake accounts in DEMO_ACCOUNTS_PATH.  AUTH_SECRET is then required.
+    auth_mode: Literal["off", "demo"] = "off"
+    auth_secret: SecretStr | None = None
+    demo_accounts_path: Path = _REPO_ROOT / "data" / "students" / "demo_accounts.json"
+
     # --- optional B8 advisor policy ---------------------------------------
     # All values are unset by default so current application behavior is
     # preserved until an owner-approved policy is explicitly configured.
@@ -197,6 +205,30 @@ class Settings(BaseSettings):
         if value is None or (isinstance(value, str) and not value.strip()):
             return None
         return value.strip() if isinstance(value, str) else value
+
+    @field_validator("auth_mode", mode="before")
+    @classmethod
+    def _normalize_auth_mode(cls, value: Any) -> Any:
+        if isinstance(value, str):
+            return value.strip().lower() or "off"
+        return value
+
+    @field_validator("auth_secret", mode="before")
+    @classmethod
+    def _blank_auth_secret_is_none(cls, value: Any) -> Any:
+        if value is None or (isinstance(value, str) and not value.strip()):
+            return None
+        return value.strip() if isinstance(value, str) else value
+
+    @model_validator(mode="after")
+    def _require_auth_secret_in_demo(self) -> "Settings":
+        if self.auth_mode == "demo":
+            if self.auth_secret is None or len(self.auth_secret.get_secret_value()) < 32:
+                raise ValueError(
+                    "AUTH_MODE=demo requires AUTH_SECRET of at least 32 characters "
+                    "(set it in the local .env, never commit it)."
+                )
+        return self
 
     @field_validator("llm_provider", mode="before")
     @classmethod

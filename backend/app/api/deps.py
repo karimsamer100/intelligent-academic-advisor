@@ -30,6 +30,14 @@ from app.services.chat_service import (
     ChatService,
     UsageRecordingProvider,
 )
+from app.services.auth_service import (
+    AuthDisabledError,
+    AuthenticationError,
+    AuthService,
+    DemoAccount,
+    ForbiddenRoleError,
+    load_demo_accounts,
+)
 from app.services.llm_service import LLMService
 from app.services.student_summary_service import StudentSummaryService
 from app.tools.degree_audit import DegreeAuditTool
@@ -133,14 +141,50 @@ AdvisorOrchestratorDependency = Annotated[
 _DEV_IDENTITY_ENVIRONMENTS = frozenset({"development", "test"})
 
 
-def get_current_student_id() -> str:
-    """Backend-bound student identity for chat (dev-only until auth exists).
+def get_auth_service(request: Request) -> AuthService:
+    """Demo-mode auth service; ``AUTH_MODE=off`` has no auth endpoints."""
 
-    Fails closed outside development/test or when no identity is configured.
-    The identity is never read from the request.
+    settings = get_settings()
+    if settings.auth_mode != "demo" or settings.auth_secret is None:
+        raise AuthDisabledError()
+    return AuthService(
+        accounts=load_demo_accounts(str(settings.demo_accounts_path)),
+        secret=settings.auth_secret.get_secret_value(),
+    )
+
+
+AuthServiceDependency = Annotated[AuthService, Depends(get_auth_service)]
+
+
+def _bearer_token(request: Request) -> str:
+    header = request.headers.get("authorization", "")
+    scheme, _, token = header.partition(" ")
+    if scheme.lower() != "bearer" or not token.strip():
+        raise AuthenticationError()
+    return token.strip()
+
+
+def get_current_account(request: Request, auth: AuthServiceDependency) -> DemoAccount:
+    """Authenticated demo account from the Bearer token (never from the body)."""
+
+    return auth.authenticate(_bearer_token(request))
+
+
+def get_current_student_id(request: Request) -> str:
+    """Backend-bound student identity.
+
+    ``AUTH_MODE=off``: dev-only ``DEV_STUDENT_ID`` (fails closed outside
+    development/test or when unset).  ``AUTH_MODE=demo``: the student bound to
+    the Bearer token; advisor tokens are refused.  Never read from the request
+    body or query.
     """
 
     settings = get_settings()
+    if settings.auth_mode == "demo":
+        account = get_current_account(request, get_auth_service(request))
+        if account.role != "student" or account.student_id is None:
+            raise ForbiddenRoleError()
+        return account.student_id
     if (
         settings.app_env not in _DEV_IDENTITY_ENVIRONMENTS
         or settings.dev_student_id is None
@@ -149,6 +193,15 @@ def get_current_student_id() -> str:
     return settings.dev_student_id
 
 
+def get_current_advisor(
+    account: Annotated[DemoAccount, Depends(get_current_account)],
+) -> DemoAccount:
+    if account.role != "advisor":
+        raise ForbiddenRoleError()
+    return account
+
+
+CurrentAdvisorDependency = Annotated[DemoAccount, Depends(get_current_advisor)]
 CurrentStudentIdDependency = Annotated[str, Depends(get_current_student_id)]
 
 
