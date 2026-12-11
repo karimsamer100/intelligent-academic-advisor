@@ -35,25 +35,9 @@ from app.orchestration.atoms import (
 from app.orchestration.facts import AdvisorAcademicFacts
 from app.orchestration.verdicts import (
     ResponseLanguage,
-    _approval_detail,
-    _authoritative_detail,
-    _basket_offering_notice,
-    _basket_rules_incomplete_detail,
-    _citation_detail,
-    _deduplicate,
-    _eligibility_coverage_details,
-    _eligibility_rules_incomplete_detail,
-    _human_review_notice,
-    _load_unvalidated_notice,
-    _non_authoritative_detail,
-    _not_registration_approval_detail,
-    _planning_citations,
-    _requirement_set_incomplete_detail,
-    _single_citation_state,
-    _source_verified_not_approved_detail,
-    _string_value,
-    _truncated_detail,
+    build_governance_lines,
     detect_response_language,
+    governance_flags_from_facts,
 )
 
 COMPOSABLE_TOOLS: frozenset[str] = frozenset(
@@ -386,80 +370,15 @@ def allowed_follow_ups(register: str, profile: OutcomeProfile) -> list[str]:
 # Mandatory footer (existing deterministic verdict functions only)
 # --------------------------------------------------------------------------
 def build_footer_lines(facts: AdvisorAcademicFacts, register: str) -> list[str]:
-    """Fixed, ordered caveats.  Neither the model nor a move can alter them."""
+    """Fixed governance lines (max 3).  Neither the model nor a move can alter them.
 
-    lang = ResponseLanguage(register)
-    lines: list[str] = []
+    Shares ``build_governance_lines`` with the template renderer so both modes
+    disclose from one source of truth.
+    """
 
-    def provenance(authoritative: bool | None, citations: list[Any]) -> None:
-        if authoritative is False:
-            lines.append(_non_authoritative_detail(lang))
-        elif authoritative is True:
-            lines.append(_authoritative_detail(lang))
-        rendered = _planning_citations(citations)
-        state = _single_citation_state(rendered, "approval_status")
-        if state == "SOURCE_VERIFIED":
-            lines.append(_source_verified_not_approved_detail(lang))
-        elif state:
-            lines.append(_approval_detail(state, lang))
-        detail = _citation_detail(rendered, lang)
-        if detail:
-            lines.append(detail)
-
-    for fact in facts.eligibility:
-        if fact.rule_set_status != "COMPLETE":
-            lines.append(_eligibility_rules_incomplete_detail(lang))
-        coverage_lines, _ = _eligibility_coverage_details(fact.rule_coverage, lang)
-        lines.extend(coverage_lines)
-        if fact.requires_human_review:
-            lines.append(_human_review_notice(lang))
-        provenance(fact.authoritative, fact.citations)
-    for fact in facts.course_information:
-        approval = _string_value(fact.course.get("approval_status"))
-        if fact.authoritative is False:
-            lines.append(_non_authoritative_detail(lang))
-        elif fact.authoritative is True:
-            lines.append(_authoritative_detail(lang))
-        if approval == "SOURCE_VERIFIED":
-            lines.append(_source_verified_not_approved_detail(lang))
-        elif approval:
-            lines.append(_approval_detail(approval, lang))
-        detail = _citation_detail(_planning_citations(fact.course_provenance), lang)
-        if detail:
-            lines.append(detail)
-    for fact in facts.degree_audit:
-        if fact.requirement_set_status != "COMPLETE":
-            lines.append(_requirement_set_incomplete_detail(lang))
-        if fact.requires_human_review:
-            lines.append(_human_review_notice(lang))
-        if fact.requirements.details_truncated:
-            lines.append(_truncated_detail(lang))
-        provenance(fact.authoritative, fact.citations)
-    for fact in facts.semester_basket:
-        if fact.coverage.get("eligibility_rules", "UNKNOWN") != "COMPLETE":
-            lines.append(_basket_rules_incomplete_detail(lang))
-        if fact.requires_human_review:
-            lines.append(_human_review_notice(lang))
-        lines.append(_basket_offering_notice(lang))
-        if fact.load.policy_status != "AVAILABLE":
-            lines.append(_load_unvalidated_notice(lang))
-        if fact.authoritative is False:
-            lines.append(_non_authoritative_detail(lang))
-            lines.append(_not_registration_approval_detail(lang))
-        elif fact.authoritative is True:
-            lines.append(_authoritative_detail(lang))
-        rendered = _planning_citations(fact.citations)
-        state = _single_citation_state(rendered, "approval_status")
-        if state == "SOURCE_VERIFIED":
-            lines.append(_source_verified_not_approved_detail(lang))
-        elif state:
-            lines.append(_approval_detail(state, lang))
-        detail = _citation_detail(rendered, lang)
-        if detail:
-            lines.append(detail)
-        if fact.truncated:
-            lines.append(_truncated_detail(lang))
-    return _deduplicate(lines)
+    return build_governance_lines(
+        governance_flags_from_facts(facts), ResponseLanguage(register)
+    )
 
 
 # Indirection so tests can simulate a buggy footer assembly; verification

@@ -9,7 +9,7 @@ import pytest
 
 from app.orchestration.facts import build_advisor_academic_facts
 from app.orchestration.grounding import protect_advisor_text
-from app.orchestration.verdicts import render_verdicts
+from app.orchestration.verdicts import render_advisor_response, render_verdicts
 
 
 def _result(
@@ -191,13 +191,12 @@ def _eligibility_facts(result: dict[str, Any]):
 
 
 def test_eligibility_verdict_explains_unknown_prerequisite_coverage() -> None:
-    verdicts = render_verdicts(
-        _eligibility_facts(_eligibility_result("UNKNOWN")), question="Can I take CSE121?"
-    )
-    text = "\n".join(line for v in verdicts for line in (v.headline, *v.details))
+    facts = _eligibility_facts(_eligibility_result("UNKNOWN"))
+    verdicts = render_verdicts(facts, question="Can I take CSE121?")
+    text = render_advisor_response(facts, question="Can I take CSE121?").text
 
-    assert "prerequisite rule coverage for this course is unknown" in text.lower()
-    assert "not established" in text
+    assert "Not checked or incomplete:" in text
+    assert "prerequisite rule coverage (the absence of a prerequisite rule is not established)" in text
     assert "PREREQUISITES_COVERAGE_UNKNOWN" in verdicts[0].uncertainty
 
 

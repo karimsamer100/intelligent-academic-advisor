@@ -235,11 +235,11 @@ def test_english_rendering(mixed_response) -> None:
     assert "Planning says you are eligible to register for CSE243." in text
     assert "Planning says you are not eligible to register for CSE341." in text
     assert "CSE341: Requirement reported by Planning: course passed involving CSE242." in text
-    assert "credit-load limits are unavailable or not approved" in text
+    assert "the semester credit-load limits (unavailable or not approved, so the load was not validated)" in text
     assert "Proposed load: 8 credit hours across 3 courses." in text
-    assert "does not confirm that these courses are offered this semester" in text
-    assert "not final institutional approval" in text
-    assert "It is not a registration approval." in text
+    assert "Not checked or incomplete: whether these courses are offered this semester" in text
+    assert "non-authoritative modeled check" in text
+    assert "not a registration approval or final institutional approval" in text
 
 
 def test_msa_arabic_rendering_has_no_english_labels(mixed_response) -> None:
@@ -249,9 +249,9 @@ def test_msa_arabic_rendering_has_no_english_labels(mixed_response) -> None:
     assert "لا يمكن دراسة CSE243، CSE322، CSE341 معًا" in text
     assert "أنت مؤهل لتسجيل CSE243" in text
     assert "أنت غير مؤهل لتسجيل CSE341" in text
-    assert "حدود العبء الدراسي للفصل غير متاحة أو غير معتمدة" in text
-    assert "لا يؤكد طرح هذه المقررات" in text
-    assert "ليست موافقة مؤسسية نهائية" in text
+    assert "حدود العبء الدراسي للفصل (غير متاحة أو غير معتمدة" in text
+    assert "غير متحقق منه أو غير مكتمل: هل المقررات مطروحة في هذا الفصل" in text
+    assert "ولا موافقة مؤسسية نهائية" in text
     assert "ليست موافقة على التسجيل" in text
 
 
@@ -261,9 +261,9 @@ def test_egyptian_arabic_rendering_has_no_english_labels(mixed_response) -> None
     assert_no_english_leak(text)
     assert "مينفعش يتاخدوا مع بعض" in text
     assert "إنك مش مؤهل لتسجيل CSE341" in text
-    assert "حدود العبء الدراسي للترم مش متاحة أو مش معتمدة" in text
-    assert "مش بيأكد إن المقررات دي مطروحة" in text
-    assert "ومش موافقة على التسجيل" in text
+    assert "حدود العبء الدراسي للترم (مش متاحة أو مش معتمدة" in text
+    assert "اللي ماتشيكش أو ناقص: إن المقررات مطروحة الترم ده" in text
+    assert "مش موافقة على التسجيل ومش موافقة مؤسسية نهائية" in text
 
 
 @pytest.mark.parametrize(
@@ -289,7 +289,7 @@ def test_real_baskets_render_cleanly_in_all_languages(
 
     english = render_advisor_response(facts, question=EN)
     assert english.verdicts[0].kind is kind
-    assert "credit-load limits are unavailable or not approved" in english.text
+    assert "credit-load limits (unavailable or not approved" in english.text
     for question in (MSA, EGY):
         assert_no_english_leak(render_advisor_response(facts, question=question).text)
 
@@ -347,7 +347,7 @@ def test_resolved_load_limits_render_in_all_languages() -> None:
         "Credit-load check: 18 credit hours across 6 courses is within the modeled limit "
         "of 21 credit hours or 8 courses, whichever is greater." in english.text
     )
-    assert "does not confirm that these courses are offered" in english.text
+    assert "Not checked or incomplete: whether these courses are offered this semester" in english.text
     msa = render_advisor_response(facts, question=MSA).text
     assert "21 ساعة معتمدة أو 8 مقررات، أيهما أكبر" in msa
     assert_no_english_leak(msa)

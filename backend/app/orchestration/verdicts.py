@@ -508,6 +508,9 @@ def render_advisor_response(
     )
     text = _render_text(
         verdicts,
+        governance_lines=build_governance_lines(
+            governance_flags_from_facts(facts), language
+        ),
         language=language,
         failed_tool_names=failed_tool_names,
         tool_errors=tool_errors,
@@ -644,7 +647,6 @@ def _render_eligibility(
 
     if fact.rule_set_status != "COMPLETE":
         uncertainty.append(fact.rule_set_status)
-        details.append(_eligibility_rules_incomplete_detail(language))
     coverage_details, coverage_uncertainty = _eligibility_coverage_details(
         fact.rule_coverage, language
     )
@@ -652,16 +654,7 @@ def _render_eligibility(
     uncertainty.extend(coverage_uncertainty)
     if fact.eligible is None:
         uncertainty.append("ELIGIBILITY_UNRESOLVED")
-    if fact.authoritative is False:
-        details.append(_non_authoritative_detail(language))
-    elif fact.authoritative is True:
-        details.append(_authoritative_detail(language))
     approval_status = _single_citation_state(citations, "approval_status")
-    if approval_status == "SOURCE_VERIFIED":
-        details.append(_source_verified_not_approved_detail(language))
-    elif approval_status:
-        details.append(_approval_detail(approval_status, language))
-    _append_unique(details, _citation_detail(citations, language))
 
     if not course_code and not course_name:
         kind = RenderedVerdictKind.UNAVAILABLE
@@ -766,15 +759,6 @@ def _render_course_information(
 
     approval_status = _string_value(fact.course.get("approval_status"))
     verification_status = _string_value(fact.course.get("verification_status"))
-    if approval_status == "SOURCE_VERIFIED":
-        details.append(_source_verified_not_approved_detail(language))
-    elif approval_status:
-        details.append(_approval_detail(approval_status, language))
-    if fact.authoritative is False:
-        details.append(_non_authoritative_detail(language))
-    elif fact.authoritative is True:
-        details.append(_authoritative_detail(language))
-    _append_unique(details, _citation_detail(citations, language))
 
     kind = (
         RenderedVerdictKind.COURSE_INFORMATION
@@ -886,20 +870,10 @@ def _render_degree_audit(
         details.append(_warning_detail(warning, language))
     if fact.requirement_set_status != "COMPLETE":
         uncertainty.append(fact.requirement_set_status)
-        details.append(_requirement_set_incomplete_detail(language))
     if fact.requires_human_review:
         uncertainty.append("HUMAN_REVIEW_REQUIRED")
-    if fact.authoritative is False:
-        details.append(_non_authoritative_detail(language))
-    elif fact.authoritative is True:
-        details.append(_authoritative_detail(language))
     citations = _planning_citations(fact.citations)
     approval_status = _single_citation_state(citations, "approval_status")
-    if approval_status == "SOURCE_VERIFIED":
-        details.append(_source_verified_not_approved_detail(language))
-    elif approval_status:
-        details.append(_approval_detail(approval_status, language))
-    _append_unique(details, _citation_detail(citations, language))
     return RenderedVerdict(
         call_id=fact.call_id,
         source_tool="degree_audit",
@@ -969,29 +943,14 @@ def _render_semester_basket(
     eligibility_coverage = fact.coverage.get("eligibility_rules", "UNKNOWN")
     if eligibility_coverage != "COMPLETE":
         uncertainty.append(f"ELIGIBILITY_RULES_{eligibility_coverage}")
-        details.append(_basket_rules_incomplete_detail(language))
     if fact.requires_human_review:
         uncertainty.append("HUMAN_REVIEW_REQUIRED")
-        if kind is not RenderedVerdictKind.REQUIRES_HUMAN_REVIEW:
-            details.append(_human_review_notice(language))
     if fact.coverage.get("offering") != "AVAILABLE":
         uncertainty.append("OFFERING_UNAVAILABLE")
-    details.append(_basket_offering_notice(language))
-    if fact.authoritative is False:
-        details.append(_non_authoritative_detail(language))
-        details.append(_not_registration_approval_detail(language))
-    elif fact.authoritative is True:
-        details.append(_authoritative_detail(language))
     citations = _planning_citations(fact.citations)
     approval_status = _single_citation_state(citations, "approval_status")
-    if approval_status == "SOURCE_VERIFIED":
-        details.append(_source_verified_not_approved_detail(language))
-    elif approval_status:
-        details.append(_approval_detail(approval_status, language))
-    _append_unique(details, _citation_detail(citations, language))
     if fact.truncated:
         uncertainty.append("RESULT_TRUNCATED")
-        details.append(_truncated_detail(language))
     return RenderedVerdict(
         call_id=fact.call_id,
         source_tool="check_semester_basket",
@@ -1082,9 +1041,9 @@ def _basket_load_detail(
     if load.policy_status != "AVAILABLE":
         return _localized(
             language,
-            f"{_load_unvalidated_notice(ResponseLanguage.ENGLISH)} Proposed load: {proposed}.",
-            f"{_load_unvalidated_notice(ResponseLanguage.ARABIC)} العبء المقترح: {proposed}.",
-            f"{_load_unvalidated_notice(ResponseLanguage.EGYPTIAN_ARABIC)} العبء المقترح: {proposed}.",
+            f"Proposed load: {proposed}.",
+            f"العبء المقترح: {proposed}.",
+            f"العبء المقترح: {proposed}.",
         )
     limit_en = limit_ar = limit_eg = ""
     if load.max_credit_hours is not None and load.max_course_count is not None:
@@ -1433,6 +1392,7 @@ def _question_seeks_academic_information(question: str) -> bool:
 def _render_text(
     verdicts: tuple[RenderedVerdict, ...],
     *,
+    governance_lines: list[str],
     language: ResponseLanguage,
     failed_tool_names: tuple[str, ...],
     tool_errors: tuple[ToolErrorContext, ...],
@@ -1454,6 +1414,7 @@ def _render_text(
         for verdict in verdicts:
             lines.append(f"- {verdict.headline}")
             lines.extend(f"  {detail}" for detail in verdict.details)
+        lines.extend(governance_lines)
     elif (
         scope_boundary is not None
         and not tool_errors
@@ -1707,11 +1668,14 @@ def _prerequisite_details(
     return details, uncertainty
 
 
+_COVERAGE_GAP_STATUSES = frozenset({"UNKNOWN", "INCOMPLETE", "UNSUPPORTED"})
+
+
 def _eligibility_coverage_details(
     coverage: dict[str, str],
     language: ResponseLanguage,
 ) -> tuple[list[str], list[str]]:
-    """Explain rule-coverage gaps behind an eligibility result without inferring absence."""
+    """Confirm recorded no-rule coverage; coverage gaps go to the governance lines."""
 
     details: list[str] = []
     uncertainty: list[str] = []
@@ -1729,17 +1693,9 @@ def _eligibility_coverage_details(
                     f"{label_ar}: مفيش، بحسب مراجعة أكاديمية مسجلة للمصدر.",
                 )
             )
-        elif status in {"UNKNOWN", "INCOMPLETE", "UNSUPPORTED"}:
+        elif status in _COVERAGE_GAP_STATUSES:
+            # Disclosed once in the consolidated governance "not checked" line.
             uncertainty.append(f"{kind.upper()}_COVERAGE_{status}")
-            _, status_ar, status_eg = _labels(status)
-            details.append(
-                _localized(
-                    language,
-                    f"{label_en} rule coverage for this course is {status.lower()}; the absence of a {label_en.lower()} rule is not established.",
-                    f"تغطية قواعد {label_ar} لهذا المقرر {status_ar}؛ ولا يثبت ذلك عدم وجود قاعدة.",
-                    f"تغطية قواعد {label_ar} للمقرر ده {status_eg}؛ وده مش معناه إنه مفيش قاعدة.",
-                )
-            )
     return details, uncertainty
 
 
@@ -1898,96 +1854,6 @@ def _warning_detail(warning: str, language: ResponseLanguage) -> str:
     )
 
 
-def _eligibility_rules_incomplete_detail(language: ResponseLanguage) -> str:
-    return _localized(
-        language,
-        "The eligibility rule coverage is incomplete or unavailable; no missing rule is inferred.",
-        "تغطية قواعد الأهلية غير مكتملة أو غير متاحة؛ ولا يتم افتراض أي قاعدة مفقودة.",
-        "تغطية قواعد الأهلية ناقصة أو مش متاحة؛ ومش هنفترض قاعدة مش موجودة.",
-    )
-
-
-def _requirement_set_incomplete_detail(language: ResponseLanguage) -> str:
-    return _localized(
-        language,
-        "The requirement-set coverage is incomplete or unavailable; this is not a final graduation determination.",
-        "تغطية مجموعة المتطلبات غير مكتملة أو غير متاحة؛ وهذه ليست نتيجة تخرج نهائية.",
-        "بيانات مجموعة المتطلبات ناقصة أو مش متاحة؛ ودي مش نتيجة تخرج نهائية.",
-    )
-
-
-def _basket_rules_incomplete_detail(language: ResponseLanguage) -> str:
-    return _localized(
-        language,
-        "Eligibility rule coverage is incomplete or unavailable for at least one course; no missing rule is inferred.",
-        "تغطية قواعد الأهلية غير مكتملة أو غير متاحة لمقرر واحد على الأقل؛ ولا يتم افتراض أي قاعدة مفقودة.",
-        "تغطية قواعد الأهلية ناقصة أو مش متاحة لمقرر واحد على الأقل؛ ومش هنفترض قاعدة مش موجودة.",
-    )
-
-
-def _human_review_notice(language: ResponseLanguage) -> str:
-    return _localized(
-        language,
-        "At least one part of this result requires human or advisor review.",
-        "جزء واحد على الأقل من هذه النتيجة يتطلب مراجعة بشرية أو مراجعة من المرشد.",
-        "في جزء على الأقل من النتيجة دي محتاج مراجعة بشرية أو من المرشد.",
-    )
-
-
-def _basket_offering_notice(language: ResponseLanguage) -> str:
-    return _localized(
-        language,
-        "This check does not confirm that these courses are offered this semester or fit the timetable; course offering and timetable data are unavailable.",
-        "هذا الفحص لا يؤكد طرح هذه المقررات في هذا الفصل أو توافقها مع الجدول الدراسي؛ فبيانات طرح المقررات والجدول الدراسي غير متاحة.",
-        "الفحص ده مش بيأكد إن المقررات دي مطروحة الترم ده أو إنها مناسبة للجدول؛ بيانات طرح المقررات والجدول مش متاحة.",
-    )
-
-
-def _not_registration_approval_detail(language: ResponseLanguage) -> str:
-    return _localized(
-        language,
-        "It is not a registration approval.",
-        "وهي ليست موافقة على التسجيل.",
-        "ومش موافقة على التسجيل.",
-    )
-
-
-def _truncated_detail(language: ResponseLanguage) -> str:
-    return _localized(
-        language,
-        "Some details were shortened to fit the response limit.",
-        "تم اختصار بعض التفاصيل لتناسب حد الاستجابة.",
-        "اتختصرت شوية تفاصيل عشان تناسب حد الرد.",
-    )
-
-
-def _load_unvalidated_notice(language: ResponseLanguage) -> str:
-    return _localized(
-        language,
-        "Credit-load check: the semester credit-load limits are unavailable or not approved in the structured data, so the load was not validated and requires human review.",
-        "فحص العبء الدراسي: حدود العبء الدراسي للفصل غير متاحة أو غير معتمدة في البيانات المنظمة، لذلك لم يتم التحقق من العبء ويتطلب ذلك مراجعة بشرية.",
-        "فحص العبء الدراسي: حدود العبء الدراسي للترم مش متاحة أو مش معتمدة في البيانات المنظمة، فماتحققناش من العبء ومحتاج مراجعة بشرية.",
-    )
-
-
-def _non_authoritative_detail(language: ResponseLanguage) -> str:
-    return _localized(
-        language,
-        "This Planning result uses non-authoritative modeled data and is not final institutional approval.",
-        "نتيجة التخطيط مبنية على بيانات محسوبة غير سلطوية وليست موافقة مؤسسية نهائية.",
-        "نتيجة التخطيط مبنية على بيانات محسوبة مش نهائية ومش موافقة مؤسسية.",
-    )
-
-
-def _authoritative_detail(language: ResponseLanguage) -> str:
-    return _localized(
-        language,
-        "Planning marked this result authoritative.",
-        "محرك التخطيط علّم هذه النتيجة باعتبارها سلطوية.",
-        "محرك التخطيط معلّم النتيجة دي إنها سلطوية.",
-    )
-
-
 def _source_verified_not_approved_detail(language: ResponseLanguage) -> str:
     return _localized(
         language,
@@ -2004,20 +1870,6 @@ def _approval_detail(status: str, language: ResponseLanguage) -> str:
         f"The structured record reports approval state: {english}.",
         f"السجل المنظم يذكر حالة الموافقة: {arabic}.",
         f"السجل المنظم بيذكر حالة الموافقة: {egyptian}.",
-    )
-
-
-def _citation_detail(
-    citations: list[RenderedCitation],
-    language: ResponseLanguage,
-) -> str | None:
-    if not citations:
-        return None
-    return _localized(
-        language,
-        "Structured provenance is attached to this result.",
-        "بيانات مصدر النتيجة المنظمة مرفقة بهذه النتيجة.",
-        "بيانات مصدر النتيجة المنظمة مرفقة بالنتيجة دي.",
     )
 
 
@@ -2422,9 +2274,229 @@ def _humanize(value: str) -> str:
     return value.replace("_", " ").casefold().capitalize()
 
 
-def _append_unique(values: list[str], value: str | None) -> None:
-    if value and value not in values:
-        values.append(value)
+# --------------------------------------------------------------------------
+# Consolidated governance lines (max 3) shared by the template renderer and the
+# composed footer so both stay on one source of truth.
+# --------------------------------------------------------------------------
+@dataclass(frozen=True)
+class GovernanceFlags:
+    """Merged disclosure flags for every tool result in one turn."""
+
+    non_authoritative: bool = False
+    authoritative: bool = False
+    registration_not_approval: bool = False
+    source_verified: bool = False
+    approval_states: tuple[str, ...] = ()
+    human_review: bool = False
+    has_citation: bool = False
+    gap_offering: bool = False
+    gap_load: bool = False
+    gap_rules: bool = False
+    gap_prerequisites: bool = False
+    gap_corequisites: bool = False
+    gap_requirement_set: bool = False
+    gap_truncated: bool = False
+
+
+def governance_flags_from_facts(facts: AdvisorAcademicFacts) -> GovernanceFlags:
+    """Merge disclosure flags across all trusted facts of a turn (fail closed)."""
+
+    non_auth = auth = registration = verified = review = cited = False
+    gaps = {
+        "offering": False, "load": False, "rules": False, "prerequisites": False,
+        "corequisites": False, "requirement_set": False, "truncated": False,
+    }
+    states: list[str] = []
+
+    def provenance(authoritative: bool | None, citations: list[Any]) -> None:
+        nonlocal non_auth, auth, cited
+        non_auth |= authoritative is False
+        auth |= authoritative is True
+        rendered = _planning_citations(citations)
+        cited |= bool(rendered)
+        approval(_single_citation_state(rendered, "approval_status"))
+
+    def approval(state: str | None) -> None:
+        nonlocal verified
+        if state == "SOURCE_VERIFIED":
+            verified = True
+        elif state and state not in states:
+            states.append(state)
+
+    for fact in facts.eligibility:
+        gaps["rules"] |= fact.rule_set_status != "COMPLETE"
+        gaps["prerequisites"] |= fact.rule_coverage.get("prerequisites") in _COVERAGE_GAP_STATUSES
+        gaps["corequisites"] |= fact.rule_coverage.get("corequisites") in _COVERAGE_GAP_STATUSES
+        review |= bool(fact.requires_human_review)
+        provenance(fact.authoritative, fact.citations)
+    for fact in facts.course_information:
+        non_auth |= fact.authoritative is False
+        auth |= fact.authoritative is True
+        approval(_string_value(fact.course.get("approval_status")))
+        citations = _planning_citations(fact.course_provenance)
+        cited |= bool(citations)
+    for fact in facts.degree_audit:
+        gaps["requirement_set"] |= fact.requirement_set_status != "COMPLETE"
+        gaps["truncated"] |= bool(fact.requirements.details_truncated)
+        review |= bool(fact.requires_human_review)
+        provenance(fact.authoritative, fact.citations)
+    for fact in facts.semester_basket:
+        gaps["rules"] |= fact.coverage.get("eligibility_rules", "UNKNOWN") != "COMPLETE"
+        gaps["offering"] = True
+        gaps["load"] |= fact.load.policy_status != "AVAILABLE"
+        gaps["truncated"] |= bool(fact.truncated)
+        # An unvalidated credit load always requires human review.
+        review |= bool(fact.requires_human_review) or fact.load.policy_status != "AVAILABLE"
+        registration |= fact.authoritative is False
+        provenance(fact.authoritative, fact.citations)
+    return GovernanceFlags(
+        non_authoritative=non_auth,
+        authoritative=auth and not non_auth,
+        registration_not_approval=registration,
+        source_verified=verified,
+        approval_states=tuple(states),
+        human_review=review,
+        has_citation=cited,
+        gap_offering=gaps["offering"],
+        gap_load=gaps["load"],
+        gap_rules=gaps["rules"],
+        gap_prerequisites=gaps["prerequisites"],
+        gap_corequisites=gaps["corequisites"],
+        gap_requirement_set=gaps["requirement_set"],
+        gap_truncated=gaps["truncated"],
+    )
+
+
+# (flag name, English, MSA Arabic, Egyptian Arabic) gap items, in fixed order.
+# The offering item comes first so its wording always follows the negated
+# "Not checked" header; no item states that anything was confirmed.
+_GOVERNANCE_GAP_ITEMS: tuple[tuple[str, str, str, str], ...] = (
+    (
+        "gap_offering",
+        "whether these courses are offered this semester or fit the timetable (offering and timetable data are unavailable)",
+        "هل المقررات مطروحة في هذا الفصل وتناسب الجدول الدراسي (بيانات الطرح والجدول غير متاحة)",
+        "إن المقررات مطروحة الترم ده ومناسبة للجدول (بيانات الطرح والجدول مش متاحة)",
+    ),
+    (
+        "gap_load",
+        "the semester credit-load limits (unavailable or not approved, so the load was not validated)",
+        "حدود العبء الدراسي للفصل (غير متاحة أو غير معتمدة، لذلك لم يتم التحقق من العبء)",
+        "حدود العبء الدراسي للترم (مش متاحة أو مش معتمدة، فماتحققناش من العبء)",
+    ),
+    (
+        "gap_rules",
+        "eligibility rule coverage (incomplete or unavailable; no missing rule is inferred)",
+        "تغطية قواعد الأهلية (غير مكتملة أو غير متاحة؛ ولا يتم افتراض أي قاعدة مفقودة)",
+        "تغطية قواعد الأهلية (ناقصة أو مش متاحة؛ ومش هنفترض قاعدة مش موجودة)",
+    ),
+    (
+        "gap_prerequisites",
+        "prerequisite rule coverage (the absence of a prerequisite rule is not established)",
+        "تغطية قواعد المتطلبات السابقة (ولا يثبت ذلك عدم وجود قاعدة)",
+        "تغطية قواعد المتطلبات السابقة (وده مش معناه إنه مفيش قاعدة)",
+    ),
+    (
+        "gap_corequisites",
+        "corequisite rule coverage (the absence of a corequisite rule is not established)",
+        "تغطية قواعد المتطلبات المتزامنة (ولا يثبت ذلك عدم وجود قاعدة)",
+        "تغطية قواعد المتطلبات المتزامنة (وده مش معناه إنه مفيش قاعدة)",
+    ),
+    (
+        "gap_requirement_set",
+        "the full requirement set (incomplete or unavailable; this is not a final graduation determination)",
+        "مجموعة المتطلبات كاملة (غير مكتملة أو غير متاحة؛ وهذه ليست نتيجة تخرج نهائية)",
+        "مجموعة المتطلبات كاملة (ناقصة أو مش متاحة؛ ودي مش نتيجة تخرج نهائية)",
+    ),
+    (
+        "gap_truncated",
+        "details that were shortened to fit the response limit",
+        "تفاصيل تم اختصارها لتناسب حد الاستجابة",
+        "تفاصيل اتختصرت عشان تناسب حد الرد",
+    ),
+)
+
+
+def build_governance_lines(
+    flags: GovernanceFlags, language: ResponseLanguage
+) -> list[str]:
+    """Return at most three governance lines: status, not-checked, action/source.
+
+    Every set flag keeps its disclosure; none is dropped for length.
+    """
+
+    lines: list[str] = []
+    status: list[str] = []
+    if flags.non_authoritative:
+        if flags.registration_not_approval:
+            status.append(
+                _localized(
+                    language,
+                    "This is a non-authoritative modeled check, not a registration approval or final institutional approval.",
+                    "هذه نتيجة محسوبة غير سلطوية، وليست موافقة على التسجيل ولا موافقة مؤسسية نهائية.",
+                    "دي نتيجة محسوبة من البيانات، مش موافقة على التسجيل ومش موافقة مؤسسية نهائية.",
+                )
+            )
+        else:
+            status.append(
+                _localized(
+                    language,
+                    "This Planning result uses non-authoritative modeled data and is not final institutional approval.",
+                    "نتيجة التخطيط مبنية على بيانات محسوبة غير سلطوية وليست موافقة مؤسسية نهائية.",
+                    "نتيجة التخطيط مبنية على بيانات محسوبة مش نهائية ومش موافقة مؤسسية.",
+                )
+            )
+    elif flags.authoritative:
+        status.append(
+            _localized(
+                language,
+                "Planning marked this result authoritative.",
+                "محرك التخطيط علّم هذه النتيجة باعتبارها سلطوية.",
+                "محرك التخطيط معلّم النتيجة دي إنها سلطوية.",
+            )
+        )
+    if flags.source_verified:
+        status.append(_source_verified_not_approved_detail(language))
+    status.extend(_approval_detail(state, language) for state in flags.approval_states)
+    if status:
+        lines.append(" ".join(status))
+
+    gaps = [
+        _localized(language, en, ar, eg)
+        for name, en, ar, eg in _GOVERNANCE_GAP_ITEMS
+        if getattr(flags, name)
+    ]
+    if gaps:
+        lines.append(
+            _localized(
+                language,
+                "Not checked or incomplete: " + ", ".join(gaps) + ".",
+                "غير متحقق منه أو غير مكتمل: " + "، ".join(gaps) + ".",
+                "اللي ماتشيكش أو ناقص: " + "، ".join(gaps) + ".",
+            )
+        )
+
+    action: list[str] = []
+    if flags.human_review:
+        action.append(
+            _localized(
+                language,
+                "At least one part of this result requires human or advisor review; please confirm with your academic advisor before registering.",
+                "جزء واحد على الأقل من هذه النتيجة يتطلب مراجعة بشرية أو مراجعة من المرشد؛ يُرجى التأكد من المرشد الأكاديمي قبل التسجيل.",
+                "في جزء على الأقل من النتيجة دي محتاج مراجعة بشرية أو من المرشد؛ ياريت تأكد مع مرشدك الأكاديمي قبل التسجيل.",
+            )
+        )
+    if flags.has_citation:
+        action.append(
+            _localized(
+                language,
+                "Structured provenance is attached to this result.",
+                "بيانات مصدر النتيجة المنظمة مرفقة بهذه النتيجة.",
+                "بيانات مصدر النتيجة المنظمة مرفقة بالنتيجة دي.",
+            )
+        )
+    if action:
+        lines.append(" ".join(action))
+    return lines
 
 
 def _deduplicate(values: list[str]) -> list[str]:
@@ -2432,6 +2504,9 @@ def _deduplicate(values: list[str]) -> list[str]:
 
 
 __all__ = [
+    "GovernanceFlags",
+    "build_governance_lines",
+    "governance_flags_from_facts",
     "AcceptedSupplementaryExplanation",
     "RenderedAdvisorResponse",
     "RenderedCitation",
