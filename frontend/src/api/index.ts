@@ -8,6 +8,7 @@
 import { realBackend, type BackendApi } from './backend';
 import { USE_MOCK } from './client';
 import { mockBackend } from './mock/backend';
+import { SAMPLE_ACCOUNTS } from './mock/data';
 import * as mockExtensions from './mock/extensions';
 
 export const api: BackendApi = USE_MOCK ? mockBackend : realBackend;
@@ -16,6 +17,8 @@ export const ext = {
   // TODO(backend): authentication and roles (the backend binds DEV_STUDENT_ID today).
   signIn: mockExtensions.signIn,
   signOut: mockExtensions.signOut,
+  /** Test accounts listed on the sign-in screen. Remove with real auth. */
+  sampleAccounts: SAMPLE_ACCOUNTS,
   getCurrentAccount: mockExtensions.getCurrentAccount,
   // TODO(backend): display name, level, GPA, standing, field training.
   getProfileExtras: mockExtensions.getProfileExtras,
