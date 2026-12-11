@@ -39,6 +39,12 @@ from app.services.auth_service import (
     load_demo_accounts,
 )
 from app.services.llm_service import LLMService
+from app.repositories.review_case_store import (
+    InMemoryReviewCaseStore,
+    ReviewCaseStore,
+    SqlReviewCaseStore,
+)
+from app.services.review_case_service import ReviewCaseService
 from app.sis_import.errors import RecordStoreUnavailableError
 from app.sis_import.service import AcademicDataCatalog, SisImportService
 from app.services.student_summary_service import StudentSummaryService
@@ -294,3 +300,65 @@ ChatOrchestrationDependency = Annotated[
     ChatOrchestration,
     Depends(get_chat_orchestration),
 ]
+
+
+def get_review_case_store(request: Request) -> ReviewCaseStore:
+    """App-owned case store (memory by default, PostgreSQL when configured)."""
+
+    store = getattr(request.app.state, "review_case_store", None)
+    if store is None:
+        if get_settings().review_case_store_backend == "postgres":
+            from app.db.session import get_session_factory
+
+            store = SqlReviewCaseStore(get_session_factory())
+        else:
+            store = InMemoryReviewCaseStore()
+        request.app.state.review_case_store = store
+    return store
+
+
+def get_review_case_service(
+    request: Request,
+    chat: ChatServiceDependency,
+    static_dependencies: AdvisorStaticDependenciesDependency,
+    summary_service: StudentSummaryServiceDependency,
+) -> ReviewCaseService:
+    settings = get_settings()
+    try:
+        accounts = list(load_demo_accounts(str(settings.demo_accounts_path)).values())
+    except (OSError, ValueError, KeyError):
+        accounts = []
+    record_store = static_dependencies.imported_record_store
+    sis = (
+        SisImportService(
+            catalog=AcademicDataCatalog(static_dependencies.academic_data), store=record_store
+        )
+        if record_store is not None
+        else None
+    )
+
+    def profile(student_id: str) -> dict | None:
+        try:
+            return sis.profile(student_id) if sis is not None else None
+        except Exception:  # noqa: BLE001 - no import / store down: snapshot fields stay null
+            return None
+
+    def summary(student_id: str) -> dict | None:
+        try:
+            return summary_service.summarize(student_id)
+        except Exception:  # noqa: BLE001 - unknown student: snapshot fields stay null
+            return None
+
+    return ReviewCaseService(
+        store=get_review_case_store(request),
+        chat=chat,
+        student_accounts={
+            a.student_id: a for a in accounts if a.role == "student" and a.student_id
+        },
+        advisor_accounts=[a for a in accounts if a.role == "advisor"],
+        profile_provider=profile,
+        summary_provider=summary,
+    )
+
+
+ReviewCaseServiceDependency = Annotated[ReviewCaseService, Depends(get_review_case_service)]

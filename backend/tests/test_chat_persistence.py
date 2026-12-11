@@ -395,8 +395,8 @@ def test_alembic_single_head_and_chain() -> None:
         down = re.search(r'^down_revision[^=]*=\s*(None|"(\w+)")', text, re.M)
         links[rev] = down.group(2)
     heads = set(links) - {d for d in links.values() if d}
-    assert heads == {"0004"}
-    assert links == {"0001": None, "0002": "0001", "0003": "0002", "0004": "0003"}
+    assert heads == {"0005"}
+    assert links == {"0001": None, "0002": "0001", "0003": "0002", "0004": "0003", "0005": "0004"}
 
 
 def test_models_registered_in_metadata() -> None:

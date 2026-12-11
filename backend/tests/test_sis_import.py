@@ -612,7 +612,7 @@ def test_migration_0004_up_down_and_models_match() -> None:
         assert "student_imported_records" not in inspect(conn).get_table_names()
 
 
-def test_alembic_head_is_0004_and_single() -> None:
+def test_alembic_chain_keeps_0004_after_0003() -> None:
     import re
 
     versions = Path(__file__).resolve().parents[1] / "alembic" / "versions"
@@ -623,7 +623,7 @@ def test_alembic_head_is_0004_and_single() -> None:
         down = re.search(r'^down_revision[^=]*=\s*(?:"(\w+)"|None)', text, re.M).group(1)
         revs[rev] = down
     heads = set(revs) - {d for d in revs.values() if d}
-    assert heads == {"0004"} and revs["0004"] == "0003"
+    assert heads == {"0005"} and revs["0004"] == "0003"
 
 
 def test_sql_store_supersedes_never_deletes_and_one_active_row() -> None:

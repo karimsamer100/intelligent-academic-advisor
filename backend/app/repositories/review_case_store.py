@@ -1,0 +1,220 @@
+"""Review case storage (memory or SQL).  Cases are copies, never the chat."""
+
+from __future__ import annotations
+
+import copy
+import threading
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Any, Protocol
+
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
+from sqlalchemy.orm import Session, sessionmaker
+
+from app.core.exceptions import AppError
+from app.db.models.review_case import ReviewCaseRow
+
+
+class ReviewCaseStorageUnavailableError(AppError):
+    status_code = 503
+    code = "REVIEW_CASE_STORE_UNAVAILABLE"
+    message = "The review case store is unavailable."
+
+
+class ReviewCaseAlreadyExistsError(AppError):
+    status_code = 409
+    code = "REVIEW_CASE_ALREADY_EXISTS"
+    message = "This answer has already been sent for review."
+
+
+@dataclass(frozen=True, slots=True)
+class CaseRecord:
+    case_id: str
+    student_id: str
+    advisor_id: str | None
+    status: str
+    created_at: datetime
+    snapshot: dict[str, Any]
+    issue: str
+    assistant_answer: str
+    answer_language: str | None
+    review_reasons: list[str]
+    results: list[dict[str, Any]]
+    citations: list[dict[str, Any]]
+    student_note: str | None
+    source_session_id: str
+    source_turn_index: int
+    opened_at: datetime | None = None
+    reviewed_at: datetime | None = None
+    advisor_reply: dict[str, Any] | None = None
+    private_note: str = ""
+
+
+class ReviewCaseStore(Protocol):
+    def add(self, record: CaseRecord) -> None: ...
+
+    def get(self, case_id: str) -> CaseRecord | None: ...
+
+    def save(self, record: CaseRecord) -> None:
+        """Replace the mutable parts of an existing case."""
+        ...
+
+    def list_for_student(self, student_id: str) -> list[CaseRecord]: ...
+
+    def list_for_students(self, student_ids: frozenset[str]) -> list[CaseRecord]: ...
+
+
+def _newest_first(records: list[CaseRecord]) -> list[CaseRecord]:
+    return sorted(records, key=lambda r: (r.created_at, r.case_id), reverse=True)
+
+
+class InMemoryReviewCaseStore:
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._cases: dict[str, CaseRecord] = {}
+
+    def add(self, record: CaseRecord) -> None:
+        with self._lock:
+            for other in self._cases.values():
+                if (other.student_id, other.source_session_id, other.source_turn_index) == (
+                    record.student_id, record.source_session_id, record.source_turn_index,
+                ):
+                    raise ReviewCaseAlreadyExistsError()
+            self._cases[record.case_id] = copy.deepcopy(record)
+
+    def get(self, case_id: str) -> CaseRecord | None:
+        with self._lock:
+            found = self._cases.get(case_id)
+            return copy.deepcopy(found) if found is not None else None
+
+    def save(self, record: CaseRecord) -> None:
+        with self._lock:
+            if record.case_id in self._cases:
+                self._cases[record.case_id] = copy.deepcopy(record)
+
+    def list_for_student(self, student_id: str) -> list[CaseRecord]:
+        with self._lock:
+            return _newest_first(
+                [copy.deepcopy(r) for r in self._cases.values() if r.student_id == student_id]
+            )
+
+    def list_for_students(self, student_ids: frozenset[str]) -> list[CaseRecord]:
+        with self._lock:
+            return _newest_first(
+                [copy.deepcopy(r) for r in self._cases.values() if r.student_id in student_ids]
+            )
+
+
+def _to_record(row: ReviewCaseRow) -> CaseRecord:
+    return CaseRecord(
+        case_id=row.case_id,
+        student_id=row.student_id,
+        advisor_id=row.advisor_id,
+        status=row.status,
+        created_at=row.created_at,
+        opened_at=row.opened_at,
+        reviewed_at=row.reviewed_at,
+        snapshot=dict(row.snapshot),
+        issue=row.issue,
+        assistant_answer=row.assistant_answer,
+        answer_language=row.answer_language,
+        review_reasons=list(row.review_reasons),
+        results=list(row.results),
+        citations=list(row.citations),
+        student_note=row.student_note,
+        advisor_reply=dict(row.advisor_reply) if row.advisor_reply else None,
+        private_note=row.private_note or "",
+        source_session_id=row.source_session_id,
+        source_turn_index=row.source_turn_index,
+    )
+
+
+class SqlReviewCaseStore:
+    def __init__(self, session_factory: sessionmaker[Session]) -> None:
+        self._factory = session_factory
+
+    def add(self, record: CaseRecord) -> None:
+        try:
+            with self._factory() as db:
+                db.add(
+                    ReviewCaseRow(
+                        case_id=record.case_id,
+                        student_id=record.student_id,
+                        advisor_id=record.advisor_id,
+                        status=record.status,
+                        created_at=record.created_at,
+                        opened_at=record.opened_at,
+                        reviewed_at=record.reviewed_at,
+                        snapshot=record.snapshot,
+                        issue=record.issue,
+                        assistant_answer=record.assistant_answer,
+                        answer_language=record.answer_language,
+                        review_reasons=record.review_reasons,
+                        results=record.results,
+                        citations=record.citations,
+                        student_note=record.student_note,
+                        advisor_reply=record.advisor_reply,
+                        private_note=record.private_note,
+                        source_session_id=record.source_session_id,
+                        source_turn_index=record.source_turn_index,
+                    )
+                )
+                db.commit()
+        except IntegrityError:
+            raise ReviewCaseAlreadyExistsError() from None
+        except SQLAlchemyError:
+            raise ReviewCaseStorageUnavailableError() from None
+
+    def get(self, case_id: str) -> CaseRecord | None:
+        try:
+            with self._factory() as db:
+                row = db.get(ReviewCaseRow, case_id)
+                return _to_record(row) if row is not None else None
+        except SQLAlchemyError:
+            raise ReviewCaseStorageUnavailableError() from None
+
+    def save(self, record: CaseRecord) -> None:
+        try:
+            with self._factory() as db:
+                row = db.get(ReviewCaseRow, record.case_id)
+                if row is None:
+                    return
+                row.status = record.status
+                row.opened_at = record.opened_at
+                row.reviewed_at = record.reviewed_at
+                row.advisor_reply = record.advisor_reply
+                row.private_note = record.private_note
+                db.commit()
+        except SQLAlchemyError:
+            raise ReviewCaseStorageUnavailableError() from None
+
+    def _list(self, *conditions: Any) -> list[CaseRecord]:
+        try:
+            with self._factory() as db:
+                rows = db.execute(
+                    select(ReviewCaseRow)
+                    .where(*conditions)
+                    .order_by(ReviewCaseRow.created_at.desc(), ReviewCaseRow.case_id.desc())
+                ).scalars().all()
+                return [_to_record(r) for r in rows]
+        except SQLAlchemyError:
+            raise ReviewCaseStorageUnavailableError() from None
+
+    def list_for_student(self, student_id: str) -> list[CaseRecord]:
+        return self._list(ReviewCaseRow.student_id == student_id)
+
+    def list_for_students(self, student_ids: frozenset[str]) -> list[CaseRecord]:
+        if not student_ids:
+            return []
+        return self._list(ReviewCaseRow.student_id.in_(sorted(student_ids)))
+
+
+__all__ = [
+    "CaseRecord",
+    "InMemoryReviewCaseStore",
+    "ReviewCaseAlreadyExistsError",
+    "ReviewCaseStorageUnavailableError",
+    "ReviewCaseStore",
+    "SqlReviewCaseStore",
+]

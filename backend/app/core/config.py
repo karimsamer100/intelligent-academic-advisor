@@ -128,6 +128,10 @@ class Settings(BaseSettings):
     # to the seed CLI); "postgres" needs migration 0004.  Never falls back.
     student_record_store_backend: Literal["memory", "postgres"] = "memory"
 
+    # --- advisor review cases (G3) -------------------------------------------
+    # "memory" is lost on restart; "postgres" needs migration 0005.  Never falls back.
+    review_case_store_backend: Literal["memory", "postgres"] = "memory"
+
     # --- demo sign-in (G1) ---------------------------------------------------
     # "off" (default): today's behavior, the identity is DEV_STUDENT_ID.
     # "demo": identity comes from a signed Bearer token issued by /auth/sign-in
