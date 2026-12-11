@@ -647,45 +647,44 @@ def _audit_eight_plus_course():
 
 
 _GROUP_MARKERS = {
-    "ENGLISH": "modeled requirements are indeterminate",
-    "ARABIC": "8 من المتطلبات المحسوبة نتيجتها غير محدد",
-    "EGYPTIAN_ARABIC": "8 من المتطلبات المحسوبة نتيجتها مش محدد",
+    "ENGLISH": "Modeled requirements: 0 of 9 satisfied, 9 need advisor review.",
+    "ARABIC": "المتطلبات المحسوبة: 0 من 9 مستوفى، و9 تحتاج إلى مراجعة من المرشد.",
+    "EGYPTIAN_ARABIC": "المتطلبات المحسوبة: 0 من 9 مستوفي، و9 محتاجين مراجعة من المرشد.",
 }
 
 
 @pytest.mark.parametrize("register", ["ENGLISH", "ARABIC", "EGYPTIAN_ARABIC"])
 @pytest.mark.parametrize("variant", [0, -1])
-def test_degree_audit_groups_course_less_requirements(register: str, variant: int) -> None:
+def test_degree_audit_has_one_requirement_summary_line(register: str, variant: int) -> None:
     facts = facts_for(_audit_eight_plus_course())
     inputs = prepare(facts, register)
     out = compose_from_plan_text(plan_json(inputs, variant=variant), inputs, facts)
     assert "REQ23-" not in out.text and "REQ18-" not in out.text
-    group_lines = [a for a in inputs.atoms if a.kind == "requirement_group"]
+    summary_atoms = [a for a in inputs.atoms if a.kind == "requirement_summary"]
     course_lines = [a for a in inputs.atoms if a.kind == "requirement_detail"]
-    assert len(group_lines) == 1 and len(course_lines) == 1
-    assert group_lines[0].identifiers == frozenset()
+    assert len(summary_atoms) == 1 and len(course_lines) == 1
+    assert summary_atoms[0].identifiers == frozenset()
+    assert not [a for a in inputs.atoms if a.kind == "requirement_progress"]
     assert "CSE141" in out.text
-    assert out.text.count("8") >= 1
     if variant == 0:
         assert _GROUP_MARKERS[register] in out.text
     assert "أحد المتطلبات" not in out.text
 
 
 @pytest.mark.parametrize("register", ["ARABIC", "EGYPTIAN_ARABIC"])
-def test_arabic_audit_mixed_outcomes_group_in_stable_order(register: str) -> None:
+def test_arabic_audit_mixed_outcomes_share_one_summary_line(register: str) -> None:
     facts = facts_for(
         _audit_requirements(
             [("INDETERMINATE", True)] * 3 + [("UNSATISFIED", False)] * 2
         )
     )
     inputs = prepare(facts, register)
-    groups = [a for a in inputs.atoms if a.kind == "requirement_group"]
-    assert [a.atom_id.rsplit(".", 1)[-1] for a in groups] == ["0", "1"]
+    summaries = [a for a in inputs.atoms if a.kind == "requirement_summary"]
+    assert len(summaries) == 1
     out = compose_from_plan_text(plan_json(inputs, variant=0), inputs, facts)
     assert "REQ23-" not in out.text
-    first = out.text.index("3 من المتطلبات")
-    second = out.text.index("2 من المتطلبات")
-    assert first < second
+    line = next(l for l in out.text.splitlines() if l.startswith("المتطلبات المحسوبة:"))
+    assert "2 " in line and "3 " in line and line.count("،") == 2
 
 
 @pytest.mark.parametrize("register", ["ARABIC", "EGYPTIAN_ARABIC"])
@@ -744,7 +743,7 @@ def test_identifier_exemption_is_limited_to_its_own_atom_span(monkeypatch) -> No
 
     def swap(f, register):
         built = real(f, register)
-        reqs = [a for a in built if a.kind == "requirement_group"]
+        reqs = [a for a in built if a.kind == "requirement_summary"]
         # A requirement id leaks into the grouped requirement sentence.
         object.__setattr__(reqs[0], "variants", {k: v + " REQ23-002" for k, v in reqs[0].variants.items()})
         return built

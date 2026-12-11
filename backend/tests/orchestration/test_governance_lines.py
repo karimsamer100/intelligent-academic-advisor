@@ -72,11 +72,6 @@ KEYWORDS: dict[str, dict[str, tuple[str, ...]]] = {
         "ARABIC": ("مراجعة بشرية",),
         "EGYPTIAN_ARABIC": ("مراجعة بشرية",),
     },
-    "has_citation": {
-        "ENGLISH": ("provenance",),
-        "ARABIC": ("بيانات مصدر",),
-        "EGYPTIAN_ARABIC": ("بيانات مصدر",),
-    },
 }
 
 

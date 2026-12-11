@@ -14,12 +14,20 @@ import unicodedata
 from collections.abc import Iterable
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.orchestration.arabic_register import classify_arabic_register
-from app.orchestration.evidence_text import clean_evidence_excerpt, document_label
+from app.orchestration.document_evidence import (
+    MAX_DOCUMENT_EXCERPTS,
+    SelectedExcerpt,
+    select_document_excerpts,
+)
+from app.orchestration.evidence_text import document_label
+
+if TYPE_CHECKING:
+    from app.orchestration.doc_summary import ValidatedSummary
 
 from app.orchestration.facts import (
     AdvisorAcademicFacts,
@@ -102,6 +110,8 @@ class RenderedVerdict(BaseModel):
     academic_decision: str | None = Field(default=None, min_length=1)
     academic_status: str | None = Field(default=None, min_length=1)
     headline: str = Field(min_length=1)
+    # Answer-first sentence shown before the headline (e.g. remaining credit hours).
+    lead: str | None = None
     details: list[str] = Field(default_factory=list)
     source_basis: Literal["PLANNING", "RAG"]
     source_label: str = Field(min_length=1)
@@ -270,7 +280,10 @@ _ARABIC_LABELS: dict[str, tuple[str, str]] = {
         "قاعدة لسه ما اتعتمدتش رسميًا (تحت المراجعة)",
     ),
     "CONFLICTED_RULE": ("قاعدة متعارضة", "قاعدة فيها تعارض"),
-    "BLOCKED_RULE": ("قاعدة موقوفة", "قاعدة متوقفة"),
+    "BLOCKED_RULE": (
+        "قاعدة معلّقة لحين المراجعة الأكاديمية",
+        "قاعدة معلّقة لحد ما تتراجع أكاديميًا",
+    ),
     "MISSING_REQUIRED_DATA": ("بيانات مطلوبة غير متاحة", "بيانات مطلوبة مش متاحة"),
     "UNSUPPORTED_RULE": ("قاعدة غير مدعومة", "قاعدة مش مدعومة"),
     "UNSUPPORTED_CASE": ("حالة غير مدعومة", "حالة مش مدعومة"),
@@ -354,6 +367,7 @@ _ARABIC_LABELS: dict[str, tuple[str, str]] = {
 # English wording overrides where the humanized enum name is misleading.
 _ENGLISH_LABELS: dict[str, str] = {
     "UNAPPROVED_RULE": "Rule not yet formally approved (under review)",
+    "BLOCKED_RULE": "Rule on hold pending academic review",
 }
 
 
@@ -372,52 +386,187 @@ def _labels(value: str) -> tuple[str, str, str]:
     return english, arabic[0], arabic[1]
 
 
-def _group_requirements_without_course(
-    details: Iterable[Any],
-) -> list[tuple[str, bool, int]]:
-    """Group course-less requirement details as (outcome, needs_review, count).
+def _plain_number(value: int | float) -> str:
+    return str(int(value)) if float(value).is_integer() else str(value)
 
-    Groups keep the order of their first appearance so output is stable.  Raw
-    requirement IDs are deliberately dropped here; they stay available in the
-    structured ``requirement_ids`` field.
+
+def _is_plain_number(value: object) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+# --------------------------------------------------------------------------
+# Arabic number-noun agreement (shared by the template renderer and the atoms)
+# --------------------------------------------------------------------------
+def _integral(value: int | float) -> int | None:
+    if isinstance(value, float):
+        return int(value) if value.is_integer() else None
+    return int(value)
+
+
+def ar_credit_hours(value: int | float, *, egyptian: bool = False) -> str:
+    """``1`` -> one form, ``2`` -> dual, ``3-10`` -> plural, otherwise singular."""
+
+    n = _integral(value)
+    if n is None:
+        return f"{_plain_number(value)} ساعة معتمدة"
+    if n == 1:
+        return "ساعة معتمدة واحدة"
+    if n == 2:
+        return "ساعتين معتمدتين" if egyptian else "ساعتان معتمدتان"
+    if 3 <= n <= 10:
+        return f"{n} ساعات معتمدة"
+    return f"{n} ساعة معتمدة"
+
+
+def ar_courses(value: int, *, egyptian: bool = False) -> str:
+    if value == 1:
+        return "مقرر واحد"
+    if value == 2:
+        return "مقررين"
+    if 3 <= value <= 10:
+        return f"{value} مقررات"
+    return f"{value} مقرر"
+
+
+_REMAINING_EN_RE = re.compile(r"\b(?:left|remaining)\b|how\s+many\s+credit", re.IGNORECASE)
+_REMAINING_AR_RE = re.compile(
+    r"(?<![\u0621-\u064a])(?:فاضل|باقي|متبقي|متبقى)[\u0621-\u064a]*|كام\s+ساعة"
+)
+
+
+def asks_remaining_credits(question: str) -> bool:
+    """True when the student asks how many credit hours remain."""
+
+    if not isinstance(question, str):
+        return False
+    text = unicodedata.normalize("NFKC", re.sub("[\u064b-\u065f\u0670\u0640]", "", question))
+    return bool(_REMAINING_EN_RE.search(text) or _REMAINING_AR_RE.search(text))
+
+
+def remaining_hours_variants(
+    credits: dict[str, Any],
+) -> tuple[str, tuple[tuple[str, str], tuple[str, str], tuple[str, str]]] | None:
+    """Answer-first remaining-hours sentences built only from modeled numbers.
+
+    Returns ``(mode, variants)``: ``full`` when completed, required and remaining are all
+    numeric, ``partial`` when only remaining is, ``unavailable`` otherwise.  Nothing is
+    ever computed from other values.
     """
 
-    groups: dict[tuple[str, bool], int] = {}
-    for detail in details:
-        if detail.course_code:
-            continue
-        key = (detail.outcome, bool(detail.requires_human_review))
-        groups[key] = groups.get(key, 0) + 1
-    return [(outcome, review, count) for (outcome, review), count in groups.items()]
+    completed = credits.get("completed")
+    required = credits.get("required")
+    remaining = credits.get("remaining")
+    if not _is_plain_number(remaining):
+        return "unavailable", (
+            (
+                "The remaining credit hours are unavailable in the modeled data.",
+                "I can't tell how many credit hours are left because the modeled data lacks that number.",
+            ),
+            (
+                "الساعات المتبقية غير متاحة في البيانات المحسوبة.",
+                "لا يمكن تحديد عدد الساعات المتبقية لأن البيانات المحسوبة لا تتضمن هذا الرقم.",
+            ),
+            (
+                "الساعات المتبقية مش متاحة في البيانات المحسوبة.",
+                "مقدرش أحدد الساعات الفاضلة لأن الرقم ده مش موجود في البيانات المحسوبة.",
+            ),
+        )
+    r = _plain_number(remaining)
+    if not (_is_plain_number(completed) and _is_plain_number(required)):
+        return "partial", (
+            (
+                f"Remaining credit hours: {r}.",
+                f"{r} credit hours remain in the modeled audit.",
+            ),
+            (
+                f"الساعات المتبقية: {r} ساعة معتمدة.",
+                f"المتبقي في التدقيق المحسوب: {r} ساعة معتمدة.",
+            ),
+            (
+                f"الساعات المتبقية: {r} ساعة معتمدة.",
+                f"الفاضل في التدقيق المحسوب: {r} ساعة معتمدة.",
+            ),
+        )
+    c, q = _plain_number(completed), _plain_number(required)
+    return "full", (
+        (
+            f"You have {r} credit hours left out of {q} (completed {c}).",
+            f"Of the {q} credit hours required, {c} credit hours are completed and {r} credit hours are left.",
+        ),
+        (
+            f"متبقٍ لك {r} ساعة معتمدة من {q} (أنجزت {c}).",
+            f"أنجزت {c} ساعة معتمدة، وتبقى {r} ساعة معتمدة من أصل {q} ساعة معتمدة.",
+        ),
+        (
+            f"فاضلك {r} ساعة معتمدة من {q} (خلّصت {c}).",
+            f"خلّصت {c} ساعة معتمدة، وفاضل {r} ساعة معتمدة من {q} ساعة معتمدة.",
+        ),
+    )
 
 
-def _requirement_group_variants(
-    outcome: str, review: bool, count: int
+def requirement_summary_variants(
+    satisfied: int, total: int, details: Iterable[Any]
 ) -> tuple[tuple[str, str], tuple[str, str], tuple[str, str]]:
-    """Two (primary, alternate) wordings each for EN, MSA and Egyptian Arabic."""
+    """One summary sentence per register from the audit's own requirement facts.
 
-    en, ar, eg = _labels(outcome)
-    en = en.lower()
-    noun = "requirement is" if count == 1 else "requirements are"
-    pronoun = "it" if count == 1 else "them"
-    en_tail = f"; an academic advisor needs to review {pronoun}" if review else ""
-    en_alt_tail = "; advisor review is needed" if review else ""
-    ar_tail = "، وتحتاج إلى مراجعة من المرشد الأكاديمي" if review else ""
-    eg_tail = "، ومحتاجة مراجعة من المرشد الأكاديمي" if review else ""
-    ar_alt_tail = "، وتحتاج إلى مراجعة من المرشد الأكاديمي" if review else ""
-    eg_alt_tail = "، ومحتاجة مراجعة من المرشد الأكاديمي" if review else ""
+    Counts only what the facts state: ``satisfied``/``total`` from the summary and the
+    not-satisfied / needs-review / other-outcome counts from the listed details.  Raw
+    requirement IDs never appear.
+    """
+
+    unsatisfied = review = 0
+    others: dict[str, int] = {}
+    for detail in details:
+        if detail.outcome == "UNSATISFIED":
+            unsatisfied += 1
+        elif detail.requires_human_review:
+            review += 1
+        elif detail.outcome != "SATISFIED":
+            others[detail.outcome] = others.get(detail.outcome, 0) + 1
+
+    def join(parts: list[str], separator: str, last: str) -> str:
+        if len(parts) <= 1:
+            return "".join(parts)
+        return separator.join(parts[:-1]) + last + parts[-1]
+
+    en_parts = [f"{satisfied} of {total} satisfied"]
+    ar_parts = [f"{satisfied} من {total} مستوفى"]
+    eg_parts = [f"{satisfied} من {total} مستوفي"]
+    if unsatisfied:
+        en_parts.append(f"{unsatisfied} not satisfied")
+        ar_parts.append(f"{unsatisfied} غير مستوفى")
+        eg_parts.append(f"{unsatisfied} مش مستوفي")
+    if review:
+        en_parts.append(f"{review} {'needs' if review == 1 else 'need'} advisor review")
+        ar_parts.append(
+            f"{review} {'يحتاج' if review == 1 else 'تحتاج'} إلى مراجعة من المرشد"
+        )
+        eg_parts.append(
+            f"{review} {'محتاج' if review == 1 else 'محتاجين'} مراجعة من المرشد"
+        )
+    for outcome, count in others.items():
+        en, ar, eg = _labels(outcome)
+        en_parts.append(f"{count} {en.lower()}")
+        ar_parts.append(f"{count} {ar}")
+        eg_parts.append(f"{count} {eg}")
     return (
         (
-            f"{count} modeled {noun} {en}{en_tail}.",
-            f"Modeled requirements with outcome {en}: {count}{en_alt_tail}.",
+            f"Modeled requirements: {', '.join(en_parts)}.",
+            f"Of {total} modeled requirements, " + ", ".join(
+                [f"{satisfied} satisfied", *en_parts[1:]]
+            ) + ".",
         ),
         (
-            f"{count} من المتطلبات المحسوبة نتيجتها {ar}{ar_tail}.",
-            f"عدد المتطلبات المحسوبة التي نتيجتها {ar}: {count}{ar_alt_tail}.",
+            f"المتطلبات المحسوبة: {join(ar_parts, '، ', '، و')}.",
+            f"من بين {total} من المتطلبات المحسوبة: "
+            + join([f"{satisfied} مستوفى", *ar_parts[1:]], "، ", "، و")
+            + ".",
         ),
         (
-            f"{count} من المتطلبات المحسوبة نتيجتها {eg}{eg_tail}.",
-            f"عدد المتطلبات المحسوبة اللي نتيجتها {eg}: {count}{eg_alt_tail}.",
+            f"المتطلبات المحسوبة: {join(eg_parts, '، ', '، و')}.",
+            f"من {total} متطلب محسوب: "
+            + join([f"{satisfied} مستوفي", *eg_parts[1:]], "، ", "، و")
+            + ".",
         ),
     )
 
@@ -453,6 +602,7 @@ def render_verdicts(
     facts: AdvisorAcademicFacts,
     *,
     question: str,
+    document_summary: ValidatedSummary | None = None,
 ) -> tuple[RenderedVerdict, ...]:
     """Render only validated successful facts into attributed verdicts."""
 
@@ -464,12 +614,17 @@ def render_verdicts(
     rendered.extend(
         _render_course_information(fact, language) for fact in facts.course_information
     )
-    rendered.extend(_render_degree_audit(fact, language) for fact in facts.degree_audit)
+    remaining_first = asks_remaining_credits(question)
+    rendered.extend(
+        _render_degree_audit(fact, language, remaining_first=remaining_first)
+        for fact in facts.degree_audit
+    )
     rendered.extend(
         _render_semester_basket(fact, language) for fact in facts.semester_basket
     )
     rendered.extend(
-        _render_document_facts(fact, language) for fact in facts.official_documents
+        _render_document_facts(fact, language, document_summary)
+        for fact in facts.official_documents
     )
     return tuple(rendered)
 
@@ -482,6 +637,7 @@ def render_advisor_response(
     tool_errors: tuple[ToolErrorContext, ...] = (),
     notice: str | None = None,
     generated_text: str | None = None,
+    document_summary: ValidatedSummary | None = None,
 ) -> RenderedAdvisorResponse:
     """Build the complete deterministic response for one advisor turn.
 
@@ -496,7 +652,9 @@ def render_advisor_response(
     if not all(isinstance(error, ToolErrorContext) for error in tool_errors):
         raise TypeError("tool_errors must contain ToolErrorContext values")
     language = detect_response_language(question)
-    verdicts = render_verdicts(facts, question=question)
+    verdicts = render_verdicts(
+        facts, question=question, document_summary=document_summary
+    )
     supplementary_explanation = accept_safe_supplementary_explanation(
         generated_text,
         question=question,
@@ -639,8 +797,9 @@ def _render_eligibility(
         details.append(
             _requirement_detail(item, language, conditional=True, subject=course_code)
         )
-    for reason in fact.reasons:
-        details.append(_reason_detail(reason, language))
+    # Cautions (rule still under review) follow the actual reasons for the result.
+    for reason in sorted(fact.reasons, key=_reason_is_provisional_caution):
+        details.append(_reason_or_caution_detail(reason, language))
     for warning in fact.warnings:
         details.append(_warning_detail(warning, language))
 
@@ -791,6 +950,8 @@ def _render_course_information(
 def _render_degree_audit(
     fact: AdvisorDegreeAuditFacts,
     language: ResponseLanguage,
+    *,
+    remaining_first: bool = False,
 ) -> RenderedVerdict:
     status = fact.status
     kind = {
@@ -803,6 +964,11 @@ def _render_degree_audit(
     details: list[str] = []
     uncertainty: list[str] = []
     credits = fact.credits
+    lead: str | None = None
+    lead_mode: str | None = None
+    if remaining_first:
+        lead_mode, (lead_en, lead_ar, lead_eg) = remaining_hours_variants(credits)  # type: ignore[misc]
+        lead = _localized(language, lead_en[0], lead_ar[0], lead_eg[0])
     credit_parts_en: list[str] = []
     credit_parts_ar: list[str] = []
     credit_parts_eg: list[str] = []
@@ -812,6 +978,8 @@ def _render_degree_audit(
         ("remaining", "remaining", "المتبقية", "المتبقية"),
     ):
         value = credits.get(key)
+        if lead_mode == "full" or (lead_mode == "partial" and key == "remaining"):
+            continue  # already stated by the answer-first sentence
         if isinstance(value, (int, float)) and not isinstance(value, bool):
             credit_parts_en.append(f"{label_en} {value}")
             credit_parts_ar.append(f"{label_ar} {value}")
@@ -827,14 +995,10 @@ def _render_degree_audit(
         )
 
     requirements = fact.requirements
-    details.append(
-        _localized(
-            language,
-            f"Modeled requirements satisfied: {requirements.satisfied_count} of {requirements.total_count}.",
-            f"المتطلبات المحسوبة المستوفاة: {requirements.satisfied_count} من {requirements.total_count}.",
-            f"المتطلبات المحسوبة المستوفاة: {requirements.satisfied_count} من {requirements.total_count}.",
-        )
+    (sum_en, _), (sum_ar, _), (sum_eg, _) = requirement_summary_variants(
+        requirements.satisfied_count, requirements.total_count, requirements.details
     )
+    details.append(_localized(language, sum_en, sum_ar, sum_eg))
     for course_code in fact.mandatory_missing_courses:
         details.append(_missing_course_detail(course_code, language))
     for detail in requirements.details:
@@ -858,13 +1022,6 @@ def _render_degree_audit(
                 + ".",
             )
         )
-    for outcome, review, count in _group_requirements_without_course(
-        requirements.details
-    ):
-        (en_text, _), (ar_text, _), (eg_text, _) = _requirement_group_variants(
-            outcome, review, count
-        )
-        details.append(_localized(language, en_text, ar_text, eg_text))
     for warning in fact.warnings:
         details.append(_warning_detail(warning, language))
     if fact.requirement_set_status != "COMPLETE":
@@ -880,6 +1037,7 @@ def _render_degree_audit(
         requirement_ids=[detail.id for detail in requirements.details],
         academic_status=status,
         headline=_degree_headline(kind, language),
+        lead=lead,
         details=_deduplicate(details),
         source_basis="PLANNING",
         source_label="Planning degree-audit result",
@@ -932,8 +1090,8 @@ def _render_semester_basket(
         course_reasons.extend(course.reasons)
         if course.eligible is None:
             uncertainty.append(f"{course.course_code}_ELIGIBILITY_UNRESOLVED")
-    for reason in dict.fromkeys(course_reasons):
-        details.append(_reason_detail(reason, language))
+    for reason in sorted(dict.fromkeys(course_reasons), key=_reason_is_provisional_caution):
+        details.append(_reason_or_caution_detail(reason, language))
 
     details.append(_basket_load_detail(fact, language))
     if fact.load.policy_status != "AVAILABLE":
@@ -957,7 +1115,9 @@ def _render_semester_basket(
         source_tool="check_semester_basket",
         kind=kind,
         academic_status=fact.status,
-        headline=_basket_headline(kind, codes, language),
+        headline=_basket_headline(
+            kind, codes, language, load_reason=basket_load_blocks_confirmation(fact)
+        ),
         details=_deduplicate(details),
         source_basis="PLANNING",
         source_label="Planning semester-basket result",
@@ -974,13 +1134,28 @@ def _render_semester_basket(
     )
 
 
+def basket_load_blocks_confirmation(fact: AdvisorSemesterBasketFacts) -> bool:
+    """Every course is individually eligible, yet the load limits are not usable."""
+
+    return (
+        bool(fact.courses)
+        and all(course.eligible is True for course in fact.courses)
+        and fact.load.policy_status != "AVAILABLE"
+    )
+
+
 def _basket_headline(
     kind: RenderedVerdictKind,
     codes: list[str],
     language: ResponseLanguage,
+    *,
+    load_reason: bool = False,
 ) -> str:
     joined_en = ", ".join(codes)
     joined_ar = "، ".join(codes)
+    if load_reason and kind is RenderedVerdictKind.REQUIRES_HUMAN_REVIEW:
+        en, ar, eg = _basket_load_reason_variants(codes)
+        return _localized(language, en[0], ar[0], eg[0])
     values = {
         RenderedVerdictKind.BASKET_VALID: (
             f"Planning found that you can take {joined_en} together in one main semester, based on modeled eligibility and credit-load limits.",
@@ -1018,6 +1193,29 @@ def _basket_headline(
     )
 
 
+def _basket_load_reason_variants(
+    codes: list[str],
+) -> tuple[tuple[str, str], tuple[str, str], tuple[str, str]]:
+    """Headline (primary, alternate) when only the unusable load limits block a basket."""
+
+    joined_en = ", ".join(codes)
+    joined_ar = "، ".join(codes)
+    return (
+        (
+            f"Each course is eligible on its own, but I can't confirm taking {joined_en} together because the credit-load limits are unavailable or not approved in the data, so an advisor needs to review it.",
+            f"Individually each course is fine, but {joined_en} together can't be confirmed: the credit-load limits are unavailable or not approved, so advisor review is needed.",
+        ),
+        (
+            f"كل مقرر مؤهل بمفرده، لكن لا أستطيع تأكيد دراسة {joined_ar} معًا لأن حدود العبء الدراسي غير متاحة أو غير معتمدة في البيانات، لذلك تحتاج إلى مراجعة من المرشد.",
+            f"كل مقرر على حدة سليم، غير أن دراسة {joined_ar} معًا لا يمكن تأكيدها لأن حدود العبء الدراسي غير متاحة أو غير معتمدة، ولذلك يلزم الرجوع إلى المرشد.",
+        ),
+        (
+            f"كل مادة لوحدها تمام، بس مقدرش أأكد إنك تاخد {joined_ar} مع بعض لأن حدود العبء الدراسي مش متاحة أو مش معتمدة في البيانات، فمحتاجة مراجعة من المرشد.",
+            f"كل مادة على حدة تمام، بس {joined_ar} مع بعض مينفعش أأكدهم لأن حدود العبء الدراسي مش متاحة أو مش معتمدة، فلازم المرشد يراجعها.",
+        ),
+    )
+
+
 def _basket_load_detail(
     fact: AdvisorSemesterBasketFacts,
     language: ResponseLanguage,
@@ -1029,15 +1227,15 @@ def _basket_load_detail(
         proposed = _localized(
             language,
             f"{total} credit hours across {count} courses",
-            f"{total} ساعة معتمدة موزعة على {count} مقررات",
-            f"{total} ساعة معتمدة على {count} مقررات",
+            f"{ar_credit_hours(total)} موزعة على {ar_courses(count)}",
+            f"{ar_credit_hours(total, egyptian=True)} على {ar_courses(count)}",
         )
     else:
         proposed = _localized(
             language,
             f"{count} courses with unknown total credit hours",
-            f"{count} مقررات بإجمالي ساعات غير معروف",
-            f"{count} مقررات وإجمالي الساعات مش معروف",
+            f"{ar_courses(count)} بإجمالي ساعات غير معروف",
+            f"{ar_courses(count)} وإجمالي الساعات مش معروف",
         )
     if load.policy_status != "AVAILABLE":
         return _localized(
@@ -1053,12 +1251,12 @@ def _basket_load_detail(
             f"{load.max_course_count} courses, whichever is greater"
         )
         limit_ar = (
-            f" الحد المحسوب وهو {load.max_credit_hours} ساعة معتمدة أو "
-            f"{load.max_course_count} مقررات، أيهما أكبر"
+            f" الحد المحسوب وهو {ar_credit_hours(load.max_credit_hours)} أو "
+            f"{ar_courses(load.max_course_count)}، أيهما أكبر"
         )
         limit_eg = (
-            f" الحد المحسوب: {load.max_credit_hours} ساعة معتمدة أو "
-            f"{load.max_course_count} مقررات، أيهما أكبر"
+            f" الحد المحسوب: {ar_credit_hours(load.max_credit_hours, egyptian=True)} أو "
+            f"{ar_courses(load.max_course_count)}، أيهما أكبر"
         )
     if load.status == "VALID":
         return _localized(
@@ -1089,24 +1287,37 @@ def _basket_load_detail(
     )
 
 
-_MAX_DOCUMENT_EXCERPTS = 3
-
-
 def _document_label(evidence: Any) -> str:
     return document_label(evidence.file_name, evidence.source_id)
+
+
+def _evidence_ref(evidence: Any, language: ResponseLanguage) -> str:
+    """"label, page N" (Arabic: "label، صفحة N")."""
+
+    label = _document_label(evidence)
+    page = _page_value(evidence.page_start, evidence.page_end)
+    if page is None:
+        return label
+    return _localized(
+        language, f"{label}, page {page}", f"{label}، صفحة {page}", f"{label}، صفحة {page}"
+    )
+
+
+def _excerpt_bullet(item: SelectedExcerpt, language: ResponseLanguage, number: int | None) -> str:
+    marker = f"[{number}] " if number is not None else ""
+    ref = _evidence_ref(item.evidence, language)
+    if item.also:
+        extra = "; ".join(_evidence_ref(e, language) for e in item.also)
+        ref += _localized(language, f" (also {extra})", f" (وأيضًا {extra})", f" (وكمان {extra})")
+    return f"• {marker}{ref}: “{item.excerpt}”"
 
 
 def _render_document_facts(
     fact: AdvisorOfficialDocumentFacts,
     language: ResponseLanguage,
+    summary: ValidatedSummary | None = None,
 ) -> RenderedVerdict:
-    shown: list[tuple[Any, str]] = []
-    for evidence in fact.results:
-        excerpt = clean_evidence_excerpt(evidence.text)
-        if excerpt is not None:
-            shown.append((evidence, excerpt))
-        if len(shown) == _MAX_DOCUMENT_EXCERPTS:
-            break
+    shown = select_document_excerpts(fact.results)
 
     def cite(evidence: Any) -> RenderedCitation:
         return RenderedCitation(
@@ -1115,14 +1326,51 @@ def _render_document_facts(
             chunk_id=evidence.chunk_id,
         )
 
-    # Citations cover what is displayed; when nothing could be shown cleanly
-    # every returned result is still cited (fail closed, never "no evidence").
+    # Citations cover what is displayed (merged duplicates keep every source);
+    # when nothing could be shown cleanly every returned result is still cited
+    # (fail closed, never "no evidence").
+    serves_summary = (
+        summary is not None and not summary.insufficient and not summary.needs_more_tools
+    )
+    # A served summary lists (and cites) only the excerpts its sentences cite, keeping
+    # their original [n] markers valid; every other path keeps the up-to-3 excerpts.
+    visible = (
+        [(n, item) for n, item in enumerate(shown, 1) if n in summary.cited_numbers]
+        if serves_summary and shown
+        else list(enumerate(shown, 1))
+    )
     citations = _deduplicate_citations(
-        [cite(e) for e, _ in shown] if shown else [cite(e) for e in fact.results]
+        [cite(e) for _, item in visible for e in item.all_evidence]
+        if shown
+        else [cite(e) for e in fact.results]
     )
     details: list[str] = []
     uncertainty: list[str] = []
-    if fact.evidence_available and shown:
+    if fact.evidence_available and shown and summary is not None and not summary.needs_more_tools:
+        if summary.insufficient:
+            details.append(
+                _localized(
+                    language,
+                    "The documents I found don't answer this clearly; here are the closest excerpts. This is evidence only, not a computed eligibility decision.",
+                    "الوثائق التي وجدتها لا تجيب عن هذا بوضوح؛ وهذه أقرب المقتطفات. هذه أدلة فقط وليست قرار أهلية محسوبًا.",
+                    "الوثائق اللي لقيتها مش بتجاوب على ده بوضوح؛ دي أقرب مقتطفات. دي أدلة بس، مش قرار أهلية محسوب.",
+                )
+            )
+            details.extend(_excerpt_bullet(item, language, None) for item in shown)
+        else:
+            details.append(
+                _localized(
+                    language,
+                    "Evidence only, not a computed eligibility decision.",
+                    "أدلة فقط وليست قرار أهلية محسوبًا.",
+                    "دي أدلة بس، مش قرار أهلية محسوب.",
+                )
+            )
+            details.extend(summary.rendered_sentences())
+            details.extend(
+                _excerpt_bullet(item, language, number) for number, item in visible
+            )
+    elif fact.evidence_available and shown:
         details.append(
             _localized(
                 language,
@@ -1131,38 +1379,14 @@ def _render_document_facts(
                 "ده اللي مكتوب في الوثائق الرسمية (منقول بالإنجليزي من المصدر). دي أدلة بس، مش قرار أهلية محسوب.",
             )
         )
-        for evidence, excerpt in shown:
-            label = _document_label(evidence)
-            page = _page_value(evidence.page_start, evidence.page_end)
-            page_en = f", page {page}" if page is not None else ""
-            page_ar = f"، صفحة {page}" if page is not None else ""
-            details.append(
-                _localized(
-                    language,
-                    f"• {label}{page_en}: “{excerpt}”",
-                    f"• {label}{page_ar}: “{excerpt}”",
-                    f"• {label}{page_ar}: “{excerpt}”",
-                )
-            )
+        details.extend(_excerpt_bullet(item, language, None) for item in shown)
     elif fact.evidence_available:
         uncertainty.append("EVIDENCE_NOT_DISPLAYABLE")
         sources_en = "; ".join(
-            f"{_document_label(e)}"
-            + (
-                f", page {_page_value(e.page_start, e.page_end)}"
-                if e.page_start is not None
-                else ""
-            )
-            for e in fact.results[:_MAX_DOCUMENT_EXCERPTS]
+            _evidence_ref(e, ResponseLanguage.ENGLISH) for e in fact.results[:MAX_DOCUMENT_EXCERPTS]
         )
         sources_ar = "؛ ".join(
-            f"{_document_label(e)}"
-            + (
-                f"، صفحة {_page_value(e.page_start, e.page_end)}"
-                if e.page_start is not None
-                else ""
-            )
-            for e in fact.results[:_MAX_DOCUMENT_EXCERPTS]
+            _evidence_ref(e, ResponseLanguage.ARABIC) for e in fact.results[:MAX_DOCUMENT_EXCERPTS]
         )
         details.append(
             _localized(
@@ -1324,6 +1548,21 @@ _ACADEMIC_CLAIM_PATTERNS = (
     re.compile(r"(?:أنت|انت|إنك|انك)\s+(?:غير\s+|مش\s+)?مؤهل|تقدر\s+تسجل|يمكنك\s+تسجيل"),
     re.compile(r"اللائحة\s+(?:تنص|بتقول|تسمح)|حسب\s+اللائحة|المتطلبات?\s+السابق[ةه]?\s+(?:هي|هو)"),
 )
+
+
+# The eligibility / registration verdict subset of the claim patterns above
+# (numbers and rule citations are legitimate in document evidence).
+_ELIGIBILITY_CLAIM_PATTERNS = (
+    _ACADEMIC_CLAIM_PATTERNS[0],
+    _ACADEMIC_CLAIM_PATTERNS[1],
+    _ACADEMIC_CLAIM_PATTERNS[6],
+)
+
+
+def contains_eligibility_claim(text: str | None) -> bool:
+    if not isinstance(text, str) or not text.strip():
+        return False
+    return any(pattern.search(text) for pattern in _ELIGIBILITY_CLAIM_PATTERNS)
 
 
 def _contains_academic_claim(text: str | None) -> bool:
@@ -1530,7 +1769,11 @@ def _render_text(
             )
         )
         for verdict in verdicts:
-            lines.append(f"- {verdict.headline}")
+            if verdict.lead:
+                lines.append(f"- {verdict.lead}")
+                lines.append(f"  {verdict.headline}")
+            else:
+                lines.append(f"- {verdict.headline}")
             lines.extend(f"  {detail}" for detail in verdict.details)
         lines.extend(governance_lines)
     elif (
@@ -2029,6 +2272,38 @@ def _missing_course_detail(course_code: str, language: ResponseLanguage) -> str:
     )
 
 
+def _provisional_rule_variants() -> tuple[tuple[str, str], tuple[str, str], tuple[str, str]]:
+    """Caution (primary, alternate) for a positive result built on a rule still under review."""
+
+    return (
+        (
+            "Note: the rule behind this result is still under formal review, so treat it as provisional.",
+            "Heads-up: the rule this result relies on is still under formal review, so consider it provisional.",
+        ),
+        (
+            "تنبيه: القاعدة التي بُنيت عليها هذه النتيجة ما زالت قيد المراجعة الرسمية، لذا اعتبرها مبدئية.",
+            "تنبيه: القاعدة التي تعتمد عليها هذه النتيجة ما زالت قيد المراجعة الرسمية، لذلك فهي مبدئية.",
+        ),
+        (
+            "تنبيه: القاعدة اللي النتيجة دي مبنية عليها لسه تحت المراجعة الرسمية، فاعتبرها مبدئية.",
+            "خد بالك: القاعدة اللي النتيجة دي بتعتمد عليها لسه تحت المراجعة الرسمية، فهي مبدئية.",
+        ),
+    )
+
+
+def _reason_is_provisional_caution(reason: str) -> bool:
+    """UNAPPROVED_RULE is a caution on every result, never the reason for a refusal."""
+
+    return reason == "UNAPPROVED_RULE"
+
+
+def _reason_or_caution_detail(reason: str, language: ResponseLanguage) -> str:
+    if _reason_is_provisional_caution(reason):
+        en, ar, eg = _provisional_rule_variants()
+        return _localized(language, en[0], ar[0], eg[0])
+    return _reason_detail(reason, language)
+
+
 def _reason_detail(reason: str, language: ResponseLanguage) -> str:
     english, arabic, egyptian = _labels(reason)
     return _localized(
@@ -2059,6 +2334,13 @@ def _source_verified_not_approved_detail(language: ResponseLanguage) -> str:
 
 
 def _approval_detail(status: str, language: ResponseLanguage) -> str:
+    if status == "BLOCKED":
+        return _localized(
+            language,
+            "This course record is on hold pending academic review.",
+            "بيانات هذا المقرر معلّقة لحين المراجعة الأكاديمية.",
+            "بيانات المادة دي لسه معلّقة لحد ما تتراجع أكاديميًا.",
+        )
     english, arabic, egyptian = _labels(status)
     return _localized(
         language,
@@ -2483,7 +2765,8 @@ class GovernanceFlags:
     source_verified: bool = False
     approval_states: tuple[str, ...] = ()
     human_review: bool = False
-    has_citation: bool = False
+    # An eligibility or basket result is present, so "before registering" applies.
+    registration_context: bool = False
     gap_offering: bool = False
     gap_load: bool = False
     gap_rules: bool = False
@@ -2496,7 +2779,7 @@ class GovernanceFlags:
 def governance_flags_from_facts(facts: AdvisorAcademicFacts) -> GovernanceFlags:
     """Merge disclosure flags across all trusted facts of a turn (fail closed)."""
 
-    non_auth = auth = registration = verified = review = cited = False
+    non_auth = auth = registration = verified = review = False
     gaps = {
         "offering": False, "load": False, "rules": False, "prerequisites": False,
         "corequisites": False, "requirement_set": False, "truncated": False,
@@ -2504,12 +2787,10 @@ def governance_flags_from_facts(facts: AdvisorAcademicFacts) -> GovernanceFlags:
     states: list[str] = []
 
     def provenance(authoritative: bool | None, citations: list[Any]) -> None:
-        nonlocal non_auth, auth, cited
+        nonlocal non_auth, auth
         non_auth |= authoritative is False
         auth |= authoritative is True
-        rendered = _planning_citations(citations)
-        cited |= bool(rendered)
-        approval(_single_citation_state(rendered, "approval_status"))
+        approval(_single_citation_state(_planning_citations(citations), "approval_status"))
 
     def approval(state: str | None) -> None:
         nonlocal verified
@@ -2528,8 +2809,6 @@ def governance_flags_from_facts(facts: AdvisorAcademicFacts) -> GovernanceFlags:
         non_auth |= fact.authoritative is False
         auth |= fact.authoritative is True
         approval(_string_value(fact.course.get("approval_status")))
-        citations = _planning_citations(fact.course_provenance)
-        cited |= bool(citations)
     for fact in facts.degree_audit:
         gaps["requirement_set"] |= fact.requirement_set_status != "COMPLETE"
         gaps["truncated"] |= bool(fact.requirements.details_truncated)
@@ -2551,7 +2830,7 @@ def governance_flags_from_facts(facts: AdvisorAcademicFacts) -> GovernanceFlags:
         source_verified=verified,
         approval_states=tuple(states),
         human_review=review,
-        has_citation=cited,
+        registration_context=bool(facts.eligibility or facts.semester_basket),
         gap_offering=gaps["offering"],
         gap_load=gaps["load"],
         gap_rules=gaps["rules"],
@@ -2614,7 +2893,7 @@ _GOVERNANCE_GAP_ITEMS: tuple[tuple[str, str, str, str], ...] = (
 def build_governance_lines(
     flags: GovernanceFlags, language: ResponseLanguage
 ) -> list[str]:
-    """Return at most three governance lines: status, not-checked, action/source.
+    """Return at most three governance lines: status, not-checked, advisor action.
 
     Every set flag keeps its disclosure; none is dropped for length.
     """
@@ -2670,27 +2949,18 @@ def build_governance_lines(
             )
         )
 
-    action: list[str] = []
     if flags.human_review:
-        action.append(
+        lines.append(
             _localized(
                 language,
-                "At least one part of this result requires human or advisor review; please confirm with your academic advisor before registering.",
-                "جزء واحد على الأقل من هذه النتيجة يتطلب مراجعة بشرية أو مراجعة من المرشد؛ يُرجى التأكد من المرشد الأكاديمي قبل التسجيل.",
-                "في جزء على الأقل من النتيجة دي محتاج مراجعة بشرية أو من المرشد؛ ياريت تأكد مع مرشدك الأكاديمي قبل التسجيل.",
+                "At least one part of this result requires human or advisor review; please confirm with your academic advisor"
+                + (" before registering." if flags.registration_context else "."),
+                "جزء واحد على الأقل من هذه النتيجة يتطلب مراجعة بشرية أو مراجعة من المرشد؛ يُرجى التأكد من المرشد الأكاديمي"
+                + (" قبل التسجيل." if flags.registration_context else "."),
+                "في جزء على الأقل من النتيجة دي محتاج مراجعة بشرية أو من المرشد؛ ياريت تأكد مع مرشدك الأكاديمي"
+                + (" قبل التسجيل." if flags.registration_context else "."),
             )
         )
-    if flags.has_citation:
-        action.append(
-            _localized(
-                language,
-                "Structured provenance is attached to this result.",
-                "بيانات مصدر النتيجة المنظمة مرفقة بهذه النتيجة.",
-                "بيانات مصدر النتيجة المنظمة مرفقة بالنتيجة دي.",
-            )
-        )
-    if action:
-        lines.append(" ".join(action))
     return lines
 
 

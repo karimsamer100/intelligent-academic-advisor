@@ -1,128 +1,188 @@
 # Project Decisions
 
-> This file contains only project-wide decisions.  
-> Any developer or AI working on the project should follow these decisions and should not invent alternatives unless the team explicitly changes them.
+> Canonical project-wide decisions.  
+> Any developer or AI working on the project should follow these decisions unless the team explicitly changes them.
 
-## Product
+**Last updated:** 2026-10-07
+
+## 1. Product
+
 - Project name: **Local Intelligent Academic Advisor**
 - Primary scope: **Academic Advising**
 - Secondary scope: **Selected Student Affairs informational Q&A**
 - Initial academic scope: **Regulations 2018 and 2023**
 - Interface: **Web application**
 - Languages: **Arabic and English**
-- LLM deployment: **Local / self-hosted only**
-- Human advisor escalation: **Planned for exceptional or unresolved cases**
+- LLM deployment: **Local / self-hosted**
+- Human advisor escalation: planned for exceptional, unresolved, or unsupported cases
 
-## Core Architecture
-- The LLM handles conversation, intent understanding, missing-information questions, tool selection, and explanation.
-- The LLM is **not** the authority for academic decisions.
-- The Academic Planning Engine is responsible for eligibility, prerequisites/corequisites, academic rules, dependencies, and planning.
-- RAG is responsible for official textual knowledge, retrieval, evidence, and citations.
-- Original official documents remain the **source of truth**.
-- Structured verified data is used for **computation**.
-- RAG data is used for **retrieval/evidence**.
+## 2. Core Architecture
 
-## Data
-- The current Excel workbook is **not** the final runtime data source.
-- The Academic Data Foundation is being finalized separately.
-- Planning Engine implementation waits for the verified machine-readable data package.
-- Critical academic facts must never be guessed.
-- Unresolved/unapproved academic rules must not drive decisions.
-- Regulation 2018 and Regulation 2023 must remain explicitly separated.
+```text
+LLM                  → understands and communicates
+Planning Engine      → computes academic decisions
+Structured Data      → contains computational academic truth
+RAG                  → retrieves official textual evidence
+Student Context      → provides trusted student state
+Orchestrator         → coordinates the components
+Human Advisor        → handles unresolved / exceptional cases
+```
 
-## Backend / Database
-- Backend: **Python + FastAPI**
-- Database: **PostgreSQL**
-- Vector search: **pgvector inside PostgreSQL**
-- ORM: **SQLAlchemy**
-- Migrations: **Alembic**
-- Local development: **Docker Compose**
-- Configuration/secrets: **environment variables / `.env`**
-- Secrets must never be committed to Git.
+### Locked rules
 
-## RAG
-- RAG uses official PDFs / approved documents.
-- Retrieval must preserve source and page provenance.
-- A single document may belong to multiple document types, programs, regulations, languages, or topics.
-- Document-level metadata may contain multiple values.
-- Chunk-level metadata should be as specific as possible.
-- Regulation filtering must prevent Regulation 18/23 cross-contamination when regulation is known.
-- RAG v0 includes ingestion, extraction, cleaning, chunking, metadata, local embeddings, pgvector storage, retrieval, and citation-ready results.
-- Final LLM answer generation is **not** part of RAG v0.
+- The LLM is **not** the academic authority.
+- Planning decisions must come from deterministic Planning logic.
+- RAG must not become a hidden Planning Engine.
+- Tool wrappers must remain thin adapters over existing services.
+- Trusted student facts must not be controlled by the LLM.
+- Unknown / conflicting academic truth must fail closed rather than be guessed.
+- Regulation 2018 and Regulation 2023 remain explicitly separated.
+- Provenance must be preserved for critical academic decisions.
 
-## Shared Document Metadata
+## 3. Official Sources and Data
 
-### Document-level
-- `source_id`
-- `file_name`
-- `document_title`
-- `document_types[]`
-- `regulations[]`
-- `programs[]`
-- `languages[]`
-- `effective_year`
-- `version`
-- `official_status`
-- `file_hash`
+- Original official documents remain the source of truth.
+- Structured verified data is used for computation.
+- RAG data is used for textual retrieval/evidence.
+- Source verification is not the same as academic approval.
+- Unresolved/unapproved critical rules must not silently drive authoritative decisions.
+- Missing data must not silently become false.
+- Recommended semester, actual offering, and eligibility are separate concepts.
 
-### Chunk-level
-- `chunk_id`
-- `source_id`
-- `text`
-- `page_start`
-- `page_end`
-- `section`
-- `document_type`
-- `regulation`
-- `program`
-- `language`
-- `topic`
-- `chunk_index`
+For detailed academic semantics, use:
 
-## RAG Access Context
+```text
+docs/planning/Planning_Domain_Semantics_Decisions_v2.md
+```
 
-### Request
-- `query`
-- `student_id` (optional)
-- `regulation` (optional)
-- `program` (optional)
-- `document_types[]` (optional)
-- `language` (optional)
-- `top_k`
+## 4. Backend / Database
 
-### Response
-- `chunk_id`
-- `text`
-- `score`
-- `source_id`
-- `file_name`
-- `page_start`
-- `page_end`
-- `section`
-- `document_type`
-- `regulation`
-- `program`
-- `language`
+Locked stack:
 
-## Current Development Order
+- Python + FastAPI
+- PostgreSQL
+- pgvector
+- SQLAlchemy
+- Alembic
+- Docker Compose
+- environment-based configuration
+- no committed secrets
 
-### Start now
-1. Repository / general project foundation
-2. Backend Foundation
-3. RAG Pipeline v0
+## 5. RAG
 
-### Wait for Academic Data Foundation
-- Planning Engine implementation
+Locked/current decisions:
 
-### Later
-- Local LLM integration
-- Orchestration
-- Frontend
-- Evaluation expansion
-- Voice
-- Advisor workflow
+- official PDFs / approved documents
+- source/page provenance preserved
+- local embeddings
+- current embedding model: `BAAI/bge-m3`
+- embedding dimension: 1024
+- PostgreSQL + pgvector persistence
+- trusted regulation/program scope overrides assumptions from query text
+- empty applicability scope means general/wildcard within the other known dimensions
+- LLM-facing RAG tool does not control student ID, regulation, program, or language
+- no arbitrary fixed similarity threshold without evaluation evidence
+- RAG returns evidence; it does not compute academic eligibility/planning truth
 
-## Academic Rule Coverage Contract (locked 2026-11-29)
+## 6. Local LLM
+
+### Runtime
+
+Locked runtime:
+
+```text
+Ollama
+```
+
+### Model status
+
+Validated development candidate:
+
+```text
+qwen3.5:4b-q4_K_M
+```
+
+Original stronger target retained:
+
+```text
+qwen3.5:9b-q4_K_M
+```
+
+The 4B model is validated for development but has **not** permanently replaced 9B.
+
+Final model choice should consider:
+
+- grounded final-answer quality
+- latency
+- hardware availability
+- tool reliability
+- Arabic/English quality
+
+### Generation behavior
+
+Current decisions:
+
+```text
+Normal generation      → model default thinking
+Structured generation  → think=false
+Default context         → LLM_NUM_CTX=8192
+```
+
+Context size remains configurable.
+
+### Architecture
+
+Keep provider-neutral boundaries:
+
+```text
+LLMService
+  ↓
+LLMProvider
+  ↓
+OllamaProvider
+```
+
+No LangChain/LangGraph or agent framework is required.
+
+## 7. Initial Tool Set
+
+Frozen initial set:
+
+```text
+check_course_eligibility
+degree_audit
+search_official_documents
+```
+
+Do not expand the tool set automatically before the first full orchestration flow is proven.
+
+Current trust rule:
+
+- user/model may provide request-specific text such as course code or RAG query;
+- regulation, program, academic history, GPA, earned credits and identity come from trusted backend context.
+
+## 8. Student Data
+
+Current JSON-backed student repository is development support, not the final persistence architecture.
+
+Keep the `StudentRepository` boundary so a later DB/SIS implementation can replace it without changing academic logic.
+
+Do not expand student persistence prematurely.
+
+## 9. Planning
+
+Planning Engine remains deterministic and independent from:
+
+- LLM provider/runtime
+- RAG internals
+- FastAPI routing
+- PostgreSQL-specific details
+
+Current Planning implementation is substantially complete.
+
+Do not add Planning generality/features merely because they are possible. New Planning work should be driven by an actual product/integration need.
+
+## 9b. Academic Rule Coverage Contract (locked 2026-11-29)
 
 - A missing prerequisite/corequisite row, an empty array and a null `*_text` field never mean "no rules"
   (Planning Domain Semantics 23.2 stays locked).
@@ -138,13 +198,86 @@
   working tree.
 - Details: `docs/planning/ACADEMIC_RULE_COVERAGE.md`.
 
-## Not Locked Yet
-The following are not final decisions and should not be invented by an AI:
-- exact local LLM model/version
-- exact embedding model
-- exact PDF extraction library
-- exact chunk size / overlap
-- exact retrieval/reranking strategy
-- frontend framework details
-- authentication implementation
-- final Planning Engine algorithm
+## 10. Current Development Order
+
+Current order supersedes older roadmap text:
+
+```text
+1. Orchestration / first grounded advisor flow
+2. End-to-end final-response evaluation
+3. Chat API and persistence required by the product flow
+4. Frontend integration
+5. Selected enhancements after the core flow is proven
+6. Advisor workflow later
+```
+
+Parallel work currently includes:
+
+- frontend design
+- CI workflow automation
+
+## 11. Evaluation
+
+Separate evaluation layers:
+
+- deterministic Planning/unit/regression tests
+- RAG retrieval/calibration tests
+- live LLM capability/runtime evaluation
+- end-to-end grounded advisor-response evaluation after orchestration exists
+
+Do not claim end-to-end LLM answer quality from tool-selection tests alone.
+
+Live LLM tests must remain separate from normal CI because normal CI must not require a remote GPU/Ollama host.
+
+## 12. Deferred High-Value Enhancements
+
+Preserve for later consideration:
+
+- **Computed / Cited / Escalated** answer principle
+- deterministic decision cards
+- Planning provenance linked to exact official evidence
+- plain-RAG baseline comparison
+- unlock-path / "why not?" explanations
+- critical-path analysis
+- advisor escalation packets
+- claim/faithfulness guard
+- Arabic/Arabizi evaluation expansion
+
+Do not implement them before the core end-to-end advisor flow unless they become necessary to that flow.
+
+## 13. Explicit Non-Goals for Now
+
+Do not add without a concrete requirement:
+
+- microservices
+- Kubernetes
+- message queues
+- extra databases
+- agent frameworks
+- GraphRAG
+- fine-tuning/LoRA
+- large monitoring stacks
+- real SIS integration
+- SSO
+- voice
+- mobile application
+
+## 14. Security / Privacy
+
+- Keep the project local/self-hosted.
+- Do not commit `.env`, passwords, tokens, or private network addresses.
+- Student identity and academic facts must be enforced server-side.
+- Normal student ↔ AI conversation history must not automatically become visible to a human advisor.
+- Human escalation should use a concise academic case summary rather than exposing the full private chat by default.
+
+## 15. Current Known Unresolved Items
+
+Do not guess these:
+
+- Regulation-2018 `R18-016` Faculty-requirement membership/sign-off
+- exact live term offerings
+- unresolved academic conflicts in the dataset
+- exact additional/current zero-credit requirements where not verified
+- UEL exceptional progression rules
+- final model choice between the validated 4B path and stronger 9B target
+- final authentication implementation

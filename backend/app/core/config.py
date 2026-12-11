@@ -59,6 +59,12 @@ class Settings(BaseSettings):
     rag_top_k: int = Field(default=5, gt=0)
     rag_max_top_k: int = Field(default=20, gt=0)
     rag_min_score: float | None = None
+    # Candidates fetched per document search; fewer are shown after the
+    # relevance filters (garbled text, duplicates) have run.
+    rag_candidate_top_k: int = Field(default=8, gt=0)
+    # Load the embedding model and run one dummy embed at application startup,
+    # so the first official-document question does not pay the load time.
+    rag_warmup_on_startup: bool = True
     # ``ACADEMIC_DATA_PATH`` is the explicit Planning dataset root.  The
     # legacy foundation setting remains supported for external packages.
     academic_data_path: Path | None = None
@@ -147,6 +153,10 @@ class Settings(BaseSettings):
         "check_semester_basket"
     )
     advisor_composed_languages: str = "ENGLISH,ARABIC,EGYPTIAN_ARABIC"
+    # Constrained, validated summary of official-document evidence in the
+    # student's language.  "off": legacy flow; "shadow": compute and report the
+    # summary but serve the excerpts; "on" (default): serve the validated summary.
+    advisor_rag_summary: Literal["off", "shadow", "on"] = "on"
 
     # --- logging / http ----------------------------------------------------
     log_level: str = "INFO"
@@ -268,6 +278,8 @@ class Settings(BaseSettings):
             raise ValueError("CHUNK_OVERLAP must be smaller than CHUNK_SIZE")
         if self.rag_top_k > self.rag_max_top_k:
             raise ValueError("RAG_TOP_K must be <= RAG_MAX_TOP_K")
+        if self.rag_candidate_top_k > self.rag_max_top_k:
+            raise ValueError("RAG_CANDIDATE_TOP_K must be <= RAG_MAX_TOP_K")
         return self
 
     @model_validator(mode="after")

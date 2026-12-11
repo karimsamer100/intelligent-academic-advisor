@@ -61,6 +61,16 @@ def get_embedding_provider() -> EmbeddingProvider:
     )
 
 
+def warm_up_embedding_provider() -> None:
+    """Load the process-wide embedder now and run one dummy embed.
+
+    ``get_embedding_provider`` is cached, so every later request reuses this
+    exact instance and pays no model-load time.
+    """
+
+    get_embedding_provider().embed_query("warm-up")
+
+
 def get_retriever(
     db: Session,
     embedder: EmbeddingProvider | None = None,

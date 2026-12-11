@@ -49,11 +49,26 @@ from app.orchestration.contracts import (
     AdvisorResponse,
     AdvisorToolExecution,
     CompositionMetadata,
+    RagSummaryMetadata,
 )
-from app.orchestration.facts import build_advisor_academic_facts
+from app.orchestration.doc_summary import (
+    SUMMARY_SYSTEM_PROMPT,
+    RagSummaryPolicy,
+    SummaryFailure,
+    ValidatedSummary,
+    build_summary_user_message,
+    parse_and_validate_summary,
+)
+from app.orchestration.document_evidence import select_document_excerpts
+from app.orchestration.facts import AdvisorGroundingAssessment, build_advisor_academic_facts
 from app.orchestration.grounding import protect_advisor_text
 from app.orchestration.prompts import ADVISOR_SYSTEM_PROMPT
-from app.orchestration.verdicts import ToolErrorContext, render_advisor_response
+from app.orchestration.verdicts import (
+    ResponseLanguage,
+    ToolErrorContext,
+    detect_response_language,
+    render_advisor_response,
+)
 from app.services.llm_service import LLMService
 from app.tools.context import ToolExecutionContext
 from app.tools.errors import (
@@ -283,6 +298,7 @@ class AdvisorOrchestrator:
         context_policy: ContextBudgetPolicy | None = None,
         context_observer: Callable[[ContextBudgetDecision], None] | None = None,
         composition_policy: ResponseCompositionPolicy | None = None,
+        rag_summary_policy: RagSummaryPolicy | None = None,
     ) -> None:
         if not isinstance(llm_service, LLMService):
             raise TypeError("llm_service must be an LLMService")
@@ -307,6 +323,11 @@ class AdvisorOrchestrator:
         ):
             raise TypeError("composition_policy must be a ResponseCompositionPolicy")
         self._composition_policy = composition_policy or ResponseCompositionPolicy()
+        if rag_summary_policy is not None and not isinstance(
+            rag_summary_policy, RagSummaryPolicy
+        ):
+            raise TypeError("rag_summary_policy must be a RagSummaryPolicy")
+        self._rag_summary_policy = rag_summary_policy or RagSummaryPolicy()
         if clock is not None and not callable(clock):
             raise TypeError("clock must be callable")
         self._clock = clock or time.monotonic
@@ -337,6 +358,10 @@ class AdvisorOrchestrator:
         pending_generation_phase = AdvisorGenerationPhase.TOOL_SELECTION
         composition_meta: CompositionMetadata | None = None
         bounced = False
+        # "on" mode: the summary step asked for one more tool round (at most once).
+        doc_bounced = False
+        doc_bounce_pending = False  # the very next generation must call a new tool
+        rag_meta: RagSummaryMetadata | None = None
 
         while True:
             remaining_seconds = self._remaining_seconds(deadline)
@@ -379,10 +404,23 @@ class AdvisorOrchestrator:
                     transcript=messages,
                 )
 
+            bounce_pending, doc_bounce_pending = doc_bounce_pending, False
             if not generation_response.tool_calls:
                 if bounced:
                     # The model asked for another tool round but called none.
                     return self._bounce_failure(executions, messages)
+                if bounce_pending:
+                    # The summary asked for another tool but the model called none:
+                    # serve the plain excerpts.
+                    return self._document_fallback_response(
+                        executions,
+                        messages,
+                        RagSummaryMetadata(
+                            mode=self._rag_summary_policy.mode,
+                            status="FALLBACK",
+                            fallback_reason="NEEDS_MORE_TOOLS_NO_NEW_TOOL",
+                        ),
+                    )
                 if self._deadline_expired(deadline):
                     return self._deadline_response(
                         executions=executions,
@@ -415,6 +453,12 @@ class AdvisorOrchestrator:
                             )
                         }
                     )
+                if self._rag_summary_policy.mode == "shadow":
+                    # Legacy flow above ran exactly as before; the summary is only
+                    # computed on the side and recorded.
+                    rag_meta = self._shadow_document_summary(executions, messages, deadline)
+                if rag_meta is not None:
+                    response = response.model_copy(update={"rag_summary": rag_meta})
                 return response
 
             round_index = tool_rounds + 1
@@ -634,6 +678,27 @@ class AdvisorOrchestrator:
             if not tools_enabled:
                 pending_generation_phase = AdvisorGenerationPhase.FINAL
 
+            if self._rag_summary_policy.mode == "on":
+                doc_step = self._document_summary_step(
+                    executions,
+                    messages,
+                    deadline,
+                    can_bounce=tools_enabled and not doc_bounced,
+                    already_bounced=doc_bounced,
+                )
+                if doc_step.kind == "response":
+                    assert doc_step.response is not None
+                    return doc_step.response
+                if doc_step.kind == "more_tools":
+                    doc_bounced = True
+                    doc_bounce_pending = True
+                    tools_enabled = True
+                    pending_generation_phase = AdvisorGenerationPhase.TOOL_SELECTION
+                    rag_meta = RagSummaryMetadata(
+                        mode="on", status="FALLBACK", fallback_reason="NEEDS_MORE_TOOLS_ROUND"
+                    )
+                    continue
+
             if self._composition_policy.enabled:
                 step = self._composition_step(
                     executions,
@@ -644,6 +709,8 @@ class AdvisorOrchestrator:
                 )
                 if step.kind == "response":
                     assert step.response is not None
+                    if rag_meta is not None:
+                        return step.response.model_copy(update={"rag_summary": rag_meta})
                     return step.response
                 if step.kind == "more_tools":
                     bounced = True
@@ -976,6 +1043,178 @@ class AdvisorOrchestrator:
             update["text"] = composed.text
         return _CompositionStep("response", response=response.model_copy(update=update))
 
+    def _document_summary_inputs(
+        self, executions: list[AdvisorToolExecution]
+    ) -> Any | None:
+        """Trusted facts when every execution is a successful document search with evidence."""
+
+        if not executions or any(
+            e.status != "executed" or e.tool_name != "search_official_documents"
+            for e in executions
+        ):
+            return None
+        facts = build_advisor_academic_facts(executions)
+        if len(facts.official_documents) != len(executions) or not any(
+            f.evidence_available for f in facts.official_documents
+        ):
+            return None
+        return facts
+
+    def _document_fallback_response(
+        self,
+        executions: list[AdvisorToolExecution],
+        messages: list[LLMMessage],
+        metadata: RagSummaryMetadata,
+    ) -> AdvisorResponse:
+        response = self._response(
+            _NO_PROSE_TEXT, executions=executions, transcript=messages
+        )
+        return response.model_copy(update={"rag_summary": metadata})
+
+    def _document_summary_step(
+        self,
+        executions: list[AdvisorToolExecution],
+        messages: list[LLMMessage],
+        deadline: float | None,
+        *,
+        can_bounce: bool,
+        already_bounced: bool,
+    ) -> "_DocSummaryStep":
+        """``on`` mode: one constrained summary call instead of free prose.
+
+        ``continue`` (legacy flow) unless every execution is a successful document
+        search with evidence.  A failed check serves the plain excerpts and records why;
+        ``needs_more_tools`` allows one more tool round when the budget and deadline
+        permit and otherwise falls back with a reason.
+        """
+
+        facts = self._document_summary_inputs(executions)
+        if facts is None:
+            return _DocSummaryStep("continue")
+        summary: ValidatedSummary | None = None
+        try:
+            summary = self._summarize_documents(facts, _user_question(messages), deadline)
+            if summary.needs_more_tools:
+                if can_bounce and not self._deadline_expired(deadline):
+                    return _DocSummaryStep("more_tools")
+                reason = (
+                    "NEEDS_MORE_TOOLS_REPEATED"
+                    if already_bounced
+                    else "DEADLINE"
+                    if self._deadline_expired(deadline)
+                    else "NEEDS_MORE_TOOLS_BUDGET_EXHAUSTED"
+                )
+                raise SummaryFailure(reason)
+            metadata = RagSummaryMetadata(
+                mode="on",
+                status="SERVED",
+                summary_text=(
+                    "INSUFFICIENT"
+                    if summary.insufficient
+                    else " ".join(summary.rendered_sentences())
+                ),
+            )
+        except SummaryFailure as failure:
+            summary = None
+            metadata = RagSummaryMetadata(
+                mode="on", status="FALLBACK", fallback_reason=failure.reason
+            )
+        except Exception:
+            logger.exception("unexpected document-summary failure")
+            summary = None
+            metadata = RagSummaryMetadata(
+                mode="on", status="FALLBACK", fallback_reason="INTERNAL_ERROR"
+            )
+        response = self._response(
+            _NO_PROSE_TEXT,
+            executions=executions,
+            transcript=messages,
+            document_summary=summary,
+        )
+        return _DocSummaryStep(
+            "response", response=response.model_copy(update={"rag_summary": metadata})
+        )
+
+    def _shadow_document_summary(
+        self,
+        executions: list[AdvisorToolExecution],
+        messages: list[LLMMessage],
+        deadline: float | None,
+    ) -> RagSummaryMetadata | None:
+        """``shadow`` mode: compute the summary on the side; never alters the response."""
+
+        facts = self._document_summary_inputs(executions)
+        if facts is None:
+            return None
+        try:
+            summary = self._summarize_documents(facts, _user_question(messages), deadline)
+            if summary.needs_more_tools:
+                raise SummaryFailure("NEEDS_MORE_TOOLS")
+            return RagSummaryMetadata(
+                mode="shadow",
+                status="SHADOW_VALID",
+                summary_text=(
+                    "INSUFFICIENT"
+                    if summary.insufficient
+                    else " ".join(summary.rendered_sentences())
+                ),
+            )
+        except SummaryFailure as failure:
+            return RagSummaryMetadata(
+                mode="shadow", status="FALLBACK", fallback_reason=failure.reason
+            )
+        except Exception:
+            logger.exception("unexpected document-summary failure")
+            return RagSummaryMetadata(
+                mode="shadow", status="FALLBACK", fallback_reason="INTERNAL_ERROR"
+            )
+
+    def _summarize_documents(
+        self, facts: Any, question: str | None, deadline: float | None
+    ) -> ValidatedSummary:
+        if not question:
+            raise SummaryFailure("NO_QUESTION")
+        if len(facts.official_documents) != 1:
+            raise SummaryFailure("MULTIPLE_SEARCHES")
+        language = detect_response_language(question)
+        if language is ResponseLanguage.MIXED:
+            raise SummaryFailure("REGISTER_UNSUPPORTED")
+        selected = select_document_excerpts(facts.official_documents[0].results)
+        if not selected:
+            raise SummaryFailure("NO_DISPLAYABLE_EXCERPTS")
+        excerpts = [item.excerpt for item in selected]
+        remaining = self._remaining_seconds(deadline)
+        if remaining is not None and remaining <= 0:
+            raise SummaryFailure("DEADLINE")
+        request = GenerationRequest(
+            messages=[
+                LLMMessage(role=MessageRole.SYSTEM, content=SUMMARY_SYSTEM_PROMPT),
+                LLMMessage(
+                    role=MessageRole.USER,
+                    content=build_summary_user_message(question, language.value, excerpts),
+                ),
+            ],
+            tools=[],
+            max_tokens=self._limits.max_tokens_for(AdvisorGenerationPhase.FINAL) or 1024,
+            timeout_seconds=remaining,
+            thinking=self._limits.thinking_for(AdvisorGenerationPhase.FINAL),
+        )
+        prepared = prepare_generation_request(request, self._context_policy)
+        self._observe_context_budget(prepared.decision)
+        if prepared.request is None:
+            raise SummaryFailure("CONTEXT_BUDGET")
+        try:
+            response = self._generate(prepared.request)
+        except ProviderTimeoutError:
+            raise SummaryFailure("PROVIDER_TIMEOUT") from None
+        except Exception:
+            raise SummaryFailure("PROVIDER_ERROR") from None
+        if self._deadline_expired(deadline):
+            raise SummaryFailure("DEADLINE")
+        if response.tool_calls:
+            raise SummaryFailure("SUMMARY_NOT_JSON")
+        return parse_and_validate_summary(response.content, excerpts, language.value)
+
     def _request_plan(self, inputs: Any, deadline: float | None) -> str | None:
         remaining = self._remaining_seconds(deadline)
         if remaining is not None and remaining <= 0:
@@ -1044,6 +1283,7 @@ class AdvisorOrchestrator:
         executions: list[AdvisorToolExecution],
         transcript: list[LLMMessage],
         notice: str | None = None,
+        document_summary: ValidatedSummary | None = None,
     ) -> AdvisorResponse:
         legacy_name, legacy_result = _legacy_tool_fields(executions)
         academic_facts = build_advisor_academic_facts(executions)
@@ -1068,8 +1308,14 @@ class AdvisorOrchestrator:
             tool_errors=tool_errors,
             notice=rendered_notice,
             generated_text=candidate_text,
+            document_summary=document_summary,
         )
         _, grounding = protect_advisor_text(candidate_text, academic_facts)
+        if _documents_only_with_evidence(academic_facts):
+            # The served text is the deterministic excerpt rendering (optionally a
+            # validated summary), never the model's free prose, so its grounding
+            # cannot depend on what the model happened to write.
+            grounding = AdvisorGroundingAssessment(status="GROUNDED")
         return AdvisorResponse(
             text=rendered.text,
             tool_name=legacy_name,
@@ -1132,6 +1378,25 @@ class AdvisorOrchestrator:
 # Neutral text used where no model prose exists (F3 two-call path); it is never
 # displayed because verdicts exist whenever composition is eligible.
 _NO_PROSE_TEXT = "The advisor returned no answer."
+
+
+def _documents_only_with_evidence(facts: Any) -> bool:
+    return bool(
+        facts.official_documents
+        and all(f.evidence_available for f in facts.official_documents)
+        and not (
+            facts.eligibility
+            or facts.course_information
+            or facts.degree_audit
+            or facts.semester_basket
+        )
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class _DocSummaryStep:
+    kind: str  # "response" | "more_tools" | "continue"
+    response: AdvisorResponse | None = None
 
 
 @dataclass(frozen=True, slots=True)

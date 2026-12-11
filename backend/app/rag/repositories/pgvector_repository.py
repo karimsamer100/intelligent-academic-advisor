@@ -124,6 +124,10 @@ class PgVectorChunkRepository(ChunkRepository):
             )
         if filters.document_types:
             stmt = stmt.where(RagChunk.applicable_document_types.overlap(filters.document_types))
+        if filters.exclude_document_types:
+            stmt = stmt.where(
+                ~RagChunk.applicable_document_types.overlap(filters.exclude_document_types)
+            )
         if filters.language:
             stmt = stmt.where(RagChunk.language == filters.language)
         if filters.official_status:

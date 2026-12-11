@@ -145,6 +145,11 @@ def run_question(client: Any, deps: Any, item: dict[str, Any]) -> dict[str, Any]
             "requires_human_review": data["requires_human_review"],
             "grounding_status": data["grounding_status"],
         }
+        if data.get("rag_summary"):
+            summary = data["rag_summary"]
+            meta["rag_summary"] = summary.get("status", "-") + (
+                f" ({summary['fallback_reason']})" if summary.get("fallback_reason") else ""
+            )
         detail_resp = client.get(f"/api/v1/chat/sessions/{session_id}")
         if detail_resp.status_code == 200:
             stored = next(
@@ -155,6 +160,8 @@ def run_question(client: Any, deps: Any, item: dict[str, Any]) -> dict[str, Any]
                 meta["tools_used"] = ", ".join(stored["tools_used"]) or "-"
                 meta["response_mode"] = stored["response_mode"]
                 meta["composition_status"] = stored["composition_status"] or "-"
+                if stored["composition_status"] == "FALLBACK" and data.get("composition_fallback_reason"):
+                    meta["composition_status"] += f" ({data['composition_fallback_reason']})"
                 meta["citations"] = len(stored["citations"])
                 for tool in stored["tools_used"]:
                     if tool not in tools:
@@ -189,6 +196,8 @@ def main(argv: list[str] | None = None) -> int:
                         help="student data file bound for the run")
     parser.add_argument("--ids", nargs="+", default=None, help="run only these question ids")
     parser.add_argument("--out", type=Path, default=None, help="output .md path")
+    parser.add_argument("--sleep", type=float, default=0.0, metavar="SECONDS",
+                        help="pause between questions (avoids provider rate limits)")
     parser.add_argument("--list", action="store_true", help="list questions and exit (no model calls)")
     args = parser.parse_args(argv)
 
@@ -232,6 +241,8 @@ def main(argv: list[str] | None = None) -> int:
             entry = run_question(client, deps, q)
             entries.append(entry)
             print(f"{entry['status']} ({entry['latency']:.1f}s)", flush=True)
+            if args.sleep > 0 and q is not questions[-1]:
+                time.sleep(args.sleep)
 
     report = build_report(entries=entries, provider=provider, mode=mode, started=started)
     out = args.out or DEFAULT_OUT_DIR / f"review_{provider}_{mode}_{started:%Y%m%d_%H%M%S}.md"

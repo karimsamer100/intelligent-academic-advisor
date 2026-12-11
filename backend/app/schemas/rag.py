@@ -48,6 +48,8 @@ class RAGRequest(BaseModel):
     regulation: int | None = Field(default=None, gt=0)
     program: str | None = None
     document_types: list[str] | None = None
+    # Set by trusted backend code only (never by the model): categories to exclude.
+    exclude_document_types: list[str] | None = None
     language: str | None = None
     official_status: str | None = None
     top_k: int = Field(default_factory=_default_top_k, gt=0)

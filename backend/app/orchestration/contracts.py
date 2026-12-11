@@ -74,6 +74,15 @@ class CompositionMetadata(_AdvisorModel):
     plan: dict[str, Any] | None = None
 
 
+class RagSummaryMetadata(_AdvisorModel):
+    """Record of one official-document summary attempt (reported, not persisted)."""
+
+    mode: Literal["off", "shadow", "on"]
+    status: Literal["SERVED", "SHADOW_VALID", "FALLBACK"] | None = None
+    fallback_reason: str | None = None
+    summary_text: str | None = None
+
+
 class AdvisorResponse(_AdvisorModel):
     """The stateless result of one bounded advisor turn.
 
@@ -101,6 +110,7 @@ class AdvisorResponse(_AdvisorModel):
     provider_failure: bool = False
     # None unless ADVISOR_RESPONSE_MODE is composed_shadow / composed.
     composition: CompositionMetadata | None = None
+    rag_summary: RagSummaryMetadata | None = None
 
 
 __all__ = [

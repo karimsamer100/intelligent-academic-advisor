@@ -53,6 +53,10 @@ class MemoryChunkRepository(ChunkRepository):
                 continue
             if filters.document_types and not any(t in chunk.applicable_document_types for t in filters.document_types):
                 continue
+            if filters.exclude_document_types and any(
+                t in chunk.applicable_document_types for t in filters.exclude_document_types
+            ):
+                continue
             if filters.language and chunk.language != filters.language:
                 continue
             if filters.official_status and chunk.official_status != filters.official_status:

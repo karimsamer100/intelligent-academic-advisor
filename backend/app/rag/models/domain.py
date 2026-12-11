@@ -87,6 +87,9 @@ class RetrievalFilters(BaseModel):
     regulation: int | None = None
     program: str | None = None
     document_types: list[str] | None = None
+    # Server-side only: chunk categories that are never returned (e.g. MODULE_SPEC
+    # for a policy question that did not explicitly ask for course content).
+    exclude_document_types: list[str] | None = None
     language: str | None = None
     official_status: str | None = None
 

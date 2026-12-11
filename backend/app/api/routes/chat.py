@@ -24,6 +24,7 @@ router = APIRouter(tags=["chat"])
 @router.post(
     "/chat",
     response_model=ChatResponse,
+    response_model_exclude_unset=True,
     summary="Send one message in a chat session",
     responses={
         403: {"model": ErrorResponse, "description": "No backend-bound student identity"},
@@ -54,6 +55,19 @@ def chat(
         requires_human_review=response.requires_human_review,
         verdicts=list(response.rendered_verdicts),
         grounding_status=response.grounding.status,
+        # Only present on official-document turns (response_model_exclude_unset).
+        **(
+            {"rag_summary": response.rag_summary.model_dump(exclude_none=True)}
+            if response.rag_summary
+            else {}
+        ),
+        **(
+            {"composition_fallback_reason": response.composition.fallback_reason}
+            if response.composition
+            and response.composition.composition_status == "FALLBACK"
+            and response.composition.fallback_reason
+            else {}
+        ),
     )
 
 

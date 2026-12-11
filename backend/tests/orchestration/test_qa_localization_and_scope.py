@@ -179,7 +179,7 @@ def test_arabic_degree_audit_has_no_leaked_english_labels(question: str) -> None
         assert internal_id not in text
     for number in ("12", "144", "132"):
         assert number in text
-    assert "مراجعة من المرشد الأكاديمي" in text
+    assert "مراجعة من المرشد" in text
 
 
 @pytest.mark.parametrize(
@@ -189,13 +189,13 @@ def test_arabic_degree_audit_has_no_leaked_english_labels(question: str) -> None
             EGYPTIAN_QUESTION,
             ResponseLanguage.EGYPTIAN_ARABIC,
             "الساعات المحسوبة: المكتملة 12، المطلوبة 144، المتبقية 132.",
-            "1 من المتطلبات المحسوبة نتيجتها مش محدد، ومحتاجة مراجعة من المرشد الأكاديمي.",
+            "المتطلبات المحسوبة: 1 من 10 مستوفي، 1 مش مستوفي، و1 محتاج مراجعة من المرشد.",
         ),
         (
             ARABIC_QUESTION,
             ResponseLanguage.ARABIC,
             "الساعات المحسوبة: المكتملة 12، المطلوبة 144، المتبقية 132.",
-            "1 من المتطلبات المحسوبة نتيجتها غير محدد، وتحتاج إلى مراجعة من المرشد الأكاديمي.",
+            "المتطلبات المحسوبة: 1 من 10 مستوفى، 1 غير مستوفى، و1 يحتاج إلى مراجعة من المرشد.",
         ),
     ],
 )
@@ -248,18 +248,14 @@ def test_english_rendering_is_unchanged() -> None:
         question="Can I take CSE221 and run my degree audit?",
     ).text
 
-    assert "Planning reason: Rule not yet formally approved (under review)." in text
+    assert "Note: the rule behind this result is still under formal review, so treat it as provisional." in text
     assert "Planning reason: Already completed." in text
     assert "Modeled credits: completed 12, required 144, remaining 132." in text
-    assert "1 modeled requirement is unsatisfied." in text
-    assert (
-        "1 modeled requirement is indeterminate; an academic advisor needs to review it."
-        in text
-    )
+    assert "Modeled requirements: 1 of 10 satisfied, 1 not satisfied, 1 needs advisor review." in text
     assert "REQ23-" not in text
     assert "Prerequisite information is unknown; absence is not established." in text
     assert "Corequisite information is unavailable; absence is not established." in text
-    assert "The structured record reports approval state: Blocked." in text
+    assert "This course record is on hold pending academic review." in text
     assert "To take CSE221, you need to have passed CSE141 first." in text
 
 

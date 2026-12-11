@@ -38,6 +38,7 @@ from app.tools.factory import build_academic_tool_registry
 from app.tools.registry import ToolRegistry
 
 from app.orchestration.composer import ResponseCompositionPolicy
+from app.orchestration.doc_summary import RagSummaryPolicy
 from app.orchestration.orchestrator import (
     AdvisorOrchestrationLimits,
     AdvisorOrchestrator,
@@ -141,6 +142,7 @@ def build_advisor_application(
     context_budget_policy: ContextBudgetPolicy | None = None,
     context_observer: Callable[[ContextBudgetDecision], None] | None = None,
     composition_policy: ResponseCompositionPolicy | None = None,
+    rag_summary_policy: RagSummaryPolicy | None = None,
 ) -> AdvisorApplication:
     """Compose the existing services into one grounded advisor boundary.
 
@@ -178,6 +180,7 @@ def build_advisor_application(
         context_policy=context_budget_policy,
         context_observer=context_observer,
         composition_policy=composition_policy,
+        rag_summary_policy=rag_summary_policy,
     )
     return AdvisorApplication(
         llm_service=llm_service,

@@ -287,3 +287,16 @@ def test_mutated_composed_text_is_never_accepted(register: str) -> None:
         assert text != out.text
         with pytest.raises(CompositionFailure):
             composer.verify_assembly(text, list(out.spans), inputs, facts)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "You have 132 credit hours left out of 144 (completed 12).",
+        "متبقٍ لك 132 ساعة معتمدة من 144 (أنجزت 12).",
+        "فاضلك 132 ساعة معتمدة من 144 (خلّصت 12).",
+    ],
+)
+def test_remaining_hours_lead_sentence_yields_all_three_credit_claims(text: str) -> None:
+    claims = extract_claims(text)
+    assert {("credits", "132"), ("credits", "144"), ("credits", "12")} <= claims

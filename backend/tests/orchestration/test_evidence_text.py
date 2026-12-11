@@ -56,6 +56,13 @@ def test_pure_table_text_and_tiny_text_return_none() -> None:
 # --------------------------------------------------------------- rendering
 PROSE = "Registration of courses for each semester is handled by Educa5on & Student Aﬀairs under the bylaw."
 TABLE = "0\n0\n0 0 0 0 0\nCode\nCourse Title\n3\n5\n125\n2\n2\n0\n4\n3\n5\n125\n2\n1\n0\n3"
+DISTINCT_PROSE = [
+    PROSE,
+    "A student who fails a course must repeat it in the next regular semester unless excused by the council.",
+    "The graduation project requires passing at least seventy percent of the total credit hours of the program.",
+    "Field training must be completed according to the rules stipulated in these bylaws before graduation.",
+    "Courses taken at another university need prior approval from the faculty council before transfer.",
+]
 QUESTIONS = {
     "en": "What do the official regulations say about registering courses?",
     "ar": "هل أستطيع تسجيل CSE221؟ اشرح نتيجة التخطيط مع الحفاظ على أي عدم يقين.",
@@ -84,7 +91,7 @@ def _facts(texts: list[str]) -> AdvisorAcademicFacts:
 @pytest.mark.parametrize("lang", QUESTIONS)
 def test_five_results_show_at_most_three_clean_bullets(lang: str) -> None:
     rendered = render_advisor_response(
-        _facts([TABLE, PROSE, PROSE + " Second.", PROSE + " Third.", PROSE + " Fourth."]),
+        _facts([TABLE, *DISTINCT_PROSE]),
         question=QUESTIONS[lang],
     )
     bullets = [line for line in rendered.text.splitlines() if "•" in line]

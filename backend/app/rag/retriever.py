@@ -30,6 +30,7 @@ class PgVectorRetriever:
             regulation=normalize_regulation(request.regulation),
             program=request.program,
             document_types=request.document_types,
+            exclude_document_types=request.exclude_document_types,
             language=request.language,
             official_status=request.official_status,
             top_k=request.top_k,

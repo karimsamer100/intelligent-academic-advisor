@@ -84,9 +84,9 @@ PASSED_SENTENCE = {
     "EGYPTIAN_ARABIC": "عشان تسجل CSE341 لازم تكون نجحت في CSE241 الأول.",
 }
 UNAPPROVED = {
-    "ENGLISH": "Rule not yet formally approved (under review)",
-    "ARABIC": "قاعدة لم تُعتمد رسميًا بعد (قيد المراجعة)",
-    "EGYPTIAN_ARABIC": "قاعدة لسه ما اتعتمدتش رسميًا (تحت المراجعة)",
+    "ENGLISH": "Note: the rule behind this result is still under formal review, so treat it as provisional.",
+    "ARABIC": "تنبيه: القاعدة التي بُنيت عليها هذه النتيجة ما زالت قيد المراجعة الرسمية، لذا اعتبرها مبدئية.",
+    "EGYPTIAN_ARABIC": "تنبيه: القاعدة اللي النتيجة دي مبنية عليها لسه تحت المراجعة الرسمية، فاعتبرها مبدئية.",
 }
 
 

@@ -46,6 +46,10 @@ class ChatResponse(BaseModel):
     requires_human_review: bool
     verdicts: list[RenderedVerdict] = Field(default_factory=list)
     grounding_status: Literal["NO_TRUSTED_FACTS", "GROUNDED", "SAFE_FALLBACK"]
+    # Official-document summary attempt (mode/status/fallback reason); not persisted.
+    rag_summary: dict[str, Any] | None = None
+    # Why composition fell back to the template text (only when it did); not persisted.
+    composition_fallback_reason: str | None = None
 
 
 class SessionSummaryItem(BaseModel):

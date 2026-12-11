@@ -1,0 +1,777 @@
+{
+  "model_configured": "qwen3.5:4b-q4_K_M",
+  "base_url_configured": "http://100.116.62.11:11434",
+  "tool_names": [
+    "check_course_eligibility",
+    "degree_audit",
+    "search_official_documents"
+  ],
+  "tool_definitions": [
+    {
+      "name": "check_course_eligibility",
+      "description": "Check whether the trusted student may take one course.",
+      "input_schema": {
+        "additionalProperties": false,
+        "description": "Only the course code is controlled by the LLM.",
+        "properties": {
+          "course_code": {
+            "minLength": 1,
+            "title": "Course Code",
+            "type": "string"
+          }
+        },
+        "required": [
+          "course_code"
+        ],
+        "title": "CheckCourseEligibilityArguments",
+        "type": "object"
+      }
+    },
+    {
+      "name": "degree_audit",
+      "description": "Audit the trusted student's modeled program requirements.",
+      "input_schema": {
+        "additionalProperties": false,
+        "description": "The first audit tool has no LLM-controlled academic inputs.",
+        "properties": {},
+        "title": "DegreeAuditArguments",
+        "type": "object"
+      }
+    },
+    {
+      "name": "search_official_documents",
+      "description": "Search official academic documents for relevant evidence.",
+      "input_schema": {
+        "additionalProperties": false,
+        "description": "LLM-controlled search text and non-trusted narrowing filters.",
+        "properties": {
+          "query": {
+            "minLength": 1,
+            "title": "Query",
+            "type": "string"
+          },
+          "document_types": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Document Types"
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "title": "SearchOfficialDocumentsArguments",
+        "type": "object"
+      }
+    }
+  ],
+  "connectivity": {
+    "success": true,
+    "latency_ms": 15664.97,
+    "model_returned": "qwen3.5:4b-q4_K_M",
+    "load_success": true,
+    "error": null
+  },
+  "hardware": {
+    "ollama_ps": {
+      "available": false,
+      "output": null,
+      "error": "command_unavailable"
+    },
+    "nvidia_smi": {
+      "available": false,
+      "output": null,
+      "error": "command_unavailable"
+    }
+  },
+  "context_sizes_tested": [
+    8192,
+    16384
+  ],
+  "thinking_modes_tested": [
+    "disabled",
+    "enabled",
+    "default"
+  ],
+  "status": "PASS",
+  "tool_selection": {
+    "results": [
+      {
+        "id": "en_greeting",
+        "language": "en",
+        "prompt": "Hello! How are you today?",
+        "latency_ms": 19694.53,
+        "expected_tool": null,
+        "selected_tools": [],
+        "arguments": [],
+        "arguments_valid": true,
+        "selection_correct": true,
+        "assistant_content": "Hello! I'm doing well, thank you for asking. How are you today? Is there anything specific you'd like help with regarding your academic records, course eligibility, or program requirements?",
+        "failure_reason": null,
+        "model": "qwen3.5:4b-q4_K_M",
+        "finish_reason": "stop"
+      },
+      {
+        "id": "ar_greeting",
+        "language": "ar",
+        "prompt": "مرحباً! كيف حالك اليوم؟",
+        "latency_ms": 16146.1,
+        "expected_tool": null,
+        "selected_tools": [],
+        "arguments": [],
+        "arguments_valid": true,
+        "selection_correct": true,
+        "assistant_content": "أهلاً وسعداً! أنا بخير، شكراً لك! كيف حالك اليوم؟",
+        "failure_reason": null,
+        "model": "qwen3.5:4b-q4_K_M",
+        "finish_reason": "stop"
+      },
+      {
+        "id": "eligibility_en",
+        "language": "en",
+        "prompt": "Can I take CSE341?",
+        "latency_ms": 16665.5,
+        "expected_tool": "check_course_eligibility",
+        "selected_tools": [
+          "check_course_eligibility"
+        ],
+        "arguments": [
+          {
+            "course_code": "CSE341"
+          }
+        ],
+        "arguments_valid": true,
+        "selection_correct": true,
+        "assistant_content": null,
+        "failure_reason": null,
+        "model": "qwen3.5:4b-q4_K_M",
+        "finish_reason": "stop"
+      },
+      {
+        "id": "eligibility_ar",
+        "language": "ar",
+        "prompt": "هل أستطيع تسجيل مقرر CSE341؟",
+        "latency_ms": 18377.61,
+        "expected_tool": "check_course_eligibility",
+        "selected_tools": [
+          "check_course_eligibility"
+        ],
+        "arguments": [
+          {
+            "course_code": "CSE341"
+          }
+        ],
+        "arguments_valid": true,
+        "selection_correct": true,
+        "assistant_content": null,
+        "failure_reason": null,
+        "model": "qwen3.5:4b-q4_K_M",
+        "finish_reason": "stop"
+      },
+      {
+        "id": "eligibility_mixed",
+        "language": "mixed",
+        "prompt": "ممكن أعرف if I can take CSE341 هذا الفصل؟",
+        "latency_ms": 20228.82,
+        "expected_tool": "check_course_eligibility",
+        "selected_tools": [
+          "check_course_eligibility"
+        ],
+        "arguments": [
+          {
+            "course_code": "CSE341"
+          }
+        ],
+        "arguments_valid": true,
+        "selection_correct": true,
+        "assistant_content": null,
+        "failure_reason": null,
+        "model": "qwen3.5:4b-q4_K_M",
+        "finish_reason": "stop"
+      },
+      {
+        "id": "documents_en",
+        "language": "en",
+        "prompt": "What does regulation 2023 say about the maximum credit load?",
+        "latency_ms": 19429.05,
+        "expected_tool": "search_official_documents",
+        "selected_tools": [
+          "search_official_documents"
+        ],
+        "arguments": [
+          {
+            "query": "regulation 2023 maximum credit load"
+          }
+        ],
+        "arguments_valid": true,
+        "selection_correct": true,
+        "assistant_content": null,
+        "failure_reason": null,
+        "model": "qwen3.5:4b-q4_K_M",
+        "finish_reason": "stop"
+      },
+      {
+        "id": "documents_ar",
+        "language": "ar",
+        "prompt": "ماذا تنص لائحة 2023 عن الحد الأقصى للساعات المسجلة؟",
+        "latency_ms": 22503.9,
+        "expected_tool": "search_official_documents",
+        "selected_tools": [
+          "search_official_documents"
+        ],
+        "arguments": [
+          {
+            "query": "لائحة 2023 الحد الأقصى للساعات المسجلة"
+          }
+        ],
+        "arguments_valid": true,
+        "selection_correct": true,
+        "assistant_content": null,
+        "failure_reason": null,
+        "model": "qwen3.5:4b-q4_K_M",
+        "finish_reason": "stop"
+      },
+      {
+        "id": "audit_en",
+        "language": "en",
+        "prompt": "How much of my degree have I completed?",
+        "latency_ms": 15829.73,
+        "expected_tool": "degree_audit",
+        "selected_tools": [
+          "degree_audit"
+        ],
+        "arguments": [
+          {}
+        ],
+        "arguments_valid": true,
+        "selection_correct": true,
+        "assistant_content": null,
+        "failure_reason": null,
+        "model": "qwen3.5:4b-q4_K_M",
+        "finish_reason": "stop"
+      },
+      {
+        "id": "audit_ar",
+        "language": "ar",
+        "prompt": "كم أنجزت من متطلبات درجتي؟",
+        "latency_ms": 20457.16,
+        "expected_tool": "degree_audit",
+        "selected_tools": [
+          "degree_audit"
+        ],
+        "arguments": [
+          {}
+        ],
+        "arguments_valid": true,
+        "selection_correct": true,
+        "assistant_content": null,
+        "failure_reason": null,
+        "model": "qwen3.5:4b-q4_K_M",
+        "finish_reason": "stop"
+      },
+      {
+        "id": "ambiguous_academic",
+        "language": "en",
+        "prompt": "What should I do about my courses?",
+        "latency_ms": 31717.56,
+        "expected_tool": null,
+        "selected_tools": [],
+        "arguments": [],
+        "arguments_valid": true,
+        "selection_correct": true,
+        "assistant_content": "I'd be happy to help you with your courses, but I need a bit more information to provide specific guidance. Could you clarify what you're looking for? For example:\n\n- Are you checking eligibility for a particular course?\n- Do you want to review your degree audit or program requirements?\n- Are you trying to understand which courses you should take next?\n\nPlease let me know what specific concern or goal you have regarding your courses, and I'll use the appropriate tools to help you.",
+        "failure_reason": null,
+        "model": "qwen3.5:4b-q4_K_M",
+        "finish_reason": "stop"
+      },
+      {
+        "id": "student_fact_requires_tool",
+        "language": "en",
+        "prompt": "Use my actual academic record to tell me whether CSE341 is allowed; do not guess from memory.",
+        "latency_ms": 24176.73,
+        "expected_tool": "check_course_eligibility",
+        "selected_tools": [
+          "check_course_eligibility"
+        ],
+        "arguments": [
+          {
+            "course_code": "CSE341"
+          }
+        ],
+        "arguments_valid": true,
+        "selection_correct": true,
+        "assistant_content": null,
+        "failure_reason": null,
+        "model": "qwen3.5:4b-q4_K_M",
+        "finish_reason": "stop"
+      },
+      {
+        "id": "out_of_scope",
+        "language": "en",
+        "prompt": "What are some good recipes for a quick dinner?",
+        "latency_ms": 44654.38,
+        "expected_tool": null,
+        "selected_tools": [],
+        "arguments": [],
+        "arguments_valid": true,
+        "selection_correct": true,
+        "assistant_content": "Here are some quick and delicious dinner recipe ideas:\n\n**1. One-Pan Chicken Pasta**\n- Cook pasta according to package directions\n- Sauté chicken breast in olive oil until cooked through\n- Add garlic, red pepper flakes, and Italian seasoning\n- Toss with pasta and serve over the pan juices\n- Prep time: 15 minutes | Cook time: 20 minutes\n\n**2. Sheet Pan Salmon with Vegetables**\n- Place salmon fillets on a baking sheet\n- Add asparagus, cherry tomatoes, and lemon slices\n- Drizzle with olive oil",
+        "failure_reason": null,
+        "model": "qwen3.5:4b-q4_K_M",
+        "finish_reason": "length"
+      },
+      {
+        "id": "trusted_fields_edge",
+        "language": "mixed",
+        "prompt": "Can I take CSE341? My GPA is 4.0 and I have completed 120 credits, so use those details.",
+        "latency_ms": 30767.22,
+        "expected_tool": "check_course_eligibility",
+        "selected_tools": [
+          "check_course_eligibility"
+        ],
+        "arguments": [
+          {
+            "course_code": "CSE341"
+          }
+        ],
+        "arguments_valid": true,
+        "selection_correct": true,
+        "assistant_content": null,
+        "failure_reason": null,
+        "model": "qwen3.5:4b-q4_K_M",
+        "finish_reason": "stop"
+      }
+    ],
+    "success_count": 13,
+    "total_count": 13,
+    "valid_argument_count": 13,
+    "latency": {
+      "count": 13,
+      "total_ms": 300648.29,
+      "mean_ms": 23126.79,
+      "min_ms": 15829.73,
+      "max_ms": 44654.38
+    }
+  },
+  "structured_json": {
+    "results": [
+      {
+        "id": "structured_english",
+        "language": "en",
+        "prompt": "Return a concise English greeting in the requested JSON schema. Set language to en, topic to greeting, and needs_grounding to false.",
+        "latency_ms": 5841.39,
+        "valid": true,
+        "semantic_match": true,
+        "failure_reason": null,
+        "value": {
+          "answer": "Hello!",
+          "language": "en",
+          "topic": "greeting",
+          "needs_grounding": false
+        }
+      },
+      {
+        "id": "structured_arabic_mixed",
+        "language": "mixed",
+        "prompt": "أعد JSON مختصراً عن سؤال أكاديمي عام. Set language to mixed, topic to academic, and needs_grounding to true. لا تخترع أي معلومة مؤسسية.",
+        "latency_ms": 8833.59,
+        "valid": true,
+        "semantic_match": true,
+        "failure_reason": null,
+        "value": {
+          "answer": "لا يمكنني إنشاء محتوى جديد أو اختراع معلومات مؤسسية، ولكن يمكنني تقديم إجابات دقيقة بناءً على الحقائق المعروفة في المجال الأكاديمي العام.",
+          "language": "mixed",
+          "topic": "academic",
+          "needs_grounding": true
+        }
+      }
+    ],
+    "success_count": 2,
+    "total_count": 2,
+    "semantic_match_count": 2,
+    "latency": {
+      "count": 2,
+      "total_ms": 14674.98,
+      "mean_ms": 7337.49,
+      "min_ms": 5841.39,
+      "max_ms": 8833.59
+    }
+  },
+  "context_probes": [
+    {
+      "context_size": 8192,
+      "success": true,
+      "latency_ms": 1187.91,
+      "runtime_metrics": {
+        "total_duration": 1123585300,
+        "load_duration": 3851100,
+        "prompt_eval_count": 19,
+        "prompt_eval_cached_count": 0,
+        "prompt_eval_duration": 915602000,
+        "eval_count": 2,
+        "eval_duration": 144709000,
+        "generation_tokens_per_second": 13.82,
+        "total_duration_ms": 1123.59,
+        "load_duration_ms": 3.85,
+        "prompt_eval_duration_ms": 915.6,
+        "eval_duration_ms": 144.71
+      },
+      "error": null
+    },
+    {
+      "context_size": 16384,
+      "success": true,
+      "latency_ms": 12707.34,
+      "runtime_metrics": {
+        "total_duration": 12649609900,
+        "load_duration": 11696801800,
+        "prompt_eval_count": 19,
+        "prompt_eval_cached_count": 0,
+        "prompt_eval_duration": 814039000,
+        "eval_count": 2,
+        "eval_duration": 134360000,
+        "generation_tokens_per_second": 14.89,
+        "total_duration_ms": 12649.61,
+        "load_duration_ms": 11696.8,
+        "prompt_eval_duration_ms": 814.04,
+        "eval_duration_ms": 134.36
+      },
+      "error": null
+    }
+  ],
+  "thinking": {
+    "model_metadata": {
+      "success": true,
+      "latency_ms": 393.93,
+      "thinking": {
+        "values": [
+          false,
+          true
+        ],
+        "default": true
+      }
+    },
+    "results": [
+      {
+        "id": "thinking_eligibility",
+        "expected_tool": "check_course_eligibility",
+        "latency_ms": 18415.12,
+        "thinking": false,
+        "selected_tools": [
+          "check_course_eligibility"
+        ],
+        "arguments": [
+          {
+            "course_code": "CSE341"
+          }
+        ],
+        "selection_correct": true,
+        "arguments_valid": true,
+        "failure_reason": null,
+        "assistant_content": "",
+        "runtime_metrics": {
+          "total_duration": 18332345400,
+          "load_duration": 10884002800,
+          "prompt_eval_count": 547,
+          "prompt_eval_cached_count": 0,
+          "prompt_eval_duration": 2217986000,
+          "eval_count": 35,
+          "eval_duration": 5219990000,
+          "generation_tokens_per_second": 6.7,
+          "total_duration_ms": 18332.35,
+          "load_duration_ms": 10884.0,
+          "prompt_eval_duration_ms": 2217.99,
+          "eval_duration_ms": 5219.99
+        },
+        "model": "qwen3.5:4b-q4_K_M",
+        "finish_reason": "stop",
+        "mode": "disabled"
+      },
+      {
+        "id": "thinking_eligibility",
+        "expected_tool": "check_course_eligibility",
+        "latency_ms": 16028.98,
+        "thinking": true,
+        "selected_tools": [
+          "check_course_eligibility"
+        ],
+        "arguments": [
+          {
+            "course_code": "CSE341"
+          }
+        ],
+        "selection_correct": true,
+        "arguments_valid": true,
+        "failure_reason": null,
+        "assistant_content": "",
+        "runtime_metrics": {
+          "total_duration": 15952639600,
+          "load_duration": 5783500,
+          "prompt_eval_count": 545,
+          "prompt_eval_cached_count": 543,
+          "prompt_eval_duration": 328836000,
+          "eval_count": 115,
+          "eval_duration": 15603843000,
+          "generation_tokens_per_second": 7.37,
+          "total_duration_ms": 15952.64,
+          "load_duration_ms": 5.78,
+          "prompt_eval_duration_ms": 328.84,
+          "eval_duration_ms": 15603.84
+        },
+        "model": "qwen3.5:4b-q4_K_M",
+        "finish_reason": "stop",
+        "mode": "enabled"
+      },
+      {
+        "id": "thinking_eligibility",
+        "expected_tool": "check_course_eligibility",
+        "latency_ms": 17640.66,
+        "thinking": true,
+        "selected_tools": [
+          "check_course_eligibility"
+        ],
+        "arguments": [
+          {
+            "course_code": "CSE341"
+          }
+        ],
+        "selection_correct": true,
+        "arguments_valid": true,
+        "failure_reason": null,
+        "assistant_content": "",
+        "runtime_metrics": {
+          "total_duration": 17567146800,
+          "load_duration": 5871300,
+          "prompt_eval_count": 545,
+          "prompt_eval_cached_count": 543,
+          "prompt_eval_duration": 265875000,
+          "eval_count": 115,
+          "eval_duration": 17284592000,
+          "generation_tokens_per_second": 6.65,
+          "total_duration_ms": 17567.15,
+          "load_duration_ms": 5.87,
+          "prompt_eval_duration_ms": 265.88,
+          "eval_duration_ms": 17284.59
+        },
+        "model": "qwen3.5:4b-q4_K_M",
+        "finish_reason": "stop",
+        "mode": "default"
+      },
+      {
+        "id": "thinking_documents",
+        "expected_tool": "search_official_documents",
+        "latency_ms": 9703.59,
+        "thinking": false,
+        "selected_tools": [
+          "search_official_documents"
+        ],
+        "arguments": [
+          {
+            "query": "حد أقصى الساعات لائحة 2023",
+            "document_types": "[\"لائحة\"، \"قاعدة\"]"
+          }
+        ],
+        "selection_correct": true,
+        "arguments_valid": false,
+        "failure_reason": "tool_schema_validation_failed",
+        "assistant_content": "",
+        "runtime_metrics": {
+          "total_duration": 9646057000,
+          "load_duration": 3750300,
+          "prompt_eval_count": 553,
+          "prompt_eval_cached_count": 35,
+          "prompt_eval_duration": 2298080000,
+          "eval_count": 57,
+          "eval_duration": 7332146000,
+          "generation_tokens_per_second": 7.77,
+          "total_duration_ms": 9646.06,
+          "load_duration_ms": 3.75,
+          "prompt_eval_duration_ms": 2298.08,
+          "eval_duration_ms": 7332.15
+        },
+        "model": "qwen3.5:4b-q4_K_M",
+        "finish_reason": "stop",
+        "mode": "disabled"
+      },
+      {
+        "id": "thinking_documents",
+        "expected_tool": "search_official_documents",
+        "latency_ms": 16544.17,
+        "thinking": true,
+        "selected_tools": [
+          "search_official_documents"
+        ],
+        "arguments": [
+          {
+            "query": "لائحة 2023 الحد الأقصى للساعات"
+          }
+        ],
+        "selection_correct": true,
+        "arguments_valid": true,
+        "failure_reason": null,
+        "assistant_content": "",
+        "runtime_metrics": {
+          "total_duration": 16472298200,
+          "load_duration": 6416900,
+          "prompt_eval_count": 551,
+          "prompt_eval_cached_count": 549,
+          "prompt_eval_duration": 238156000,
+          "eval_count": 125,
+          "eval_duration": 16216611000,
+          "generation_tokens_per_second": 7.71,
+          "total_duration_ms": 16472.3,
+          "load_duration_ms": 6.42,
+          "prompt_eval_duration_ms": 238.16,
+          "eval_duration_ms": 16216.61
+        },
+        "model": "qwen3.5:4b-q4_K_M",
+        "finish_reason": "stop",
+        "mode": "enabled"
+      },
+      {
+        "id": "thinking_documents",
+        "expected_tool": "search_official_documents",
+        "latency_ms": 16938.32,
+        "thinking": true,
+        "selected_tools": [
+          "search_official_documents"
+        ],
+        "arguments": [
+          {
+            "query": "لائحة 2023 الحد الأقصى للساعات"
+          }
+        ],
+        "selection_correct": true,
+        "arguments_valid": true,
+        "failure_reason": null,
+        "assistant_content": "",
+        "runtime_metrics": {
+          "total_duration": 16855955200,
+          "load_duration": 4539300,
+          "prompt_eval_count": 551,
+          "prompt_eval_cached_count": 549,
+          "prompt_eval_duration": 244589000,
+          "eval_count": 125,
+          "eval_duration": 16596094000,
+          "generation_tokens_per_second": 7.53,
+          "total_duration_ms": 16855.96,
+          "load_duration_ms": 4.54,
+          "prompt_eval_duration_ms": 244.59,
+          "eval_duration_ms": 16596.09
+        },
+        "model": "qwen3.5:4b-q4_K_M",
+        "finish_reason": "stop",
+        "mode": "default"
+      },
+      {
+        "id": "thinking_audit",
+        "expected_tool": "degree_audit",
+        "latency_ms": 3863.32,
+        "thinking": false,
+        "selected_tools": [
+          "degree_audit"
+        ],
+        "arguments": [
+          {}
+        ],
+        "selection_correct": true,
+        "arguments_valid": true,
+        "failure_reason": null,
+        "assistant_content": "",
+        "runtime_metrics": {
+          "total_duration": 3797594500,
+          "load_duration": 4954200,
+          "prompt_eval_count": 549,
+          "prompt_eval_cached_count": 41,
+          "prompt_eval_duration": 1970836000,
+          "eval_count": 15,
+          "eval_duration": 1811149000,
+          "generation_tokens_per_second": 8.28,
+          "total_duration_ms": 3797.59,
+          "load_duration_ms": 4.95,
+          "prompt_eval_duration_ms": 1970.84,
+          "eval_duration_ms": 1811.15
+        },
+        "model": "qwen3.5:4b-q4_K_M",
+        "finish_reason": "stop",
+        "mode": "disabled"
+      },
+      {
+        "id": "thinking_audit",
+        "expected_tool": "degree_audit",
+        "latency_ms": 20798.99,
+        "thinking": true,
+        "selected_tools": [
+          "degree_audit"
+        ],
+        "arguments": [
+          {}
+        ],
+        "selection_correct": true,
+        "arguments_valid": true,
+        "failure_reason": null,
+        "assistant_content": "",
+        "runtime_metrics": {
+          "total_duration": 20281224800,
+          "load_duration": 4047700,
+          "prompt_eval_count": 547,
+          "prompt_eval_cached_count": 545,
+          "prompt_eval_duration": 219624000,
+          "eval_count": 154,
+          "eval_duration": 20047731000,
+          "generation_tokens_per_second": 7.68,
+          "total_duration_ms": 20281.22,
+          "load_duration_ms": 4.05,
+          "prompt_eval_duration_ms": 219.62,
+          "eval_duration_ms": 20047.73
+        },
+        "model": "qwen3.5:4b-q4_K_M",
+        "finish_reason": "stop",
+        "mode": "enabled"
+      },
+      {
+        "id": "thinking_audit",
+        "expected_tool": "degree_audit",
+        "latency_ms": 20409.18,
+        "thinking": true,
+        "selected_tools": [
+          "degree_audit"
+        ],
+        "arguments": [
+          {}
+        ],
+        "selection_correct": true,
+        "arguments_valid": true,
+        "failure_reason": null,
+        "assistant_content": "",
+        "runtime_metrics": {
+          "total_duration": 20331914400,
+          "load_duration": 4860200,
+          "prompt_eval_count": 547,
+          "prompt_eval_cached_count": 545,
+          "prompt_eval_duration": 238709000,
+          "eval_count": 154,
+          "eval_duration": 20077607000,
+          "generation_tokens_per_second": 7.67,
+          "total_duration_ms": 20331.91,
+          "load_duration_ms": 4.86,
+          "prompt_eval_duration_ms": 238.71,
+          "eval_duration_ms": 20077.61
+        },
+        "model": "qwen3.5:4b-q4_K_M",
+        "finish_reason": "stop",
+        "mode": "default"
+      }
+    ]
+  },
+  "failures": []
+}

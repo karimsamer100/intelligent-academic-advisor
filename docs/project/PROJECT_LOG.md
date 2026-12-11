@@ -331,6 +331,209 @@ The project already completed and integrated:
   limited to cloud-hosted Qwen inference, benchmark measurements, and live
   academic-answer validation.
 
+## 2026-10-18 - Checkpoint 01 B3/B4 verified in the working tree
+
+- Development Planning and offline orchestration now resolve the tracked
+  `data/academic/normalized/` dataset through `ACADEMIC_DATA_PATH`; the legacy
+  foundation setting remains an explicit compatibility path and conflicting
+  settings fail configuration validation.
+- The adapter computes a deterministic content fingerprint over the nine JSON
+  files it consumes. Normalized development stores that digest in
+  `DatasetVersion.revision`, keeps `version` human-readable, and does not
+  reinterpret a legacy manifest `source_hash`.
+- Tracked and external normalized roots were semantically equivalent for the
+  nine loader files, but the external package includes additional pipeline
+  artifacts. The separate verified manifest remains `BLOCKED` with zero
+  approved records; no source promotion or fallback was introduced.
+- Verification: focused B3/B4 tests 59 passed, 1 skipped; full local backend
+  742 passed, 11 skipped, 1 pre-existing Windows path failure; changed-file
+  Ruff and compileall passed. No commit was created.
+
+## 2026-10-18 - Checkpoint 02 B1 deterministic verdict-first responses
+
+- Added the pure `app.orchestration.verdicts` renderer and additive
+  `AdvisorResponse.rendered_verdicts` contract. Student-visible academic text
+  now comes from successful validated Planning/RAG facts; final model prose is
+  used only by the existing secondary grounding assessment.
+- Covered all current eligibility decisions, degree-audit outcomes, course
+  prerequisite expression structure, documentary-only RAG evidence, per-tool
+  authority/review metadata, approval distinctions, uncertainty, partial
+  failures, provider timeouts, and English/Arabic/Egyptian/mixed rendering.
+- Updated the advisor prompt to state that model prose cannot replace or
+  reinterpret Planning decisions. Existing four tools, orchestration limits,
+  Planning algorithms, academic records, and RAG retrieval remain unchanged.
+- Verification: B1-focused orchestration/grounding/composition/offline tests
+  87 passed, 1 skipped; Planning/tool/LLM tests 576 passed; evaluator tests
+  36 passed; full local backend 765 passed, 11 skipped, 1 pre-existing
+  Windows path failure. No commit was created. Changed-file Ruff, B1
+  formatting, and compileall passed.
+  Docker/PostgreSQL verification was unavailable because
+  the Docker Linux engine was not running.
+
+## 2026-10-18 - Checkpoint B1.2 safe hybrid advisor responses
+
+- Kept the deterministic `RenderedVerdict` output as the sole source of
+  student-visible academic decisions.
+- Added the additive typed `AdvisorResponse.supplementary_explanation`
+  contract. Only short, non-academic conversational phrases from a backend
+  allowlist may be retained from final model prose; contradictory,
+  unsupported, uncertain, or language-mismatched academic statements are
+  suppressed rather than appended.
+- Preserved the original-question language policy for English, standard
+  Arabic, Egyptian Arabic, and mixed bilingual responses. Mixed supplements
+  require safe phrases in both languages.
+- Updated prompt v7 to reinforce Planning authority and the bounded
+  conversational-closing policy. Existing grounding remains a secondary
+  diagnostic, not a universal semantic verifier.
+- Verification: orchestration 95 passed, 1 skipped; Planning/tool/LLM 576
+  passed; evaluator 36 passed; B3/B4 focused 59 passed, 1 skipped; full
+  backend 773 passed, 11 skipped, 1 pre-existing Windows path failure.
+  Changed-file Ruff, formatting, compileall, and scoped diff checks passed.
+  Docker/PostgreSQL and live Ollama verification were unavailable/not run.
+- No commit was created.
+
+## 2026-10-18 - Checkpoint B2 independent academic evaluation oracle
+
+- Removed the evaluator's circular dependency on the runtime grounding guard.
+  Runtime grounding status and issues are now observed signals only; trusted
+  academic truth comes from case-owned structured expectations and typed tool
+  projections.
+- Added the additive `independent_evaluation` assessment with separate
+  trusted-fact, raw-model, and final-student-response surfaces. Known raw
+  model mistakes remain recorded even when deterministic runtime protection
+  suppresses them; guard misses and false positives are separately labeled.
+- Added privacy-safe manual-review records and a representative adversarial
+  fixture corpus. The original twelve CSE362 audit statements were searched
+  for but were not available locally; substitute fixtures are explicitly not
+  represented as the original audit corpus.
+- Preserved the existing `orchestration-live-eval-v3` status/report fields and
+  all Planning, RAG, provider, tool, and bounded-orchestration contracts. No
+  commit was created.
+- Verification: evaluator/oracle 69 passed with existing dependency/cache
+  warnings; orchestration 95 passed, 1 skipped; Planning/tool/LLM 576 passed;
+  full backend 773 passed, 11 skipped, 1 pre-existing Windows path failure.
+Docker/PostgreSQL and live Ollama/Qwen evaluation remained unavailable.
+
+## 2026-10-18 - Checkpoint B5 reproducible live evaluation manifest
+
+- Added the typed `orchestration-run-manifest-v1` beside the existing V3 live
+  report. The manifest records repository SHA/dirty state, runner/schema
+  versions, configured and observed model names, optional Ollama `/api/show`
+  digest and `/api/version`, B4 dataset version/source/mode/revision, exact
+  observed advisor system-prompt hash, selected case-set hash, repetitions,
+  timestamps, and sanitized runtime metadata.
+- Added a read-only `OllamaProvider.get_model_metadata()` hook. It is called
+  once per explicit evaluation run, never during ordinary application
+  generation, and reports missing endpoint/digest/version metadata explicitly
+  without persisting provider error details.
+- Added configurable repeated evaluation with a default of three repetitions
+  per selected case. Each repetition preserves B2 independent-oracle output,
+  guard observations, final status, provider failures, and latency. Aggregates
+  now report attempted PASS/FAIL/manual rates, blocked/skipped denominators,
+  guard misses/protection, provider failures, latency distributions, variation,
+  pass@one, and pass@all.
+- Preserved the existing V3 report/status fields and academic/runtime
+  boundaries. The manifest excludes secrets, host/network identifiers, raw
+  prompts, student IDs/history, and raw transcripts. No academic data or
+  approval semantics changed; no commit was created.
+- Verification: B5/evaluator offline suite 80 passed; Planning/tool/LLM 578
+  passed; orchestration 95 passed, 1 skipped; B3/B4 focused 59 passed, 1
+  skipped; full local backend 775 passed, 11 skipped, 1 pre-existing Windows
+  path failure. Ruff and compileall passed. Docker/PostgreSQL and live
+Ollama/Qwen execution remained unavailable.
+
+## 2026-10-18 - Checkpoint B6 partial tool-batch recovery
+
+- Updated `AdvisorOrchestrator` to preflight trusted-context injection across
+  the complete batch, including nested and normalized key forms, before any
+  tool executes. Security-critical batches reject all calls, trigger no repair,
+  and preserve results from earlier rounds.
+- Changed ordinary argument handling from all-or-nothing validation to
+  deterministic per-call outcomes. Valid siblings execute in request order;
+  invalid calls receive sanitized structured errors. Malformed course-code
+  shapes are rejected before tool execution.
+- Added one bounded targeted repair generation per user turn. Repair feedback
+  identifies only the failed call, successful canonical requests remain in the
+  duplicate set, and the existing three-round/five-execution limits remain
+  authoritative.
+- Added regression coverage for mixed batches, invalid repairs, course-info
+  and course-code failures, nested trusted-field injection, budget behavior,
+  Arabic/mixed-language fallback, partial facts, provider timeout, and response
+  artifact privacy. B2/B5 report argument redaction now handles nested trusted
+  fields without changing report schemas.
+- Verification: B6-focused tests 18 passed; orchestration/grounding/
+  composition 113 passed, 1 skipped; Planning/tool/LLM 578 passed; B2/B5
+  evaluation suite 81 passed; full backend 793 passed, 11 skipped, and the
+  pre-existing Windows configuration-path assertion failed. No commit created;
+  Docker/PostgreSQL and live Ollama/Qwen execution remain unavailable.
+
+## 2026-10-19 - Checkpoint B7 localized tool errors and clarification
+
+- Added typed tool-boundary distinctions for malformed course-code input,
+  well-formed courses missing from the trusted scoped catalog, and incomplete
+  academic coverage. Existing generic data-unavailable compatibility is
+  preserved through subtyping; Planning algorithms and academic records were
+  not changed.
+- Added a centralized response-layer error renderer using the original
+  question's English, Arabic, Egyptian Arabic, or mixed-language selection.
+  It keeps unknown courses as clarifications, separates empty RAG evidence
+  from RAG failure, preserves partial Planning verdicts, localizes provider
+  degradation, and uses a safe fallback for unknown error codes.
+- Added regression coverage for real adapter unknown-course behavior, partial
+  Planning/RAG failure, provider timeout, B6 repair fallback, benign query
+  text containing `student_id`, bilingual clarification, and response privacy.
+  The B6 security preflight and execution limits remain unchanged.
+- Verification: localized-error tests 11 passed; orchestration 124 passed,
+  1 skipped; Planning/tool/LLM 579 passed; B2/B5 evaluation 81 passed; full
+  backend 805 passed, 11 skipped, with the pre-existing Windows configuration
+  path failure. No commit was created. Docker/PostgreSQL and live
+  Ollama/Qwen execution remain unavailable.
+
+## 2026-10-19 - Checkpoint B8 whole-turn deadlines, output budgets, and thinking policy
+
+- Added opt-in `AdvisorOrchestrationLimits` controls for a monotonic whole-turn
+  deadline, tool-selection/repair/final `max_tokens`, and explicit thinking
+  policy. Unset values preserve the existing provider behavior; tool selection
+  is not switched to `think=false` by default.
+- Added optional provider-neutral request timeout/thinking fields. Ollama maps
+  them to its supported request timeout and `think` controls, while structured
+  generation continues to force `think=false`. The existing client timeout is
+  retained whenever it is tighter than a requested whole-turn remainder.
+- Preserved successful Planning results, deterministic B1/B1.2 rendering,
+  B6 repair and execution limits, and B7 localized degradation on deadline or
+  incomplete-generation fallback. No hard cancellation claim was made for
+  synchronous operations already in progress.
+- Extended the B5 manifest additively with whole-turn policy metadata and
+  phase-specific configured caps; unavailable values remain explicit.
+- Verification: B8-focused deadline/provider tests 19 passed; backend
+  orchestration/LLM/tools/Planning regression 722 passed, 1 skipped; full
+  backend 830 passed, 11 skipped, and the existing Windows configuration-path
+  failure. Docker/PostgreSQL and live Ollama/Qwen execution remain unavailable.
+  No commit was created; owner approval is still required before enabling
+  numerical runtime values or non-default thinking policies.
+
+## 2026-10-19 - Checkpoint B9 Ollama usage metrics and context budgeting
+
+- Verified the Ollama response contract from the upstream API documentation:
+  token counts are provider-reported and timing values are nanoseconds. Added
+  optional typed `GenerationUsage` metadata while preserving content, tool
+  calls, model identity, finish reason, and fake-provider compatibility.
+- Added a tokenizer-free, explicitly uncertain context estimator with separate
+  estimated/conservative values and actual-usage fields. Context policy is
+  `off` by default; diagnostic mode does not modify requests, while opt-in
+  enforcement compacts only typed optional documentary evidence or nonessential
+  assistant history and fails closed for essential overflow.
+- Preserved full validated Planning facts and B1/B1.2 deterministic rendering;
+  compaction retains source/page attribution and explicit truncation markers.
+  B5 evaluation records now keep provider usage, estimates, context decisions,
+  and B2 oracle output in separate privacy-safe fields.
+- Verification: focused B9 usage/context/integration tests 18 passed;
+  orchestration/LLM 213 passed, 1 skipped; Planning/tools 524 passed;
+  evaluation 84 passed; full backend 845 passed, 11 skipped, and the known
+  Windows configuration-path failure. Docker/PostgreSQL and live Ollama/Qwen
+  verification remain unavailable. No commit was created and no B9 defaults
+  were activated.
+
 ## 2026-11-29 - Academic rule coverage contract, strict reproducibility and integration
 
 - Root cause addressed (B10-001): the Academic Data Foundation could not distinguish "no prerequisite

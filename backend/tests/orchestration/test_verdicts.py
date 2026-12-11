@@ -626,22 +626,22 @@ def _audit_facts(specs, course_codes=None) -> AdvisorAcademicFacts:
     [
         (
             "en",
-            "8 modeled requirements are indeterminate; an academic advisor needs to review them.",
+            "Modeled requirements: 0 of 9 satisfied, 9 need advisor review.",
             "Requirement CSE141: Indeterminate; human review is required.",
         ),
         (
             "ar",
-            "8 من المتطلبات المحسوبة نتيجتها غير محدد، وتحتاج إلى مراجعة من المرشد الأكاديمي.",
+            "المتطلبات المحسوبة: 0 من 9 مستوفى، و9 تحتاج إلى مراجعة من المرشد.",
             "المتطلب CSE141: غير محدد؛ يتطلب مراجعة بشرية.",
         ),
         (
             "eg",
-            "8 من المتطلبات المحسوبة نتيجتها مش محدد، ومحتاجة مراجعة من المرشد الأكاديمي.",
+            "المتطلبات المحسوبة: 0 من 9 مستوفي، و9 محتاجين مراجعة من المرشد.",
             "المتطلب CSE141: مش محدد؛ محتاج مراجعة بشرية.",
         ),
     ],
 )
-def test_degree_audit_groups_course_less_requirement_lines(
+def test_degree_audit_has_one_requirement_summary_line(
     lang: str, group_line: str, course_line: str
 ) -> None:
     facts = _audit_facts([("INDETERMINATE", True)] * 9, course_codes={9: "CSE141"})
@@ -655,29 +655,27 @@ def test_degree_audit_groups_course_less_requirement_lines(
     assert verdict.requirement_ids == [f"REQ23-{n:03d}" for n in range(1, 10)]
 
 
-def test_degree_audit_mixed_outcomes_make_one_line_per_group_in_stable_order() -> None:
+def test_degree_audit_mixed_outcomes_share_one_summary_line() -> None:
     facts = _audit_facts(
         [("INDETERMINATE", True)] * 3 + [("UNSATISFIED", False)] * 2
     )
     text = render_advisor_response(facts, question=_AUDIT_QUESTIONS["en"]).text
-    first = "3 modeled requirements are indeterminate; an academic advisor needs to review them."
-    second = "2 modeled requirements are unsatisfied."
+    line = "Modeled requirements: 0 of 5 satisfied, 2 not satisfied, 3 need advisor review."
 
     lines = [line.strip() for line in text.splitlines()]
-    assert lines.count(first) == 1
-    assert lines.count(second) == 1
-    assert text.index(first) < text.index(second)
+    assert lines.count(line) == 1
+    assert sum(l.startswith("Modeled requirements:") for l in lines) == 1
     assert "REQ23-" not in text
 
 
 @pytest.mark.parametrize(
     ("lang", "line"),
     [
-        ("en", "1 modeled requirement is indeterminate; an academic advisor needs to review it."),
-        ("ar", "1 من المتطلبات المحسوبة نتيجتها غير محدد، وتحتاج إلى مراجعة من المرشد الأكاديمي."),
+        ("en", "Modeled requirements: 0 of 1 satisfied, 1 needs advisor review."),
+        ("ar", "المتطلبات المحسوبة: 0 من 1 مستوفى، و1 يحتاج إلى مراجعة من المرشد."),
     ],
 )
-def test_degree_audit_single_course_less_requirement_has_count_one_and_no_id(
+def test_degree_audit_single_requirement_summary_has_no_id(
     lang: str, line: str
 ) -> None:
     facts = _audit_facts([("INDETERMINATE", True)])

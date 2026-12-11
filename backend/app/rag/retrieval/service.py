@@ -30,6 +30,7 @@ class DocumentSearchService:
         regulation: int | None = None,
         program: str | None = None,
         document_types: list[str] | None = None,
+        exclude_document_types: list[str] | None = None,
         language: str | None = None,
         official_status: str | None = None,
         top_k: int | None = None,
@@ -45,6 +46,7 @@ class DocumentSearchService:
             regulation=regulation,
             program=program,
             document_types=canonical_types,
+            exclude_document_types=exclude_document_types,
             language=language,
             official_status=official_status,
         )

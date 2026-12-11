@@ -3,6 +3,7 @@
 Run with:  uvicorn app.main:app
 """
 
+import asyncio
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -25,6 +26,18 @@ from app.services.chat_service import ChatService
 logger = logging.getLogger(__name__)
 
 
+async def _warm_up_embeddings() -> None:
+    """Best-effort model warm-up; a failure never prevents startup."""
+
+    from app.rag.provider import warm_up_embedding_provider
+
+    try:
+        await asyncio.to_thread(warm_up_embedding_provider)
+        logger.info("embedding model warmed up")
+    except Exception:
+        logger.warning("embedding warm-up failed; the model loads on first use", exc_info=True)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     settings = get_settings()
@@ -43,6 +56,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             settings,
             student_repository=app.state.advisor_static_dependencies.student_repository,
         )
+        if settings.rag_warmup_on_startup:
+            await _warm_up_embeddings()
         logger.info(
             "application starting",
             extra={

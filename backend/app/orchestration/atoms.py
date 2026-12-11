@@ -33,10 +33,16 @@ from app.orchestration.verdicts import (
     _basket_headline,
     _eligibility_headline,
     _eligibility_kind_values,
-    _group_requirements_without_course,
+    _basket_load_reason_variants,
+    basket_load_blocks_confirmation,
+    _provisional_rule_variants,
+    ar_courses,
+    ar_credit_hours,
+    _reason_is_provisional_caution,
+    remaining_hours_variants,
+    requirement_summary_variants,
     _labels,
     _requirement_code_variants,
-    _requirement_group_variants,
     _mapping_list,
     _string_value,
 )
@@ -80,6 +86,10 @@ class Atom:
     # Exact fact-bound Latin identifiers (requirement ids, catalog course
     # names) that may appear verbatim inside THIS atom's span in Arabic output.
     identifiers: frozenset[str] = field(default_factory=frozenset)
+    # Answer-first atom: the composer places it before the other atoms.
+    lead: bool = False
+    # Caution atom: the composer places it after the other body atoms.
+    trail: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -189,37 +199,6 @@ def _is_number(value: object) -> bool:
 # --------------------------------------------------------------------------
 # Arabic number-noun agreement
 # --------------------------------------------------------------------------
-def _integral(value: int | float) -> int | None:
-    if isinstance(value, float):
-        return int(value) if value.is_integer() else None
-    return int(value)
-
-
-def ar_credit_hours(value: int | float, *, egyptian: bool = False) -> str:
-    """``1`` -> one form, ``2`` -> dual, ``3-10`` -> plural, otherwise singular."""
-
-    n = _integral(value)
-    if n is None:
-        return f"{fmt_num(value)} ساعة معتمدة"
-    if n == 1:
-        return "ساعة معتمدة واحدة"
-    if n == 2:
-        return "ساعتين معتمدتين" if egyptian else "ساعتان معتمدتان"
-    if 3 <= n <= 10:
-        return f"{n} ساعات معتمدة"
-    return f"{n} ساعة معتمدة"
-
-
-def ar_courses(value: int, *, egyptian: bool = False) -> str:
-    if value == 1:
-        return "مقرر واحد"
-    if value == 2:
-        return "مقررين"
-    if 3 <= value <= 10:
-        return f"{value} مقررات"
-    return f"{value} مقرر"
-
-
 def en_credit_hours(value: int | float) -> str:
     return f"{fmt_num(value)} credit hour" + ("" if value == 1 else "s")
 
@@ -270,6 +249,8 @@ def _atom(
     *sources: Any,
     required: bool = True,
     identifiers: tuple[str, ...] = (),
+    lead: bool = False,
+    trail: bool = False,
 ) -> Atom:
     literals = collect_literals(*sources)
     known = frozenset(item[2:] for item in literals if item.startswith("c:"))
@@ -285,6 +266,8 @@ def _atom(
         variants=variants,
         literals=literals,
         identifiers=frozenset(i for i in identifiers if i),
+        lead=lead,
+        trail=trail,
     )
 
 
@@ -390,8 +373,11 @@ def _decision_variants(
 
 
 def _basket_headline_variants(
-    reg: str, kind: RenderedVerdictKind, codes: list[str]
+    reg: str, kind: RenderedVerdictKind, codes: list[str], *, load_reason: bool = False
 ) -> dict[str, str]:
+    if load_reason and kind is RenderedVerdictKind.REQUIRES_HUMAN_REVIEW:
+        en_v, ar_v, eg_v = _basket_load_reason_variants(codes)
+        return _v(reg, en_v, ar_v, eg_v)
     joined = _join(reg, codes)
     template = _basket_headline(kind, codes, _lang(reg))
     alt_en = {
@@ -456,7 +442,9 @@ def _requirement_variants(
     return _v(reg, en, ar, eg)
 
 
-def _reason_variants(reg: str, reason: str) -> dict[str, str]:
+def _reason_variants(reg: str, reason: str, *, caution: bool = False) -> dict[str, str]:
+    if caution:
+        return _v(reg, *_provisional_rule_variants())
     en, ar, eg = _labels(reason)
     return _v(
         reg,
@@ -660,8 +648,13 @@ def _eligibility_atoms(
                 f"{base}.reason.{i}",
                 f"{path}.reasons[{i}]",
                 "reason",
-                _reason_variants(reg, reason),
+                _reason_variants(
+                    reg,
+                    reason,
+                    caution=_reason_is_provisional_caution(reason),
+                ),
                 {},
+                trail=_reason_is_provisional_caution(reason),
             )
         )
     for i, warning in enumerate(fact.warnings):
@@ -1013,27 +1006,18 @@ def _degree_audit_atoms(
         )
     summary = fact.requirements
     x, y = summary.satisfied_count, summary.total_count
+    sum_en, sum_ar, sum_eg = requirement_summary_variants(x, y, summary.details)
     atoms.append(
         _atom(
             f"{base}.progress",
             f"{path}.requirements",
-            "requirement_progress",
-            _v(
-                reg,
-                (
-                    f"Modeled requirements satisfied: {x} of {y}.",
-                    f"{x} of {y} modeled requirements are satisfied.",
-                ),
-                (
-                    f"المتطلبات المحسوبة المستوفاة: {x} من {y}.",
-                    f"المستوفى من المتطلبات المحسوبة: {x} من {y}.",
-                ),
-                (
-                    f"المتطلبات المحسوبة المستوفاة: {x} من {y}.",
-                    f"المستوفي من المتطلبات المحسوبة: {x} من {y}.",
-                ),
-            ),
-            {"satisfied": x, "total": y},
+            "requirement_summary",
+            _v(reg, sum_en, sum_ar, sum_eg),
+            {
+                "satisfied": x,
+                "total": y,
+                "counts": _requirement_count_values(summary.details),
+            },
         )
     )
     for i, code in enumerate(fact.mandatory_missing_courses):
@@ -1085,21 +1069,6 @@ def _degree_audit_atoms(
                 {"id": detail.id, "course_code": detail.course_code},
             )
         )
-    # Course-less requirements are summarised per (outcome, review) group; no
-    # internal requirement ID is shown (they remain in ``requirement_ids``).
-    for j, (outcome, review, count) in enumerate(
-        _group_requirements_without_course(summary.details)
-    ):
-        en_v, ar_v, eg_v = _requirement_group_variants(outcome, review, count)
-        atoms.append(
-            _atom(
-                f"{base}.reqgroup.{j}",
-                f"{path}.requirements",
-                "requirement_group",
-                _v(reg, en_v, ar_v, eg_v),
-                {"count": count},
-            )
-        )
     for i, warning in enumerate(fact.warnings):
         atoms.append(
             _atom(
@@ -1111,6 +1080,56 @@ def _degree_audit_atoms(
             )
         )
     return atoms
+
+
+def _requirement_count_values(details: list[Any]) -> list[int]:
+    """Counts shown in the requirement summary sentence (literal grounding)."""
+
+    counts: dict[str, int] = {}
+    for detail in details:
+        if detail.outcome == "UNSATISFIED":
+            key = "unsatisfied"
+        elif detail.requires_human_review:
+            key = "review"
+        elif detail.outcome != "SATISFIED":
+            key = detail.outcome
+        else:
+            continue
+        counts[key] = counts.get(key, 0) + 1
+    return list(counts.values())
+
+
+def lead_remaining_atoms(
+    atoms: list[Atom], facts: AdvisorAcademicFacts, register: str
+) -> list[Atom]:
+    """Answer-first remaining-hours atom(s) for audits, replacing the credit atoms
+    that it restates.  Uses only modeled numbers; never computes one."""
+
+    out = list(atoms)
+    for index, fact in enumerate(facts.degree_audit):
+        base = f"audit.{fact.call_id}"
+        mode, (en, ar, eg) = remaining_hours_variants(fact.credits)  # type: ignore[misc]
+        restated = {
+            "full": {f"{base}.credits.{key}" for key in ("completed", "required", "remaining")},
+            "partial": {f"{base}.credits.remaining"},
+            "unavailable": set(),
+        }[mode]
+        out = [a for a in out if a.atom_id not in restated]
+        sources = {
+            key: fact.credits.get(key)
+            for key in ("completed", "required", "remaining")
+            if _is_number(fact.credits.get(key))
+        }
+        lead = _atom(
+            f"{base}.credits.lead",
+            f"degree_audit[{index}].credits",
+            "credits_lead",
+            _v(register, en, ar, eg),
+            sources,
+            lead=True,
+        )
+        out.append(lead)
+    return out
 
 
 def _basket_load_variants(
@@ -1237,7 +1256,12 @@ def _basket_atoms(
             f"{base}.status",
             f"{path}.status",
             f"decision:{basket_polarity(fact)}",
-            _basket_headline_variants(reg, basket_kind(fact.status), codes),
+            _basket_headline_variants(
+                reg,
+                basket_kind(fact.status),
+                codes,
+                load_reason=basket_load_blocks_confirmation(fact),
+            ),
             {"codes": codes},
         )
     ]
@@ -1251,8 +1275,11 @@ def _basket_atoms(
                 f"{base}.reason.{i}",
                 f"{path}.courses[].reasons[{i}]",
                 "reason",
-                _reason_variants(reg, reason),
+                _reason_variants(
+                    reg, reason, caution=_reason_is_provisional_caution(reason)
+                ),
                 {},
+                trail=_reason_is_provisional_caution(reason),
             )
         )
     atoms.append(

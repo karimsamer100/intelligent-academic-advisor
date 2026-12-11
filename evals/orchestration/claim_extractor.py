@@ -109,6 +109,10 @@ _CREDIT_PATTERNS = (
     re.compile(_NUM + r"\s*(?:-|\s)?hours?\b", re.IGNORECASE),
     re.compile(_NUM + r"\s*(?:ساعة|ساعات)"),
     re.compile(r"(?:المكتملة|المطلوبة|المتبقية|عدد الساعات)\s*:?\s*" + _NUM),
+    # Answer-first remaining-hours sentence: "132 credit hours left out of 144 (completed 12)".
+    re.compile(r"out of\s+" + _NUM, re.IGNORECASE),
+    re.compile(r"(?:ساعة|ساعات) معتمدة من\s*" + _NUM),
+    re.compile(r"(?:أنجزت|خلّصت)\s*" + _NUM),
 )
 _AR_ONE = re.compile(r"ساعة معتمدة واحدة")
 _AR_TWO = re.compile(r"ساعتان معتمدتان|ساعتين معتمدتين")

@@ -29,6 +29,7 @@ from app.orchestration.atoms import (
     Atom,
     AtomBuildError,
     build_atoms,
+    lead_remaining_atoms,
     literal_key,
     scan_literals,
 )
@@ -41,6 +42,7 @@ from app.orchestration.facts import AdvisorAcademicFacts
 from app.orchestration.verdicts import (
     ResponseLanguage,
     _official_authority_boundary_text,
+    asks_remaining_credits,
     build_governance_lines,
     detect_official_approval_pressure,
     detect_response_language,
@@ -165,6 +167,8 @@ class OutcomeProfile:
     requires_human_review: bool = False
     has_audit: bool = False
     has_course_info: bool = False
+    # The governance footer already asks the student to confirm with an advisor.
+    advisor_in_footer: bool = False
 
     @property
     def units(self) -> int:
@@ -213,6 +217,7 @@ def outcome_profile(facts: AdvisorAcademicFacts, atoms: list[Atom]) -> OutcomePr
         requires_human_review=review,
         has_audit=bool(facts.degree_audit),
         has_course_info=bool(facts.course_information),
+        advisor_in_footer=governance_flags_from_facts(facts).human_review,
     )
 
 
@@ -351,7 +356,8 @@ def move_variant_allowed(
     if move == "GROUP_INTRO":
         return gate == "neu" and profile.units >= 2
     if move in {"NEXT_STEP"}:
-        return gate in {"adv", "more"}
+        # One advisor ask only: never repeat it when the footer already carries it.
+        return gate == "more" or (gate == "adv" and not profile.advisor_in_footer)
     if move == "CLOSE":
         return gate == "neu"
     return False
@@ -456,6 +462,8 @@ def prepare_composition(
         raise CompositionFailure(f"ATOM_BUILD_ERROR:{exc.code}") from None
     if not atoms:
         raise CompositionFailure("NO_ATOMS")
+    if facts.degree_audit and asks_remaining_credits(question):
+        atoms = lead_remaining_atoms(atoms, facts, register)
     profile = outcome_profile(facts, atoms)
     moves = allowed_moves(register, profile)
     follow_ups = allowed_follow_ups(register, profile)
@@ -543,6 +551,40 @@ def validate_plan(plan: ResponsePlan, inputs: CompositionInputs) -> list[AtomRef
         raise CompositionFailure("MISSING_REQUIRED_ATOM")
     if plan.follow_up not in (None, "NONE") and plan.follow_up not in inputs.follow_ups:
         raise CompositionFailure("FOLLOW_UP_NOT_ALLOWED")
+    if plan.follow_up not in (None, "NONE"):
+        # At most one closing element / offer: the follow-up question replaces CLOSE
+        # and the "I can also check other courses" NEXT_STEP.  The follow-up is the
+        # plan's own choice (not a property of the facts), so the combination is
+        # resolved by dropping the redundant move, exactly like CLOSE, rather than
+        # failing a plan whose every block is individually valid.
+        more_variants = {
+            v.variant_id for v in inputs.moves.get("NEXT_STEP", ()) if v.gate == "more"
+        }
+        blocks = [
+            b
+            for b in blocks
+            if not (
+                isinstance(b, MoveRef)
+                and (b.move == "CLOSE" or (b.move == "NEXT_STEP" and b.variant in more_variants))
+            )
+        ]
+        while blocks and isinstance(blocks[-1], MoveRef) and blocks[-1].move in {"CONTRAST", "GROUP_INTRO"}:
+            blocks.pop()  # an intro must not dangle once CLOSE is gone
+    # Answer-first atoms (e.g. remaining credit hours) lead the body, after OPEN_ACK.
+    leads = [b for b in blocks if isinstance(b, AtomRef) and atoms[b.atom_id].lead]
+    if leads:
+        rest = [b for b in blocks if b not in leads]
+        opener = 1 if rest and isinstance(rest[0], MoveRef) and rest[0].move == "OPEN_ACK" else 0
+        blocks = rest[:opener] + leads + rest[opener:]
+    # Cautions (e.g. a rule still under review) follow the other body atoms so they
+    # never read as the reason for the result.
+    trailing = [b for b in blocks if isinstance(b, AtomRef) and atoms[b.atom_id].trail]
+    if trailing:
+        rest = [b for b in blocks if b not in trailing]
+        last_atom = max(
+            (i for i, b in enumerate(rest) if isinstance(b, AtomRef)), default=-1
+        )
+        blocks = rest[: last_atom + 1] + trailing + rest[last_atom + 1 :]
     return blocks
 
 

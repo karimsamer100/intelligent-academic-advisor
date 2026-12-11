@@ -9,6 +9,9 @@ from sqlalchemy.exc import OperationalError
 from app.core.config import get_settings
 from app.main import create_app
 
+# Tests never load the real embedding model at application startup.
+os.environ.setdefault("RAG_WARMUP_ON_STARTUP", "false")
+
 
 @pytest.fixture()
 def app() -> FastAPI:

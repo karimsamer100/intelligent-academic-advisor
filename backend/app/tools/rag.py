@@ -6,7 +6,9 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from app.core.config import get_settings
 from app.rag.metadata.taxonomy import (
+    COURSE_SPEC_DOCUMENT_TYPE,
     SUPPORTED_DOCUMENT_TYPES,
     canonical_document_type_filters,
 )
@@ -81,12 +83,21 @@ class SearchOfficialDocumentsTool(AcademicTool[SearchOfficialDocumentsArguments]
             regulation = student.regulation.year
             program = str(student.program)
 
+        # Policy/procedure questions never receive per-course specification sheets
+        # unless the model explicitly asked for a category (e.g. MODULE_SPEC).
+        exclude = (
+            None
+            if arguments.document_types
+            else [COURSE_SPEC_DOCUMENT_TYPE]
+        )
         request = RAGRequest(
             query=arguments.query,
             student_id=student_id,
             regulation=regulation,
             program=program,
             document_types=arguments.document_types,
+            exclude_document_types=exclude,
+            top_k=get_settings().rag_candidate_top_k,
         )
         response = self._rag_service.search(request)
         return response.model_dump(mode="json")

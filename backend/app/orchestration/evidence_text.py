@@ -16,6 +16,9 @@ _RUNNING_HEADER_RES = (
     ),
     re.compile(r"Education\s*&\s*Student\s*Affairs\s*Sector\s*\d*", re.IGNORECASE),
 )
+# Table-of-contents entries: a dot/ellipsis leader followed by a page number.
+_TOC_LINE_RE = re.compile(r"(?:\.{4,}|…{2,}|(?:\.\s){4,})\s*\d+\s*$")
+_TOC_CHUNK_SHARE = 0.3
 _MIN_MEANINGFUL_CHARS = 40
 _MIN_PROSE_LINE_TOKENS = 8
 
@@ -31,6 +34,37 @@ def document_label(file_name: str | None, source_id: str) -> str:
     return source_id
 
 
+_ARABIC_WORD_RE = re.compile(r"[\u0621-\u064a]+")
+_ARABIC_DIACRITICS_RE = re.compile("[\u064b-\u065f\u0670\u0640]")
+_ARABIC_LINE_RE = re.compile(r"[\u0600-\u06ff]")
+_MIN_ARABIC_TOKENS = 4
+_BROKEN_LAM_ALEF = ("اال", "األ", "اإل", "أال")
+
+
+def is_garbled_arabic(text: str) -> bool:
+    """True for Arabic that PDF extraction broke (split words, lam-alef and
+    alef-maksura mis-encodings).  Clean Arabic never trips the signals:
+
+    * a one-letter token (other than the conjunction و) - a split word;
+    * a lone definite article "ال" - a word split after its prefix;
+    * alef maksura "ى" inside a word - a presentation-form error;
+    * a word starting "اال" / "األ" / "اإل" / "أال" - a lost or swapped lam-alef.
+    """
+
+    tokens = _ARABIC_WORD_RE.findall(_ARABIC_DIACRITICS_RE.sub("", text))
+    if len(tokens) < _MIN_ARABIC_TOKENS:
+        return False
+    score = sum(
+        1
+        for token in tokens
+        if (len(token) == 1 and token != "و")
+        or token == "ال"
+        or (len(token) > 2 and "ى" in token[:-1])
+        or (len(token) > 3 and token.startswith(_BROKEN_LAM_ALEF))
+    )
+    return score >= 2
+
+
 def _is_numeric(token: str) -> bool:
     return bool(_NUMERIC_TOKEN_RE.fullmatch(token))
 
@@ -39,8 +73,8 @@ def _numeric_share(tokens: list[str]) -> float:
     return sum(1 for t in tokens if _is_numeric(t)) / len(tokens) if tokens else 0.0
 
 
-def clean_evidence_excerpt(text: str, max_chars: int = 350) -> str | None:
-    """Return a readable excerpt, or ``None`` when nothing meaningful remains."""
+def clean_evidence_text(text: str) -> str | None:
+    """Full cleaned evidence text (no length limit), or ``None`` if nothing is left."""
 
     if not isinstance(text, str):
         return None
@@ -48,11 +82,23 @@ def clean_evidence_excerpt(text: str, max_chars: int = 350) -> str | None:
     value = _OCR_TI_RE.sub("ti", value)  # "Educa5on" -> "Education"
     for header in _RUNNING_HEADER_RES:
         value = header.sub(" ", value)
+    lines = value.splitlines()
+    non_empty = [line for line in lines if line.strip()]
+    toc = [line for line in non_empty if _TOC_LINE_RE.search(line.strip())]
+    if non_empty and len(toc) / len(non_empty) >= _TOC_CHUNK_SHARE:
+        return None  # a table of contents, not content
+    lines = [line for line in lines if not _TOC_LINE_RE.search(line.strip())]
+    value = "\n".join(lines)
+    arabic_lines = [line for line in lines if _ARABIC_LINE_RE.search(line)]
+    if arabic_lines and is_garbled_arabic("\n".join(arabic_lines)):
+        # Drop the broken Arabic, keep any clean text (e.g. the English clause).
+        lines = [line for line in lines if not _ARABIC_LINE_RE.search(line)]
+        value = "\n".join(lines)
     # In a table dump only real prose lines (>= 8 words) are worth showing;
     # short lines are headers, course titles or cells.
     table_dump = _numeric_share(value.split()) >= 0.5
     kept: list[str] = []
-    for line in value.splitlines():
+    for line in lines:
         tokens = line.split()
         if not tokens or (table_dump and len(tokens) < _MIN_PROSE_LINE_TOKENS):
             continue
@@ -64,6 +110,12 @@ def clean_evidence_excerpt(text: str, max_chars: int = 350) -> str | None:
     cleaned = re.sub(r"\s+", " ", " ".join(kept)).strip()
     if len(cleaned) < _MIN_MEANINGFUL_CHARS or sum(c.isalpha() for c in cleaned) < _MIN_MEANINGFUL_CHARS // 2:
         return None
+    return cleaned
+
+
+def trim_excerpt(cleaned: str, max_chars: int = 350) -> str:
+    """Trim at the last sentence end before ``max_chars`` (else a word) with "…"."""
+
     if len(cleaned) <= max_chars:
         return cleaned
     window = cleaned[:max_chars]
@@ -72,3 +124,29 @@ def clean_evidence_excerpt(text: str, max_chars: int = 350) -> str | None:
         return window[: ends[-1]].rstrip() + "…"
     space = window.rfind(" ")
     return (window[:space] if space > 0 else window).rstrip(" ,;:-") + "…"
+
+
+def clean_evidence_excerpt(text: str, max_chars: int = 350) -> str | None:
+    """Return a readable excerpt, or ``None`` when nothing meaningful remains."""
+
+    cleaned = clean_evidence_text(text)
+    return None if cleaned is None else trim_excerpt(cleaned, max_chars)
+
+
+_SHINGLE_SIZE = 8
+
+
+def _shingles(text: str) -> set[tuple[str, ...]]:
+    words = re.findall(r"\w+", text.casefold())
+    if len(words) < _SHINGLE_SIZE:
+        return {tuple(words)} if words else set()
+    return {tuple(words[i : i + _SHINGLE_SIZE]) for i in range(len(words) - _SHINGLE_SIZE + 1)}
+
+
+def is_near_duplicate(first: str, second: str, threshold: float = 0.5) -> bool:
+    """Word 8-gram Jaccard similarity of two cleaned passages is >= ``threshold``."""
+
+    a, b = _shingles(first), _shingles(second)
+    if not a or not b:
+        return False
+    return len(a & b) / len(a | b) >= threshold
