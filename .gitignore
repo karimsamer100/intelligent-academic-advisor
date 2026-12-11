@@ -84,3 +84,5 @@ evals/orchestration/results/
 # Track SQLAlchemy ORM models (override generic ML models/ ignore)
 !backend/app/db/models/
 !backend/app/db/models/*.py
+
+evals/human_review_reports/
