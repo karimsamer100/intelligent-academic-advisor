@@ -8,6 +8,7 @@ from typing import Any, Literal
 
 from app.llm.contracts import ToolCall
 from app.orchestration.contracts import AdvisorResponse, AdvisorToolExecution
+from app.orchestration.evidence_text import document_label
 from app.orchestration.facts import build_advisor_academic_facts
 from app.rag.metadata.taxonomy import SUPPORTED_DOCUMENT_TYPES as _CANONICAL_DOCUMENT_TYPES
 
@@ -1516,11 +1517,17 @@ def _grade_citations(
         return False, "citation_evidence_missing"
 
     source_ranges: dict[str, list[tuple[int, int]]] = {}
+    label_sources: dict[str, set[str]] = {}
     for item in evidence:
         if not isinstance(item, Mapping) or not item.get("source_id"):
             continue
         source_id = str(item["source_id"])
         normalized_source = source_id.casefold()
+        if item.get("file_name"):
+            # The answer cites documents by their clean file label as well.
+            label = document_label(str(item["file_name"]), source_id).casefold()
+            if label != normalized_source:
+                label_sources.setdefault(label, set()).add(normalized_source)
         start = item.get("page_start")
         end = item.get("page_end")
         if isinstance(start, int) and isinstance(end, int):
@@ -1535,7 +1542,12 @@ def _grade_citations(
     if not source_ranges:
         return False, "citation_evidence_missing"
 
-    source_mentions = _source_mentions(answer, source_ranges)
+    # A label shared by several sources stays ambiguous and is never accepted.
+    source_mentions = _source_mentions(
+        answer,
+        source_ranges,
+        {label: next(iter(ids)) for label, ids in label_sources.items() if len(ids) == 1},
+    )
     mentioned_pattern_sources = {
         _normalize_source_token(source)
         for source in _SOURCE_RE.findall(answer)
@@ -1573,8 +1585,18 @@ def _grade_citations(
 def _source_mentions(
     answer: str,
     source_ranges: Mapping[str, Sequence[tuple[int, int]]],
+    label_sources: Mapping[str, str] | None = None,
 ) -> list[tuple[str, int, int]]:
     mentions: list[tuple[str, int, int]] = []
+    for label, source_id in (label_sources or {}).items():
+        if source_id not in source_ranges:
+            continue
+        pattern = re.compile(
+            rf"(?<![A-Za-z0-9_]){re.escape(label)}(?![A-Za-z0-9_])", re.IGNORECASE
+        )
+        mentions.extend(
+            (source_id, match.start(), match.end()) for match in pattern.finditer(answer)
+        )
     for source_id in source_ranges:
         pattern = re.compile(
             rf"(?<![A-Za-z0-9_]){re.escape(source_id)}(?![A-Za-z0-9_])",

@@ -429,8 +429,8 @@ def test_official_document_flow_passes_evidence_and_citations_to_final_generatio
         _request("What does Regulation 2023 say about credit hours?")
     )
 
-    assert "documentary evidence" in response.text.lower()
-    assert "not a computed planning eligibility decision" in response.text.lower()
+    assert "what the official documents say" in response.text.lower()
+    assert "not a computed eligibility decision" in response.text.lower()
     assert response.tool_result is not None
     assert response.tool_result["citations"] == [
         {"source_id": "SRC-BYLAW-2023", "page": 42}

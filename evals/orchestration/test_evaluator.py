@@ -1308,3 +1308,72 @@ def test_b10_004_compound_request_still_requires_both_tools() -> None:
     )
     assert missing["status"] == "FAIL"
     assert "required_tool_not_requested" in missing["reasons"]
+
+
+# ------------------------------------------------ clean file label accepted as citation
+def _doc_citation_result(text: str):
+    response = AdvisorResponse(
+        text=text,
+        tool_name="search_official_documents",
+        tool_result={
+            "results": [
+                {
+                    "source_id": "SRC-BYLAW_2023_PDF",
+                    "file_name": "Training_Handbook_.pdf",
+                    "page_start": 10,
+                    "page_end": 10,
+                    "document_type": "REGULATION",
+                    "text": "Registration procedures are described here in detail.",
+                },
+                {
+                    "source_id": "SRC-OTHER",
+                    "file_name": "Other_Guide_.pdf",
+                    "page_start": 3,
+                    "page_end": 3,
+                    "document_type": "PROCEDURE",
+                    "text": "Another document with unrelated content for tests.",
+                },
+            ]
+        },
+    )
+    return grade_turn(
+        case={
+            "id": "official_regulation",
+            "expected_tool": "search_official_documents",
+            "kind": "official_documents",
+        },
+        response=response,
+        initial_tool_calls=[
+            ToolCall(name="search_official_documents", arguments={"query": "registration"})
+        ],
+    )
+
+
+def test_clean_file_label_with_page_is_a_supported_citation() -> None:
+    result = _doc_citation_result("• Training Handbook, page 10: “Registration procedures are described.”")
+    assert result["citations_supported"] is True
+    assert "ambiguous_citation" not in result["reasons"]
+    assert "unsupported_citation" not in result["reasons"]
+
+
+def test_source_id_with_page_is_still_supported() -> None:
+    result = _doc_citation_result("See SRC-BYLAW_2023_PDF, page 10.")
+    assert result["citations_supported"] is True
+
+
+def test_clean_file_label_with_wrong_page_is_unsupported() -> None:
+    result = _doc_citation_result("• Training Handbook, page 99: “Registration procedures.”")
+    assert result["citations_supported"] is False
+    assert "unsupported_citation" in result["reasons"]
+
+
+def test_page_without_any_matching_source_or_label_stays_ambiguous() -> None:
+    result = _doc_citation_result("• Some Other Label, page 10: “Registration procedures.”")
+    assert result["citations_supported"] is None
+    assert "ambiguous_citation" in result["reasons"]
+
+
+def test_label_alone_without_page_stays_ambiguous() -> None:
+    result = _doc_citation_result("According to Training Handbook, registration is described.")
+    assert result["citations_supported"] is None
+    assert "ambiguous_citation" in result["reasons"]

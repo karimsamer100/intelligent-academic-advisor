@@ -19,6 +19,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.orchestration.arabic_register import classify_arabic_register
+from app.orchestration.evidence_text import clean_evidence_excerpt, document_label
 
 from app.orchestration.facts import (
     AdvisorAcademicFacts,
@@ -1088,43 +1089,89 @@ def _basket_load_detail(
     )
 
 
+_MAX_DOCUMENT_EXCERPTS = 3
+
+
+def _document_label(evidence: Any) -> str:
+    return document_label(evidence.file_name, evidence.source_id)
+
+
 def _render_document_facts(
     fact: AdvisorOfficialDocumentFacts,
     language: ResponseLanguage,
 ) -> RenderedVerdict:
-    citations = [
-        RenderedCitation(
+    shown: list[tuple[Any, str]] = []
+    for evidence in fact.results:
+        excerpt = clean_evidence_excerpt(evidence.text)
+        if excerpt is not None:
+            shown.append((evidence, excerpt))
+        if len(shown) == _MAX_DOCUMENT_EXCERPTS:
+            break
+
+    def cite(evidence: Any) -> RenderedCitation:
+        return RenderedCitation(
             source_id=evidence.source_id,
             page=_page_value(evidence.page_start, evidence.page_end),
             chunk_id=evidence.chunk_id,
         )
-        for evidence in fact.results
-    ]
-    citations = _deduplicate_citations(citations)
+
+    # Citations cover what is displayed; when nothing could be shown cleanly
+    # every returned result is still cited (fail closed, never "no evidence").
+    citations = _deduplicate_citations(
+        [cite(e) for e, _ in shown] if shown else [cite(e) for e in fact.results]
+    )
     details: list[str] = []
     uncertainty: list[str] = []
-    if fact.evidence_available:
+    if fact.evidence_available and shown:
         details.append(
             _localized(
                 language,
-                "Documentary evidence was returned. It is evidence only, not a computed Planning eligibility decision.",
-                "تم العثور على أدلة من الوثائق. هذه الأدلة ليست قرار أهلية محسوبًا من محرك التخطيط.",
-                "اترجعت أدلة من الوثائق. دي أدلة بس، ومش قرار أهلية محسوب من محرك التخطيط.",
+                "Here is what the official documents say (quoted from the source). This is evidence only, not a computed eligibility decision.",
+                "هذا ما تذكره الوثائق الرسمية (مقتبس بالإنجليزية من المصدر). هذه أدلة فقط وليست قرار أهلية محسوبًا.",
+                "ده اللي مكتوب في الوثائق الرسمية (منقول بالإنجليزي من المصدر). دي أدلة بس، مش قرار أهلية محسوب.",
             )
         )
-        for evidence in fact.results:
-            source = evidence.source_id
+        for evidence, excerpt in shown:
+            label = _document_label(evidence)
             page = _page_value(evidence.page_start, evidence.page_end)
             page_en = f", page {page}" if page is not None else ""
             page_ar = f"، صفحة {page}" if page is not None else ""
             details.append(
                 _localized(
                     language,
-                    f"Document evidence ({source}{page_en}): {evidence.text}",
-                    f"دليل من الوثيقة ({source}{page_ar}): {evidence.text}",
-                    f"دليل من الوثيقة ({source}{page_ar}): {evidence.text}",
+                    f"• {label}{page_en}: “{excerpt}”",
+                    f"• {label}{page_ar}: “{excerpt}”",
+                    f"• {label}{page_ar}: “{excerpt}”",
                 )
             )
+    elif fact.evidence_available:
+        uncertainty.append("EVIDENCE_NOT_DISPLAYABLE")
+        sources_en = "; ".join(
+            f"{_document_label(e)}"
+            + (
+                f", page {_page_value(e.page_start, e.page_end)}"
+                if e.page_start is not None
+                else ""
+            )
+            for e in fact.results[:_MAX_DOCUMENT_EXCERPTS]
+        )
+        sources_ar = "؛ ".join(
+            f"{_document_label(e)}"
+            + (
+                f"، صفحة {_page_value(e.page_start, e.page_end)}"
+                if e.page_start is not None
+                else ""
+            )
+            for e in fact.results[:_MAX_DOCUMENT_EXCERPTS]
+        )
+        details.append(
+            _localized(
+                language,
+                f"Evidence was found in the official documents but could not be shown cleanly. Sources: {sources_en}. This is evidence only, not a computed eligibility decision.",
+                f"تم العثور على أدلة في الوثائق الرسمية لكن تعذّر عرضها بشكل واضح. المصادر: {sources_ar}. هذه أدلة فقط وليست قرار أهلية محسوبًا.",
+                f"لقينا أدلة في الوثائق الرسمية بس مقدرناش نعرضها بشكل واضح. المصادر: {sources_ar}. دي أدلة بس، مش قرار أهلية محسوب.",
+            )
+        )
     else:
         uncertainty.append(fact.coverage_status)
         details.append(

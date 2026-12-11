@@ -2,7 +2,8 @@
 
 Recomputes ``document_type``, ``applicable_document_types``, ``program`` and
 ``applicable_programs`` from each chunk's stored ``text`` and its source's
-registry metadata using the same ``MetadataEnricher.scope_for_text`` that
+registry metadata (course-spec sheets -> MODULE_SPEC; curriculum tables naming
+one program -> PROGRAM_STRUCTURE) using the same ``MetadataEnricher.scope_for_text`` that
 ingestion uses.  ``text`` and ``embedding`` are never read for update or
 written.  Only rows whose scope actually changes are updated, so a second
 run changes nothing.
@@ -22,7 +23,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.rag.metadata.enricher import MetadataEnricher
-from app.rag.metadata.taxonomy import canonical_document_type
+from app.rag.metadata.taxonomy import COURSE_SPEC_DOCUMENT_TYPE, canonical_document_type
 
 SCOPE_FIELDS = ("document_type", "applicable_document_types", "program", "applicable_programs")
 
@@ -72,6 +73,12 @@ def plan_changes(
             "program": row.program,
             "applicable_programs": list(row.applicable_programs),
         }
+        if (
+            row.document_type == COURSE_SPEC_DOCUMENT_TYPE
+            and new["document_type"] != COURSE_SPEC_DOCUMENT_TYPE
+        ):
+            # QA-008 course-spec chunks are never reclassified by this backfill.
+            continue
         if new != old:
             changes.append(ScopeChange(row.chunk_id, old, new))
     return changes

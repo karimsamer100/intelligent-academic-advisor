@@ -378,7 +378,7 @@ def test_degree_audit_review_and_rag_evidence_remain_separate() -> None:
         is RenderedVerdictKind.DOCUMENTARY_EVIDENCE
     )
     assert by_tool["search_official_documents"].academic_decision is None
-    assert "not a computed Planning eligibility decision" in rendered.text
+    assert "not a computed eligibility decision" in rendered.text
     assert "requires human review" in rendered.text.lower()
 
 

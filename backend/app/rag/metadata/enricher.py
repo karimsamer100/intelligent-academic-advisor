@@ -7,6 +7,7 @@ from app.rag.metadata.taxonomy import (
     COURSE_SPEC_DOCUMENT_TYPE,
     COURSE_SPEC_STRONG_MARKERS,
     COURSE_SPEC_WEAK_MARKERS,
+    PROGRAM_STRUCTURE_DOCUMENT_TYPE,
     TOPIC_KEYWORDS,
     canonical_document_type,
 )
@@ -28,6 +29,106 @@ class CourseSpecScope:
     """A detected course-specification sheet and the programs it lists."""
 
     programs: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class ProgramStructureScope:
+    """A curriculum table that names exactly one program."""
+
+    program: str
+
+
+# Program codes appear in curriculum tables as "CSYE Elective (4)", "ARCH
+# Graduation Project (3)" or "Pool of CSYE Computer Design Courses".  ASU is the
+# university-requirements block and ECE a department, not programs.
+_STRUCTURE_CODE_PATTERNS = (
+    re.compile(r"\b([A-Z]{3,6})\s+(?:Elective|Graduation\s+Project|Concentration)\b"),
+    re.compile(r"\bPool\s+of\s+([A-Z]{3,6})\b"),
+)
+_NON_PROGRAM_TOKENS = frozenset({"ASU", "ECE", "UEL"})
+_TABLE_HEADER_RE = re.compile(r"contact\s+hours|\bECTS\b|\bSWL\b", re.IGNORECASE)
+_NUMERIC_LINE_RE = re.compile(r"[\d\s\-.%*]+")
+
+
+# Exact FoE-ASU 2023 program titles ("List of <title> Program Requirements") and the
+# program code of that program's own curriculum tables in SRC-BYLAW_2023_PDF.
+_PROGRAM_TITLES: dict[str, str] = {
+    "Architectural Engineering": "ARCH",
+    "Automotive Engineering": "AUTO",
+    "Building Engineering": "BLDG",
+    "Civil Infrastructure Engineering": "CISE",
+    "Communication Systems Engineering": "COMM",
+    "Computer and Artificial Intelligence Engineering": "CAIE",
+    "Computer and Systems Engineering": "CSYE",
+    "Design and Production Engineering": "MDPE",
+    "Electrical Power and Machines Engineering": "EPME",
+    "Electronics and Communication": "ELCE",
+    "Energy and Renewable Energy Engineering": "ERGY",
+    "Environmental Architecture and Urbanism": "ENVR",
+    "Housing Architecture and Urban Development": "HAUD",
+    "Landscape Architecture": "LAAR",
+    "Manufacturing Engineering": "MANF",
+    "Materials Engineering": "MTRL",
+    "Mechanical Power Engineering": "MEPE",
+    "Mechatronics Engineering and Automation": "MCTA",
+    "Mechatronics and Robotics Engineering": "MCTR",
+    "Structural Engineering": "STRE",
+    "Utilities and Infrastructure": "UINE",
+    "Water Engineering and Hydraulic Structures": "WENG",
+}
+_TITLE_RES = tuple(
+    (re.compile(rf"\b{re.escape(title)}\s+Program\b", re.IGNORECASE), code)
+    for title, code in _PROGRAM_TITLES.items()
+)
+_TITLE_CONTEXT_RE = re.compile(
+    r"Program\s+Requirements|Admission\s+Policy|Required\s+Courses", re.IGNORECASE
+)
+
+
+def _program_from_title(text: str) -> str | None:
+    """Program named by an explicit title in a requirements/admission header."""
+
+    if not _TITLE_CONTEXT_RE.search(text):
+        return None
+    codes = {code for pattern, code in _TITLE_RES if pattern.search(text)}
+    return next(iter(codes)) if len(codes) == 1 else None
+
+
+def _is_table_like(text: str) -> bool:
+    if _TABLE_HEADER_RE.search(text):
+        return True
+    lines = [line for line in text.splitlines() if line.strip()]
+    if len(lines) < 8:
+        return False
+    numeric = sum(1 for line in lines if _NUMERIC_LINE_RE.fullmatch(line.strip()))
+    return numeric / len(lines) >= 0.5
+
+
+def detect_program_structure(text: str) -> ProgramStructureScope | None:
+    """Detect a curriculum table or program-header chunk naming exactly one program.
+
+    Evidence is a single program code in a table, or an explicit program title next to
+    "Program Requirements" / "Admission Policy" / "Required Courses".  Two or more
+    programs, none, or conflicting evidence leave the chunk unscoped (fail closed).
+    """
+
+    by_title = _program_from_title(text)
+    by_code: str | None = None
+    if _is_table_like(text):
+        codes = {
+            code
+            for pattern in _STRUCTURE_CODE_PATTERNS
+            for code in pattern.findall(text)
+            if code not in _NON_PROGRAM_TOKENS
+        }
+        if len(codes) == 1:
+            by_code = next(iter(codes))
+        elif len(codes) > 1:
+            return None
+    if by_title and by_code and by_title != by_code:
+        return None  # conflicting evidence: fail closed
+    program = by_title or by_code
+    return ProgramStructureScope(program=program) if program else None
 
 
 @dataclass(frozen=True, slots=True)
@@ -102,6 +203,16 @@ class MetadataEnricher:
                 applicable_document_types=[COURSE_SPEC_DOCUMENT_TYPE],
                 program=programs[0] if len(spec.programs) == 1 else None,
                 applicable_programs=programs,
+            )
+        structure = (
+            detect_program_structure(text) if "REGULATION" in canonical_source_types else None
+        )
+        if structure is not None:
+            return ChunkScope(
+                document_type=PROGRAM_STRUCTURE_DOCUMENT_TYPE,
+                applicable_document_types=[PROGRAM_STRUCTURE_DOCUMENT_TYPE],
+                program=structure.program,
+                applicable_programs=[structure.program],
             )
         document_type = self.infer_document_type(text, canonical_source_types)
         program = self.infer_program(text, source_programs)
