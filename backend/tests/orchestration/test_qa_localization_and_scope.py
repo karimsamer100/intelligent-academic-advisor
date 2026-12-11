@@ -248,7 +248,7 @@ def test_english_rendering_is_unchanged() -> None:
         question="Can I take CSE221 and run my degree audit?",
     ).text
 
-    assert "Planning reason: Unapproved rule." in text
+    assert "Planning reason: Rule not yet formally approved (under review)." in text
     assert "Planning reason: Already completed." in text
     assert "Modeled credits: completed 12, required 144, remaining 132." in text
     assert "1 modeled requirement is unsatisfied." in text
@@ -260,7 +260,7 @@ def test_english_rendering_is_unchanged() -> None:
     assert "Prerequisite information is unknown; absence is not established." in text
     assert "Corequisite information is unavailable; absence is not established." in text
     assert "The structured record reports approval state: Blocked." in text
-    assert "Requirement reported by Planning: course passed involving CSE141." in text
+    assert "To take CSE221, you need to have passed CSE141 first." in text
 
 
 # ------------------------------------------------------------- QA-002

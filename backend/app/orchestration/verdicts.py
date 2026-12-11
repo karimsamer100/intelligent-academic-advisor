@@ -18,6 +18,8 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.orchestration.arabic_register import classify_arabic_register
+
 from app.orchestration.facts import (
     AdvisorAcademicFacts,
     AdvisorCourseInformationFacts,
@@ -166,20 +168,6 @@ _IDENTIFIER_RE = re.compile(
 # A question is rendered Arabic-only when Arabic words dominate it.  English
 # loanwords in an Arabic sentence must not trigger bilingual duplication.
 _ARABIC_DOMINANT_SHARE = 0.7
-_EGYPTIAN_MARKERS = (
-    "عايز",
-    "عاوز",
-    "ممكن",
-    "أقدر",
-    "اقدر",
-    "ينفع",
-    "محتاج",
-    "ازاي",
-    "إزاي",
-    "اخد",
-    "آخد",
-    "سجل",
-)
 
 _SAFE_ENGLISH_PHRASES = frozenset(
     {
@@ -276,7 +264,10 @@ _ARABIC_LABELS: dict[str, tuple[str, str]] = {
     "WRONG_REGULATION": ("اللائحة لا تطابق المقرر", "اللائحة مش مطابقة للمقرر"),
     "WRONG_PROGRAM": ("البرنامج لا يطابق المقرر", "البرنامج مش مطابق للمقرر"),
     "UNVERIFIED_RULE": ("قاعدة غير متحقق منها", "قاعدة لسه مش متحقق منها"),
-    "UNAPPROVED_RULE": ("قاعدة غير معتمدة", "قاعدة مش معتمدة"),
+    "UNAPPROVED_RULE": (
+        "قاعدة لم تُعتمد رسميًا بعد (قيد المراجعة)",
+        "قاعدة لسه ما اتعتمدتش رسميًا (تحت المراجعة)",
+    ),
     "CONFLICTED_RULE": ("قاعدة متعارضة", "قاعدة فيها تعارض"),
     "BLOCKED_RULE": ("قاعدة موقوفة", "قاعدة متوقفة"),
     "MISSING_REQUIRED_DATA": ("بيانات مطلوبة غير متاحة", "بيانات مطلوبة مش متاحة"),
@@ -359,6 +350,11 @@ _ARABIC_LABELS: dict[str, tuple[str, str]] = {
     "REQUIREMENT": ("متطلب", "متطلب"),
 }
 
+# English wording overrides where the humanized enum name is misleading.
+_ENGLISH_LABELS: dict[str, str] = {
+    "UNAPPROVED_RULE": "Rule not yet formally approved (under review)",
+}
+
 
 def _labels(value: str) -> tuple[str, str, str]:
     """Return (English, Arabic, Egyptian) human-readable labels for an enum value.
@@ -368,7 +364,7 @@ def _labels(value: str) -> tuple[str, str, str]:
     """
 
     key = (value or "UNKNOWN").strip().upper().replace(" ", "_")
-    english = _humanize(value or "UNKNOWN")
+    english = _ENGLISH_LABELS.get(key) or _humanize(value or "UNKNOWN")
     arabic = _ARABIC_LABELS.get(key)
     if arabic is None:
         return english, f"قيمة غير مصنفة ({key})", f"قيمة مش متصنفة ({key})"
@@ -449,9 +445,7 @@ def detect_response_language(question: str) -> ResponseLanguage:
             return ResponseLanguage.MIXED
     elif not arabic_words:
         return ResponseLanguage.ENGLISH
-    if any(marker in question for marker in _EGYPTIAN_MARKERS):
-        return ResponseLanguage.EGYPTIAN_ARABIC
-    return ResponseLanguage.ARABIC
+    return ResponseLanguage(classify_arabic_register(question))
 
 
 def render_verdicts(
@@ -637,9 +631,13 @@ def _render_eligibility(
         )
 
     for item in fact.missing_requirements:
-        details.append(_requirement_detail(item, language, conditional=False))
+        details.append(
+            _requirement_detail(item, language, conditional=False, subject=course_code)
+        )
     for item in fact.conditions:
-        details.append(_requirement_detail(item, language, conditional=True))
+        details.append(
+            _requirement_detail(item, language, conditional=True, subject=course_code)
+        )
     for reason in fact.reasons:
         details.append(_reason_detail(reason, language))
     for warning in fact.warnings:
@@ -920,13 +918,15 @@ def _render_semester_basket(
         details.append(_eligibility_headline(course_kind, course.course_code, language))
         for item in course.missing_requirements:
             details.append(
-                f"{course.course_code}: "
-                + _requirement_detail(item, language, conditional=False)
+                _requirement_detail(
+                    item, language, conditional=False, subject=course.course_code
+                )
             )
         for item in course.conditions:
             details.append(
-                f"{course.course_code}: "
-                + _requirement_detail(item, language, conditional=True)
+                _requirement_detail(
+                    item, language, conditional=True, subject=course.course_code
+                )
             )
         course_reasons.extend(course.reasons)
         if course.eligible is None:
@@ -1867,29 +1867,104 @@ def _render_expression(
     return f"UNSUPPORTED({expression_type})"
 
 
+def _requirement_code_variants(
+    subject: str | None,
+    code: str,
+    item_type: str,
+    *,
+    conditional: bool,
+) -> tuple[tuple[str, str], tuple[str, str], tuple[str, str]]:
+    """(primary, alternate) sentences per EN / MSA / Egyptian for a course-bound item.
+
+    Shared by the template renderer and the composed atoms.  Course codes are
+    always the exact values Planning returned.
+    """
+
+    type_en, type_ar, type_eg = _labels(item_type or "REQUIREMENT")
+    type_en = type_en.lower()
+    lead = f"{subject}: " if subject else ""
+    if conditional:
+        return (
+            (
+                f"For {subject}, there is a condition involving {code}: {type_en}."
+                if subject
+                else f"There is a condition involving {code}: {type_en}.",
+                f"{lead}Planning lists a condition ({type_en}) involving {code}.",
+            ),
+            (
+                f"بالنسبة لـ {subject} يوجد شرط يتعلق بـ {code}: {type_ar}."
+                if subject
+                else f"يوجد شرط يتعلق بـ {code}: {type_ar}.",
+                f"{lead}يوضح محرك التخطيط شرطًا ({type_ar}) يتعلق بـ {code}.",
+            ),
+            (
+                f"عشان تسجل {subject} في شرط مرتبط بـ {code}: {type_eg}."
+                if subject
+                else f"في شرط مرتبط بـ {code}: {type_eg}.",
+                f"{lead}محرك التخطيط بيوضح شرط ({type_eg}) مرتبط بـ {code}.",
+            ),
+        )
+    if (item_type or "").upper() == "COURSE_PASSED":
+        return (
+            (
+                f"To take {subject}, you need to have passed {code} first."
+                if subject
+                else f"You need to have passed {code} first.",
+                f"{lead}you still need to pass {code} first.",
+            ),
+            (
+                f"لتسجيل {subject} يجب أن تكون قد نجحت في {code} أولًا."
+                if subject
+                else f"يجب أن تكون قد نجحت في {code} أولًا.",
+                f"{lead}ما زال النجاح في {code} مطلوبًا أولًا.",
+            ),
+            (
+                f"عشان تسجل {subject} لازم تكون نجحت في {code} الأول."
+                if subject
+                else f"لازم تكون نجحت في {code} الأول.",
+                f"{lead}لسه مطلوب منك تنجح في {code} الأول.",
+            ),
+        )
+    return (
+        (
+            f"{subject} has a requirement involving {code} ({type_en})."
+            if subject
+            else f"There is a requirement involving {code} ({type_en}).",
+            f"{lead}Planning lists a missing requirement ({type_en}) involving {code}.",
+        ),
+        (
+            f"{subject} عليه متطلب يتعلق بـ {code} ({type_ar})."
+            if subject
+            else f"يوجد متطلب يتعلق بـ {code} ({type_ar}).",
+            f"{lead}يوضح محرك التخطيط متطلبًا ناقصًا ({type_ar}) يتعلق بـ {code}.",
+        ),
+        (
+            f"{subject} عليه متطلب مرتبط بـ {code} ({type_eg})."
+            if subject
+            else f"في متطلب مرتبط بـ {code} ({type_eg}).",
+            f"{lead}محرك التخطيط بيوضح متطلب ناقص ({type_eg}) مرتبط بـ {code}.",
+        ),
+    )
+
+
 def _requirement_detail(
     item: dict[str, str],
     language: ResponseLanguage,
     *,
     conditional: bool,
+    subject: str | None = None,
 ) -> str:
     course_code = _string_value(item.get("course_code"))
     type_en, type_ar, type_eg = _labels(_string_value(item.get("type")) or "REQUIREMENT")
     item_type = type_en.lower()
     if course_code:
-        if conditional:
-            return _localized(
-                language,
-                f"Condition reported by Planning: {item_type} involving {course_code}.",
-                f"شرط أرجعه محرك التخطيط: {type_ar} ويتعلق بـ {course_code}.",
-                f"شرط راجعه محرك التخطيط: {type_eg} ومرتبط بـ {course_code}.",
-            )
-        return _localized(
-            language,
-            f"Requirement reported by Planning: {item_type} involving {course_code}.",
-            f"متطلب أرجعه محرك التخطيط: {type_ar} ويتعلق بـ {course_code}.",
-            f"متطلب راجعه محرك التخطيط: {type_eg} ومرتبط بـ {course_code}.",
+        en, ar, eg = _requirement_code_variants(
+            subject,
+            course_code,
+            _string_value(item.get("type")) or "REQUIREMENT",
+            conditional=conditional,
         )
+        return _localized(language, en[0], ar[0], eg[0])
     return _localized(
         language,
         f"Planning reported a {item_type}; its course identity was not returned.",

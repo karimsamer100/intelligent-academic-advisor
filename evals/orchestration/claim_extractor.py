@@ -76,7 +76,8 @@ _BASKET_WORDS = re.compile(
     re.IGNORECASE,
 )
 _REQUIREMENT_LINE = re.compile(
-    r"requirement|condition|missing|still need|needed|متطلب|شرط|ناقص|مطلوب",
+    r"requirement|condition|missing|still need|needed|need to have (?:passed|completed)|متطلب|شرط|ناقص|مطلوب|"
+    r"يجب أن تكون قد|لازم تكون",
     re.IGNORECASE,
 )
 _LOAD_LINE = re.compile(r"load|cap\b|limit|العبء|الحد|السقف|الحمل", re.IGNORECASE)
@@ -204,7 +205,11 @@ def extract_claims(text: str) -> set[Claim]:
 
 def _is_requirement_sentence(sentence: str) -> bool:
     lowered = sentence.lower()
-    if re.search(r"involving|still need|missing course|متطلب مقرر|يتعلق بـ|مرتبط بـ|ما زال|لسه", lowered):
+    if re.search(
+        r"involving|still need|need to have (?:passed|completed)|missing course|متطلب مقرر|يتعلق بـ|مرتبط بـ|"
+        r"ما زال|لسه|يجب أن تكون قد|لازم تكون",
+        lowered,
+    ):
         return True
     return bool(re.search(r"requirement reported|condition reported|شرط (?:أرجعه|راجعه)|متطلب (?:أرجعه|راجعه)", lowered))
 

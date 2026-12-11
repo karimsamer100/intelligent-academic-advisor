@@ -234,7 +234,7 @@ def test_english_rendering(mixed_response) -> None:
     assert "cannot be taken together as proposed in one main semester" in text
     assert "Planning says you are eligible to register for CSE243." in text
     assert "Planning says you are not eligible to register for CSE341." in text
-    assert "CSE341: Requirement reported by Planning: course passed involving CSE242." in text
+    assert "To take CSE341, you need to have passed CSE242 first." in text
     assert "the semester credit-load limits (unavailable or not approved, so the load was not validated)" in text
     assert "Proposed load: 8 credit hours across 3 courses." in text
     assert "Not checked or incomplete: whether these courses are offered this semester" in text

@@ -32,6 +32,11 @@ from app.orchestration.atoms import (
     literal_key,
     scan_literals,
 )
+from app.orchestration.arabic_register import (
+    EGYPTIAN_ONLY_TOKENS,
+    MSA_ONLY_TOKENS,
+    marker_tokens,
+)
 from app.orchestration.facts import AdvisorAcademicFacts
 from app.orchestration.verdicts import (
     ResponseLanguage,
@@ -575,17 +580,6 @@ def _assemble(
     return text, spans
 
 
-_DIACRITICS_RE = re.compile(r"[ً-ْـ]")
-_AR_TOKEN_RE = re.compile(r"[ء-ي]+")
-_EGYPTIAN_ONLY_TOKENS = frozenset(
-    "مش ده دي دول عشان اللي ليك ليكي جوه الترم مفيش بيأكد بتقول بيقول ماقدرش "
-    "ماتحققناش لسه كمان دلوقتي ازاي بتستوفي ياريت قولي أوضحلك".split()
-)
-_MSA_ONLY_TOKENS = frozenset(
-    "وفقا يمكنك هذه هذا سوف لا حيث لدى إليك أخبرني".split()
-)
-
-
 def lint_tone(text: str, register: str) -> None:
     """English label leakage / cross-register marker mismatch -> failure."""
 
@@ -599,10 +593,9 @@ def lint_tone(text: str, register: str) -> None:
             stripped = stripped[: item.start] + " " + stripped[item.end :]
     if re.search(r"[A-Za-z]", stripped):
         raise CompositionFailure("TONE_LINT_FAILED")
-    tokens = set(_AR_TOKEN_RE.findall(_DIACRITICS_RE.sub("", stripped)))
-    if register == "ARABIC" and tokens & _EGYPTIAN_ONLY_TOKENS:
+    if register == "ARABIC" and marker_tokens(stripped, EGYPTIAN_ONLY_TOKENS):
         raise CompositionFailure("TONE_LINT_FAILED")
-    if register == "EGYPTIAN_ARABIC" and tokens & _MSA_ONLY_TOKENS:
+    if register == "EGYPTIAN_ARABIC" and marker_tokens(stripped, MSA_ONLY_TOKENS):
         raise CompositionFailure("TONE_LINT_FAILED")
 
 

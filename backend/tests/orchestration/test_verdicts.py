@@ -96,7 +96,7 @@ def test_safe_supplementary_explanation_uses_the_original_arabic_language() -> N
 def test_safe_supplementary_explanation_uses_egyptian_arabic_policy() -> None:
     rendered = render_advisor_response(
         _eligibility_facts(),
-        question="\u0645\u0645\u0643\u0646 \u0623\u0633\u062c\u0644 CSE362\u061f",
+        question="\u064a\u0646\u0641\u0639 \u0623\u0633\u062c\u0644 CSE362\u061f",
         generated_text="\u0644\u0648 \u062d\u0627\u0628\u0628 \u062a\u0641\u0627\u0635\u064a\u0644 \u0623\u0643\u062a\u0631 \u0642\u0648\u0644 \u0644\u064a.",
     )
 
@@ -424,7 +424,7 @@ def test_unknown_course_identity_does_not_receive_a_synthetic_course_code() -> N
     ("question", "expected_phrase"),
     [
         ("هل أستطيع التسجيل في المقرر؟", "مؤهل"),
-        ("ممكن أسجل المقرر؟", "تقدر"),
+        ("ينفع أسجل المقرر؟", "تقدر"),
     ],
 )
 def test_arabic_and_egyptian_questions_render_localized_verdicts(

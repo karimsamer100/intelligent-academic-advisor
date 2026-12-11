@@ -35,6 +35,7 @@ from app.orchestration.verdicts import (
     _eligibility_kind_values,
     _group_requirements_without_course,
     _labels,
+    _requirement_code_variants,
     _requirement_group_variants,
     _mapping_list,
     _string_value,
@@ -433,32 +434,12 @@ def _requirement_variants(
     type_en, type_ar, type_eg = _labels(_string_value(item.get("type")) or "REQUIREMENT")
     type_en = type_en.lower()
     if code:
-        if conditional:
-            en = (
-                f"{subject}: Condition reported by Planning: {type_en} involving {code}.",
-                f"{subject}: Planning lists a condition ({type_en}) involving {code}.",
-            )
-            ar = (
-                f"{subject}: شرط أرجعه محرك التخطيط: {type_ar} ويتعلق بـ {code}.",
-                f"{subject}: يوضح محرك التخطيط شرطًا ({type_ar}) يتعلق بـ {code}.",
-            )
-            eg = (
-                f"{subject}: شرط راجعه محرك التخطيط: {type_eg} ومرتبط بـ {code}.",
-                f"{subject}: محرك التخطيط بيوضح شرط ({type_eg}) مرتبط بـ {code}.",
-            )
-        else:
-            en = (
-                f"{subject}: Requirement reported by Planning: {type_en} involving {code}.",
-                f"{subject}: Planning lists a missing requirement ({type_en}) involving {code}.",
-            )
-            ar = (
-                f"{subject}: متطلب أرجعه محرك التخطيط: {type_ar} ويتعلق بـ {code}.",
-                f"{subject}: يوضح محرك التخطيط متطلبًا ناقصًا ({type_ar}) يتعلق بـ {code}.",
-            )
-            eg = (
-                f"{subject}: متطلب راجعه محرك التخطيط: {type_eg} ومرتبط بـ {code}.",
-                f"{subject}: محرك التخطيط بيوضح متطلب ناقص ({type_eg}) مرتبط بـ {code}.",
-            )
+        en, ar, eg = _requirement_code_variants(
+            subject,
+            code,
+            _string_value(item.get("type")) or "REQUIREMENT",
+            conditional=conditional,
+        )
     else:
         en = (
             f"{subject}: Planning reported a {type_en}; its course identity was not returned.",
