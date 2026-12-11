@@ -1,0 +1,243 @@
+/**
+ * Mock implementation of everything in ../extensions.ts.
+ * TODO(backend): every function here stands in for an endpoint that does not exist yet.
+ */
+import { ApiError } from '../client';
+import type {
+  AdvisorCaseDetail,
+  AdvisorStudentItem,
+  AuthAccount,
+  CourseHistoryTerm,
+  CreateReviewCaseRequest,
+  ImportPreview,
+  ImportPreviewRow,
+  ReviewCase,
+  SignInRequest,
+  StudentProfileExtras,
+} from '../extensions';
+import { MOCK_ADVISOR, MOCK_ADVISOR_STUDENTS, MOCK_STUDENTS } from './data';
+import { currentMockStudent, delay, mockState, setAccount } from './state';
+
+function requireRole(role: 'student' | 'advisor'): AuthAccount {
+  const account = mockState.account;
+  if (!account || account.role !== role) throw new ApiError(401, 'UNAUTHORIZED', 'Sign in first');
+  return account;
+}
+
+function stripPrivate(c: AdvisorCaseDetail): ReviewCase {
+  // The student never receives the advisor's private note.
+  const copy: Partial<AdvisorCaseDetail> = structuredClone(c);
+  delete copy.private_note;
+  return copy as ReviewCase;
+}
+
+function findCase(caseId: string): AdvisorCaseDetail {
+  const found = mockState.cases.find((c) => c.case_id === caseId);
+  if (!found) throw new ApiError(404, 'CASE_NOT_FOUND', 'Case not found');
+  return found;
+}
+
+// ------------------------------------------------------------- auth
+
+export async function signIn(req: SignInRequest): Promise<AuthAccount> {
+  await delay(500);
+  const id = req.account_id.trim().toUpperCase();
+  if (!id || !req.password) throw new ApiError(422, 'VALIDATION_ERROR', 'ID and password are required');
+  let account: AuthAccount | undefined;
+  if (req.role === 'advisor' && id === MOCK_ADVISOR.account_id) account = MOCK_ADVISOR;
+  if (req.role === 'student') account = MOCK_STUDENTS[id]?.account;
+  if (!account) throw new ApiError(401, 'INVALID_CREDENTIALS', 'ID or password is not correct');
+  setAccount(structuredClone(account));
+  return structuredClone(account);
+}
+
+export async function signOut(): Promise<void> {
+  setAccount(null);
+}
+
+export function getCurrentAccount(): AuthAccount | null {
+  return mockState.account ? structuredClone(mockState.account) : null;
+}
+
+// ------------------------------------------------------------- student data
+
+export async function getProfileExtras(): Promise<StudentProfileExtras> {
+  await delay(150);
+  return structuredClone(currentMockStudent().extras);
+}
+
+export async function getCourseHistory(): Promise<CourseHistoryTerm[]> {
+  await delay(250);
+  return structuredClone(currentMockStudent().history);
+}
+
+// ------------------------------------------------------------- import
+
+const KNOWN_CODES: Record<string, string> = {
+  CSE141: 'Computing Fundamentals',
+  CSE121: 'Structured Programming',
+  CSE142: 'Digital Logic Design',
+  PHM111: 'Calculus I',
+  PHM112: 'Calculus II',
+  PHM121: 'Linear Algebra',
+  HUM121: 'Technical Writing',
+  HUM122: 'Society & Ethics',
+  MEC111: 'Engineering Drawing',
+  PHM151: 'Physics I',
+};
+const GRADE = /\b(A\+|A-|A|B\+|B-|B|C\+|C-|C|D\+|D|F|P|W)(?=\s|$|,|;)/;
+const TERM = /\b(Fall|Spring|Summer)\s+(20\d\d)\b/i;
+
+export async function previewImport(text: string): Promise<ImportPreview> {
+  await delay(700);
+  const rows: ImportPreviewRow[] = [];
+  const seen = new Set<string>();
+  let term: string | null = null;
+  const terms = new Set<string>();
+  text.split(/\r?\n/).forEach((raw, i) => {
+    const t = raw.match(TERM);
+    if (t) {
+      term = `${t[1][0].toUpperCase()}${t[1].slice(1).toLowerCase()} ${t[2]}`;
+      terms.add(term);
+    }
+    const code = raw.toUpperCase().match(/\b([A-Z]{3})\s?(\d{3})\b/);
+    if (!code) return;
+    const normalized = `${code[1]}${code[2]}`;
+    const grade = raw.slice((code.index ?? 0) + code[0].length).match(GRADE)?.[1] ?? null;
+    const credits = raw.match(/\b([1-4])\s*(cr|credits?|ساعات?)\b/i);
+    const issue = seen.has(normalized) ? 'DUPLICATE' : !KNOWN_CODES[normalized] ? 'UNKNOWN_CODE' : !grade ? 'MISSING_GRADE' : null;
+    seen.add(normalized);
+    rows.push({
+      line: i + 1,
+      code: normalized,
+      name: KNOWN_CODES[normalized] ?? null,
+      term,
+      grade,
+      credits: credits ? Number(credits[1]) : KNOWN_CODES[normalized] ? 3 : null,
+      issue,
+    });
+  });
+  if (!rows.length) throw new ApiError(422, 'IMPORT_NOTHING_FOUND', 'No course codes were found in the pasted text');
+  return { rows, terms_found: terms.size, issues_count: rows.filter((r) => r.issue).length };
+}
+
+export async function confirmImport(preview: ImportPreview): Promise<void> {
+  await delay(600);
+  const account = requireRole('student');
+  const student = MOCK_STUDENTS[account.account_id];
+  const passed = preview.rows.filter((r) => !r.issue && r.grade && !['F', 'W'].includes(r.grade));
+  if (student && account.first_sign_in) {
+    const codes = [...new Set([...student.summary.passed_courses, ...passed.map((r) => r.code)])].sort();
+    const done = passed.reduce((sum, r) => sum + (r.credits ?? 0), student.summary.credits.completed ?? 0);
+    student.summary.passed_courses = codes;
+    student.summary.passed_courses_count = codes.length;
+    student.summary.credits = { completed: done, required: 144, remaining: 144 - done };
+    student.account.first_sign_in = false;
+  }
+  setAccount({ ...account, first_sign_in: false });
+}
+
+// ------------------------------------------------------------- review cases (student)
+
+export async function createReviewCase(req: CreateReviewCaseRequest): Promise<ReviewCase> {
+  await delay(900);
+  requireRole('student');
+  const s = currentMockStudent();
+  const created: AdvisorCaseDetail = {
+    case_id: `C-${String(mockState.nextCaseNumber++).padStart(4, '0')}`,
+    status: 'SENT',
+    created_at: new Date().toISOString(),
+    opened_at: null,
+    reviewed_at: null,
+    student: {
+      student_id: s.summary.student_id,
+      university_id: s.extras.university_id,
+      display_name: s.extras.display_name,
+      first_name: s.extras.first_name,
+      regulation: s.summary.regulation,
+      program: s.summary.program,
+      level: s.extras.level,
+      gpa: s.extras.gpa,
+      academic_standing: s.extras.academic_standing,
+      credits_completed: s.summary.credits.completed,
+      credits_required: s.summary.credits.required,
+      credits_in_progress: s.extras.credits_in_progress,
+    },
+    issue: req.issue,
+    review_reasons: req.review_reasons,
+    assistant_answer: req.assistant_answer,
+    answer_language: req.answer_language,
+    results: req.results,
+    citations: req.citations,
+    student_note: req.student_note,
+    advisor_reply: null,
+    private_note: '',
+  };
+  mockState.cases.unshift(created);
+  return stripPrivate(created);
+}
+
+export async function listMyReviewCases(): Promise<ReviewCase[]> {
+  await delay(200);
+  const id = currentMockStudent().summary.student_id;
+  return mockState.cases.filter((c) => c.student.student_id === id).map(stripPrivate);
+}
+
+// ------------------------------------------------------------- advisor
+
+export async function listAdvisorCases(): Promise<ReviewCase[]> {
+  await delay(250);
+  requireRole('advisor');
+  return mockState.cases.map(stripPrivate);
+}
+
+export async function getAdvisorCase(caseId: string): Promise<AdvisorCaseDetail> {
+  await delay(250);
+  requireRole('advisor');
+  const c = findCase(caseId);
+  if (c.status === 'SENT') {
+    c.status = 'IN_REVIEW';
+    c.opened_at = new Date().toISOString();
+  }
+  return structuredClone(c);
+}
+
+export async function setCaseReviewed(caseId: string, reviewed: boolean): Promise<AdvisorCaseDetail> {
+  await delay(300);
+  requireRole('advisor');
+  const c = findCase(caseId);
+  c.status = reviewed ? 'REVIEWED' : 'IN_REVIEW';
+  c.reviewed_at = reviewed ? new Date().toISOString() : null;
+  return structuredClone(c);
+}
+
+export async function replyToCase(caseId: string, text: string): Promise<AdvisorCaseDetail> {
+  await delay(500);
+  const advisor = requireRole('advisor');
+  if (!text.trim()) throw new ApiError(422, 'VALIDATION_ERROR', 'Reply is empty');
+  const c = findCase(caseId);
+  c.advisor_reply = { text: text.trim(), sent_at: new Date().toISOString(), advisor_name: advisor.display_name };
+  return structuredClone(c);
+}
+
+export async function savePrivateNote(caseId: string, note: string): Promise<void> {
+  await delay(250);
+  requireRole('advisor');
+  findCase(caseId).private_note = note;
+}
+
+export async function listAdvisorStudents(): Promise<AdvisorStudentItem[]> {
+  await delay(250);
+  requireRole('advisor');
+  return MOCK_ADVISOR_STUDENTS.map((s) => ({
+    ...structuredClone(s),
+    open_cases: mockState.cases.filter((c) => c.student.student_id === s.student_id && c.status !== 'REVIEWED').length,
+  }));
+}
+
+export async function getAdvisorStudent(studentId: string): Promise<{ student: AdvisorStudentItem; cases: ReviewCase[] }> {
+  const all = await listAdvisorStudents();
+  const student = all.find((s) => s.student_id === studentId);
+  if (!student) throw new ApiError(404, 'STUDENT_NOT_FOUND', 'Student record not found.');
+  return { student, cases: mockState.cases.filter((c) => c.student.student_id === studentId).map(stripPrivate) };
+}
