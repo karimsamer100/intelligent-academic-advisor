@@ -1,0 +1,136 @@
+# Backend API handoff for frontend integration
+
+Audience: the teammate wiring the frontend (branch `feat/frontend`, PR #2) to this backend.
+All data in this document is synthetic. Every path is under `/api/v1`.
+
+## 1. What exists
+
+Branch `feat/backend-frontend-api`, four commits on top of `main` (`91dabf7`):
+
+| Commit | What it adds |
+|---|---|
+| `f870962` feat(api): demo sign-in and roles | `/auth/*`, HS256 Bearer tokens, student/advisor roles |
+| `d72085d` feat(api): SIS paste import, student profile and course history | `/student/record/*`, `/student/profile`, `/student/course-history`, migration 0004, seed CLI |
+| `c78ba93` feat(api): advisor review cases and workspace | `/cases*`, `/advisor/*`, migration 0005 |
+| `158ea89` feat(api): SIS import v2 with grades and attempts | letter grades, earlier (failed) attempts, preview `severity` |
+
+Tests on that head: 1805 passed, 1 failed (pre-existing, see section 6), 39 xfailed. Evals: 338 passed.
+No new endpoint calls an LLM. Identity always comes from the token, never from the body or query.
+
+## 2. Run locally
+
+`.env` (copy `.env.example`; keep `DATABASE_URL` as in the example):
+
+```
+AUTH_MODE=demo                      # off (default) = old DEV_STUDENT_ID behavior, /auth/* -> 404
+AUTH_SECRET=<random, >= 32 chars>   # app refuses to start in demo mode without it
+DEMO_ACCOUNTS_PATH=../data/students/demo_accounts.json
+CHAT_SESSION_STORE_BACKEND=postgres
+STUDENT_RECORD_STORE_BACKEND=postgres
+REVIEW_CASE_STORE_BACKEND=postgres
+```
+
+Generate a secret: `python -c "import secrets; print(secrets.token_urlsafe(48))"`.
+The `memory` stores lose all data on restart. Use `postgres` for anything you want to click through.
+
+```
+docker compose up -d postgres
+cd backend
+alembic upgrade head                                   # applies 0004 + 0005
+python -m app.cli.seed_demo_students --dry-run         # shows what it would import
+python -m app.cli.seed_demo_students --apply           # needs STUDENT_RECORD_STORE_BACKEND=postgres
+uvicorn app.main:app --reload
+```
+
+Open `http://localhost:8000/docs` for the live OpenAPI schema. CORS allows the `Authorization` header for the Vite origin.
+
+## 3. Demo accounts (fake)
+
+| Role | account_id | Maps to / assigned | Password | Seeded data |
+|---|---|---|---|---|
+| student | 99P0001 | DEMO-STUDENT-001 | `Demo-Student-1!` | SIS sample (comes out PARTIAL, see 6) |
+| student | 99P0002 | DEMO-STUDENT-002 | `Demo-Student-2!` | near graduation, GPA 3.05, COMPLETE |
+| student | 99P0003 | DEMO-STUDENT-003 | `Demo-Student-3!` | GPA 1.85, COMPLETE |
+| student | 99P0004 | DEMO-STUDENT-004 | `Demo-Student-4!` | empty: first sign-in / import flow |
+| advisor | ST-0217 | students 001, 002 | `Demo-Advisor-1!` | |
+| advisor | ST-0342 | students 003, 004 | `Demo-Advisor-2!` | |
+
+The seed pastes are in `data/students/demo_sis/<account_id>.txt`. The parser fixtures are `backend/tests/fixtures/sis_export_sample.txt` (v1, no grades) and `sis_export_sample_v2.txt` (with grade sub-tables). All of them are fake.
+In demo mode the pasted `Code` must equal the signed-in `account_id`. So, to test the paste flow as 99P0004, edit the `Code` lines of a fake sample to `99P0004` first.
+
+## 4. Endpoints
+
+Common errors: `401 UNAUTHORIZED` (no, bad or expired token), `403 FORBIDDEN` (wrong role), `404` (not found **or** not yours: same body), `422` (validation). Error body: `{"error":{"code","message","details"}}`.
+
+### Auth (any role)
+| Method | Path | Request | Response |
+|---|---|---|---|
+| POST | `/auth/sign-in` | `{role, account_id, password}` | `{token, account: AuthAccount}`. One generic 401 for any bad credential |
+| GET | `/auth/me` | | `AuthAccount` (`role, account_id, display_name, first_name, first_sign_in`) |
+| POST | `/auth/sign-out` | | 204 (stateless: the client drops the token) |
+
+The token is HS256 and expires after 8h. `first_sign_in` stays true until the student confirms an import.
+Existing `/chat`, `/chat/sessions*` and `/student/summary` use the token identity in demo mode (student role).
+
+### Student: SIS import, profile, history (role=student)
+| Method | Path | Request | Response / errors |
+|---|---|---|---|
+| POST | `/student/record/preview` | `{text}` | `ImportPreview`. Nothing saved. 413 `PAYLOAD_TOO_LARGE` (>100 KB), 422 `SIS_PASTE_INVALID`, `SIS_PROGRAM_UNSUPPORTED`, `SIS_IDENTITY_MISMATCH` |
+| POST | `/student/record/confirm` | `{text}` (server re-parses) | 204. Same errors. A re-import supersedes the old record and never deletes it |
+| GET | `/student/profile` | | `StudentProfileExtras`. 404 if no import |
+| GET | `/student/course-history` | | `CourseHistoryTerm[]`, newest first. 404 if no import |
+
+### Review cases: student side (role=student)
+| Method | Path | Request | Response / errors |
+|---|---|---|---|
+| POST | `/cases` | `{session_id, turn_index, student_note?}` (note ≤1000) | 201 `ReviewCase`. 404 if the session or turn is not yours or has expired, 409 `REVIEW_CASE_ALREADY_EXISTS`, 422 on any extra field |
+| GET | `/cases/mine` | | `ReviewCase[]`, newest first, never `private_note` |
+
+### Advisor workspace (role=advisor, demo mode only; `AUTH_MODE=off` -> 404 `AUTH_DISABLED`)
+| Method | Path | Request | Response |
+|---|---|---|---|
+| GET | `/advisor/cases` | | `AdvisorCaseDetail[]` |
+| GET | `/advisor/cases/{id}` | | `AdvisorCaseDetail`. The first open moves SENT -> IN_REVIEW |
+| POST | `/advisor/cases/{id}/reviewed` | `{reviewed: bool}` | `AdvisorCaseDetail` (true -> REVIEWED, false -> IN_REVIEW) |
+| POST | `/advisor/cases/{id}/reply` | `{text}` (1..4000) | `AdvisorCaseDetail`. A later reply replaces the earlier one |
+| PUT | `/advisor/cases/{id}/note` | `{note}` (≤4000, empty clears) | 204 |
+| GET | `/advisor/students` | | `AdvisorStudentItem[]` (assigned only, with `open_cases`) |
+| GET | `/advisor/students/{student_id}` | | `{student: AdvisorStudentItem, cases: AdvisorCaseDetail[]}` |
+
+Unassigned students and cases return the same 404 as missing ones. No route returns the full chat.
+
+## 5. Contract changes vs `frontend/src/api/extensions.ts` (on `feat/frontend`)
+
+1. Send `Authorization: Bearer <token>` on **every** call. Handle 401 (sign in again) and 403 (wrong role). Demo ids look like `99P0001`, not `2025-10473`.
+2. Import confirm sends `{ text }` again, not the preview rows. It returns 204.
+3. `ImportPreview` adds `profile` (`name, name_ar, university_id, plan{bylaw, program, regulation, program_code}, level, cumulative_gpa, cumulative_gpa_hours, training_weeks_approved`), `terms[]` (`term, study_year, level, term_gpa, term_hours, cumulative_gpa, passed_hours`) and `history_coverage` (`COMPLETE | PARTIAL`). Rows add `grade`, `attempts_count` and `severity` (`info | warning | error | null`).
+4. `ImportIssue` values: `UNKNOWN_CODE`, `DUPLICATE`, `BYLAW_MISMATCH`, `MALFORMED_ROW`, `ORPHAN_ATTEMPT`, `UNKNOWN_GRADE`, `MISSING_GRADE` (info only, not counted in `issues_count`; the row is still imported).
+5. Course grades: `grade` is a letter (`A … F`), `P`, or `null` (no grade sub-table pasted). `status` is `PASSED | FAILED`. History courses add `attempts[]` (`{term, grade, status}`, earlier attempts). `name_ar` is `""` (the SIS has none, so fall back to `name_en`). `term_id` looks like `fall-2024`. Term GPA comes from the SIS and is never recomputed.
+6. `academic_standing` and `credits_in_progress` are always `null`. The SIS paste has neither.
+7. `CreateReviewCaseRequest = { session_id, turn_index, student_note }`. The server builds the case from the stored chat turn, so take `session_id` and `turn_index` from the chat response. 409 if that answer was already flagged.
+8. `ReviewCase.review_reasons` are codes (e.g. `ELIGIBILITY_UNRESOLVED`), not sentences. Map them to text in the UI.
+9. The advisor list, reviewed and reply endpoints return `AdvisorCaseDetail` (a superset of `ReviewCase`, adds `private_note`).
+10. Advisor student detail is `{ student, cases }`.
+11. New 422 `SIS_IDENTITY_MISMATCH`: the pasted page belongs to another student.
+
+## 6. Known limits
+
+- `ASUx11`, `ASUx12` and `ASUx48` are not in the academic course data yet. A paste containing them gets `UNKNOWN_CODE` and the import is `PARTIAL`. The planning engine then treats pass status as unknown (summary shows no passed courses, `requires_human_review: true`). This is being fixed in the academic data task. 99P0002/99P0003 are COMPLETE and work end to end.
+- Migrations 0004 and 0005 were tested on SQLite (up/down, models match) and their Postgres SQL was generated, but they have not yet run against a real Postgres. Your `alembic upgrade head` is the first real run, so report any error.
+- Pre-existing failing test `tests/test_rag_persistence.py::test_alembic_reaches_integrated_rag_head` (it hard-codes revision 0002). It fails on `main` too and is unrelated.
+- No push notification when an advisor replies: poll `GET /cases/mine`.
+- Sign-out is stateless: a token stays valid until its 8h expiry. No sign-in rate limiting (demo only).
+- Chat sessions expire after 30 idle minutes. Flagging an answer from an expired session returns 404.
+- The 100 KB paste limit is checked on the `text` field after the body is read. Put a proxy body limit in front for real deployments.
+
+## 7. Integration checklist
+
+- [ ] Check out `feat/backend-frontend-api`, set up `.env` as in section 2, run migrations and the seed, open `/docs`.
+- [ ] Sign in through `/auth/sign-in`, store the token, attach it to every request, and handle 401/403.
+- [ ] Route by `account.role`. Use `first_sign_in` to send a new student to the import screen.
+- [ ] Import screen: paste -> `preview` (show `profile`, `terms`, rows with `severity`) -> `confirm` with the same `{text}`.
+- [ ] Profile and course history pages read `/student/profile` and `/student/course-history` (grades, attempts, FAILED status).
+- [ ] Chat: keep `session_id` and `turn_index` from each answer, and wire "flag for review" to `POST /cases`. Show `/cases/mine` with the advisor reply.
+- [ ] Advisor workspace: `/advisor/cases`, case detail, reply, mark reviewed, private note, students list and detail.
+- [ ] Move the types from `extensions.ts` into `types.ts` with the changes in section 5.
+- [ ] Happy path end to end: 99P0004 import -> chat -> flag -> sign in as ST-0342 -> reply -> student sees the reply.
