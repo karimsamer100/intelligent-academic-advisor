@@ -1,0 +1,129 @@
+"""Storage for confirmed SIS imports (memory or SQL; never the raw paste).
+
+Only the parsed, whitelisted record is stored.  A re-import marks the previous
+row ``superseded``; nothing is ever deleted.
+"""
+
+from __future__ import annotations
+
+import json
+import threading
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from typing import Any, Protocol, runtime_checkable
+
+from sqlalchemy import select, update
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import Session, sessionmaker
+
+from app.db.models.student_record import StudentImportedRecordRow
+from app.sis_import.errors import RecordStoreUnavailableError
+
+
+@dataclass(frozen=True, slots=True)
+class StoredImport:
+    record: dict[str, Any]
+    parser_version: str
+    imported_at: datetime
+
+
+@runtime_checkable
+class ImportedRecordStore(Protocol):
+    def get_active(self, student_id: str) -> StoredImport | None: ...
+
+    def save(self, student_id: str, record: dict[str, Any], parser_version: str) -> bool:
+        """Store ``record`` as the active import.  False when it is identical to the active one."""
+        ...
+
+    def has_active(self, student_id: str) -> bool: ...
+
+
+def _canonical(record: dict[str, Any]) -> str:
+    return json.dumps(record, sort_keys=True, ensure_ascii=False)
+
+
+class InMemoryImportedRecordStore:
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._active: dict[str, StoredImport] = {}
+        self.superseded_count = 0
+
+    def get_active(self, student_id: str) -> StoredImport | None:
+        with self._lock:
+            found = self._active.get(student_id)
+            return None if found is None else StoredImport(
+                json.loads(_canonical(found.record)), found.parser_version, found.imported_at
+            )
+
+    def save(self, student_id: str, record: dict[str, Any], parser_version: str) -> bool:
+        with self._lock:
+            current = self._active.get(student_id)
+            if current is not None:
+                if _canonical(current.record) == _canonical(record):
+                    return False
+                self.superseded_count += 1
+            self._active[student_id] = StoredImport(
+                json.loads(_canonical(record)), parser_version, datetime.now(timezone.utc)
+            )
+            return True
+
+    def has_active(self, student_id: str) -> bool:
+        with self._lock:
+            return student_id in self._active
+
+
+class SqlImportedRecordStore:
+    def __init__(self, session_factory: sessionmaker[Session]) -> None:
+        self._factory = session_factory
+
+    def _active_row(self, db: Session, student_id: str) -> StudentImportedRecordRow | None:
+        return db.execute(
+            select(StudentImportedRecordRow)
+            .where(
+                StudentImportedRecordRow.student_id == student_id,
+                StudentImportedRecordRow.superseded.is_(False),
+            )
+            .order_by(StudentImportedRecordRow.id.desc())
+            .limit(1)
+        ).scalar_one_or_none()
+
+    def get_active(self, student_id: str) -> StoredImport | None:
+        try:
+            with self._factory() as db:
+                row = self._active_row(db, student_id)
+                if row is None:
+                    return None
+                return StoredImport(dict(row.parsed), row.parser_version, row.imported_at)
+        except SQLAlchemyError:
+            raise RecordStoreUnavailableError() from None
+
+    def has_active(self, student_id: str) -> bool:
+        return self.get_active(student_id) is not None
+
+    def save(self, student_id: str, record: dict[str, Any], parser_version: str) -> bool:
+        try:
+            with self._factory() as db:
+                current = self._active_row(db, student_id)
+                if current is not None and _canonical(dict(current.parsed)) == _canonical(record):
+                    return False
+                db.execute(
+                    update(StudentImportedRecordRow)
+                    .where(
+                        StudentImportedRecordRow.student_id == student_id,
+                        StudentImportedRecordRow.superseded.is_(False),
+                    )
+                    .values(superseded=True)
+                )
+                db.add(
+                    StudentImportedRecordRow(
+                        student_id=student_id,
+                        imported_at=datetime.now(timezone.utc),
+                        parsed=json.loads(_canonical(record)),
+                        parser_version=parser_version,
+                        superseded=False,
+                    )
+                )
+                db.commit()
+                return True
+        except SQLAlchemyError:
+            raise RecordStoreUnavailableError() from None

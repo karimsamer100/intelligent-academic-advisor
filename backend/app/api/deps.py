@@ -30,7 +30,23 @@ from app.services.chat_service import (
     ChatService,
     UsageRecordingProvider,
 )
+from app.services.auth_service import (
+    AuthDisabledError,
+    AuthenticationError,
+    AuthService,
+    DemoAccount,
+    ForbiddenRoleError,
+    load_demo_accounts,
+)
 from app.services.llm_service import LLMService
+from app.repositories.review_case_store import (
+    InMemoryReviewCaseStore,
+    ReviewCaseStore,
+    SqlReviewCaseStore,
+)
+from app.services.review_case_service import ReviewCaseService
+from app.sis_import.errors import RecordStoreUnavailableError
+from app.sis_import.service import AcademicDataCatalog, SisImportService
 from app.services.student_summary_service import StudentSummaryService
 from app.tools.degree_audit import DegreeAuditTool
 from app.services.rag_service import RAGService
@@ -133,14 +149,52 @@ AdvisorOrchestratorDependency = Annotated[
 _DEV_IDENTITY_ENVIRONMENTS = frozenset({"development", "test"})
 
 
-def get_current_student_id() -> str:
-    """Backend-bound student identity for chat (dev-only until auth exists).
+def get_auth_service(request: Request) -> AuthService:
+    """Demo-mode auth service; ``AUTH_MODE=off`` has no auth endpoints."""
 
-    Fails closed outside development/test or when no identity is configured.
-    The identity is never read from the request.
+    settings = get_settings()
+    if settings.auth_mode != "demo" or settings.auth_secret is None:
+        raise AuthDisabledError()
+    store = get_advisor_static_dependencies(request).imported_record_store
+    return AuthService(
+        accounts=load_demo_accounts(str(settings.demo_accounts_path)),
+        secret=settings.auth_secret.get_secret_value(),
+        has_confirmed_import=store.has_active if store is not None else None,
+    )
+
+
+AuthServiceDependency = Annotated[AuthService, Depends(get_auth_service)]
+
+
+def _bearer_token(request: Request) -> str:
+    header = request.headers.get("authorization", "")
+    scheme, _, token = header.partition(" ")
+    if scheme.lower() != "bearer" or not token.strip():
+        raise AuthenticationError()
+    return token.strip()
+
+
+def get_current_account(request: Request, auth: AuthServiceDependency) -> DemoAccount:
+    """Authenticated demo account from the Bearer token (never from the body)."""
+
+    return auth.authenticate(_bearer_token(request))
+
+
+def get_current_student_id(request: Request) -> str:
+    """Backend-bound student identity.
+
+    ``AUTH_MODE=off``: dev-only ``DEV_STUDENT_ID`` (fails closed outside
+    development/test or when unset).  ``AUTH_MODE=demo``: the student bound to
+    the Bearer token; advisor tokens are refused.  Never read from the request
+    body or query.
     """
 
     settings = get_settings()
+    if settings.auth_mode == "demo":
+        account = get_current_account(request, get_auth_service(request))
+        if account.role != "student" or account.student_id is None:
+            raise ForbiddenRoleError()
+        return account.student_id
     if (
         settings.app_env not in _DEV_IDENTITY_ENVIRONMENTS
         or settings.dev_student_id is None
@@ -149,6 +203,28 @@ def get_current_student_id() -> str:
     return settings.dev_student_id
 
 
+def get_expected_university_id(request: Request) -> str | None:
+    """Demo mode: the signed-in student's university code (from the token only).
+
+    A pasted SIS profile must belong to that account.  ``AUTH_MODE=off`` has no
+    account, so there is nothing to compare against.
+    """
+
+    if get_settings().auth_mode != "demo":
+        return None
+    account = get_current_account(request, get_auth_service(request))
+    return account.account_id if account.role == "student" else None
+
+
+def get_current_advisor(
+    account: Annotated[DemoAccount, Depends(get_current_account)],
+) -> DemoAccount:
+    if account.role != "advisor":
+        raise ForbiddenRoleError()
+    return account
+
+
+CurrentAdvisorDependency = Annotated[DemoAccount, Depends(get_current_advisor)]
 CurrentStudentIdDependency = Annotated[str, Depends(get_current_student_id)]
 
 
@@ -164,6 +240,20 @@ def get_student_summary_service(
         ),
     )
 
+
+def get_sis_import_service(
+    static_dependencies: AdvisorStaticDependenciesDependency,
+) -> SisImportService:
+    store = static_dependencies.imported_record_store
+    if store is None:
+        raise RecordStoreUnavailableError()
+    return SisImportService(
+        catalog=AcademicDataCatalog(static_dependencies.academic_data), store=store
+    )
+
+
+SisImportServiceDependency = Annotated[SisImportService, Depends(get_sis_import_service)]
+ExpectedUniversityIdDependency = Annotated[str | None, Depends(get_expected_university_id)]
 
 StudentSummaryServiceDependency = Annotated[
     StudentSummaryService, Depends(get_student_summary_service)
@@ -210,3 +300,65 @@ ChatOrchestrationDependency = Annotated[
     ChatOrchestration,
     Depends(get_chat_orchestration),
 ]
+
+
+def get_review_case_store(request: Request) -> ReviewCaseStore:
+    """App-owned case store (memory by default, PostgreSQL when configured)."""
+
+    store = getattr(request.app.state, "review_case_store", None)
+    if store is None:
+        if get_settings().review_case_store_backend == "postgres":
+            from app.db.session import get_session_factory
+
+            store = SqlReviewCaseStore(get_session_factory())
+        else:
+            store = InMemoryReviewCaseStore()
+        request.app.state.review_case_store = store
+    return store
+
+
+def get_review_case_service(
+    request: Request,
+    chat: ChatServiceDependency,
+    static_dependencies: AdvisorStaticDependenciesDependency,
+    summary_service: StudentSummaryServiceDependency,
+) -> ReviewCaseService:
+    settings = get_settings()
+    try:
+        accounts = list(load_demo_accounts(str(settings.demo_accounts_path)).values())
+    except (OSError, ValueError, KeyError):
+        accounts = []
+    record_store = static_dependencies.imported_record_store
+    sis = (
+        SisImportService(
+            catalog=AcademicDataCatalog(static_dependencies.academic_data), store=record_store
+        )
+        if record_store is not None
+        else None
+    )
+
+    def profile(student_id: str) -> dict | None:
+        try:
+            return sis.profile(student_id) if sis is not None else None
+        except Exception:  # noqa: BLE001 - no import / store down: snapshot fields stay null
+            return None
+
+    def summary(student_id: str) -> dict | None:
+        try:
+            return summary_service.summarize(student_id)
+        except Exception:  # noqa: BLE001 - unknown student: snapshot fields stay null
+            return None
+
+    return ReviewCaseService(
+        store=get_review_case_store(request),
+        chat=chat,
+        student_accounts={
+            a.student_id: a for a in accounts if a.role == "student" and a.student_id
+        },
+        advisor_accounts=[a for a in accounts if a.role == "advisor"],
+        profile_provider=profile,
+        summary_provider=summary,
+    )
+
+
+ReviewCaseServiceDependency = Annotated[ReviewCaseService, Depends(get_review_case_service)]

@@ -1,0 +1,102 @@
+ASUENG Dashboard  
+  Test Student Beta
+عربي
+Test Student Beta 
+Dashboard
+Help
+Test Student Beta
+Show Student Information
+Show User Information (Students)
+English Name	Test Student Beta
+Arabic Name	طالب تجريبي بيتا
+Email	99P0002@example.edu, beta@example.com
+Mobile	01000000000,
+Code	99P0002
+National ID	11111111111111
+
+ Student Information
+Code	99P0002
+First Name	Test Student Beta
+Arabic Name	
+طالب تجريبي بيتا
+Plan	Undergraduate 2023 Bylaw , UG2023, Credit Hours, Inter-Disciplinary Programs, Electrical Engineering, Computer and Artificial Intelligence Engineering
+Birthdate	
+2000-01-01 , Egypt , Cairo
+National ID	11111111111111
+Phone	Mobile: 01000000000
+Address	
+عنوان تجريبي - القاهرة
+Parent Information	Parent Name: Test Parent 99P0002
+Parent Relation : Father
+Phone: 01000000001
+Advisor	Test Advisor Name, advisor@example.edu , Mechatronics Engineering.
+Training Weeks	Approved: 8
+ Taken Courses
+Code	Bylaw	Name	Min Degree	Max Degree	Hours	Last Grade	Last Term	
+PHM111	UG2023	Mathematics (1)		100	3	Succeeded	Fall 2021	
+PHM122	UG2023	Electricity and Magnetism		100	3	Succeeded	Fall 2021	
+PHM131	UG2023	Statics		100	3	Succeeded	Fall 2021	
+PHM114	UG2023	Introduction to Discrete Mathematics		100	2	Succeeded	Fall 2021	
+CSE121	UG2023	Introduction to Logic Design		100	2	Succeeded	Fall 2021	
+CSE141	UG2023	Introduction to Computer Programming		100	3	Succeeded	Fall 2021	
+PHM112	UG2023	Mathematics (2)		100	3	Succeeded	Spring 2022	
+PHM113	UG2023	Probability and Statistics		100	2	Succeeded	Spring 2022	
+PHM121	UG2023	Vibration and Waves		100	3	Succeeded	Spring 2022	
+PHM123	UG2023	Introduction to Physical Electronics		100	2	Succeeded	Spring 2022	
+PHM132	UG2023	Dynamics		100	3	Succeeded	Spring 2022	
+PHM141	UG2023	Engineering Chemistry		100	3	Succeeded	Spring 2022	
+CSE142	UG2023	Introduction to Software Engineering		100	2	Succeeded	Spring 2022	
+PHM213	UG2023	Differential Equations and Numerical Analysis		100	3	Succeeded	Fall 2022	
+CSE221	UG2023	Logic Design and Computer Organization		100	4	Succeeded	Fall 2022	
+CSE241	UG2023	Object-Oriented Computer Programming		100	3	Succeeded	Fall 2022	
+CSE243	UG2023	Data Structures and Problem solving		100	3	Succeeded	Fall 2022	
+CSE281	UG2023	Introduction to Artificial Intelligence		100	3	Succeeded	Fall 2022	
+CSE242	UG2023	Advanced Software Engineering		100	3	Succeeded	Spring 2023	
+CSE244	UG2023	Database Systems Design		100	3	Succeeded	Spring 2023	
+CSE245	UG2023	Advanced Algorithms and Complexity		100	3	Succeeded	Spring 2023	
+CSE246	UG2023	Design of Operating Systems		100	3	Succeeded	Spring 2023	
+CSE247	UG2023	Design of Compilers		100	3	Succeeded	Spring 2023	
+ECE261	UG2023	Signals and Systems Fundamentals		100	3	Succeeded	Spring 2023	
+CSE322	UG2023	Introduction to Embedded Systems		100	3	Succeeded	Fall 2023	
+CSE341	UG2023	Software Testing, Validation, and Verification		100	2	Succeeded	Fall 2023	
+CSE342	UG2023	Agile Software Development		100	2	Succeeded	Fall 2023	
+CSE343	UG2023	Web Development		100	3	Succeeded	Fall 2023	
+CSE361	UG2023	Computer Networking		100	3	Succeeded	Fall 2023	
+EPM111	UG2023	Engineering Economy and Investments		100	2	Succeeded	Fall 2023	
+CSE323	UG2023	Advanced Embedded Systems Design		100	3	Succeeded	Spring 2024	
+CSE362	UG2023	Distributed Computing		100	3	Succeeded	Spring 2024	
+CSE381	UG2023	Image Processing		100	2	Succeeded	Spring 2024	
+CSE382	UG2023	Introduction to Machine learning		100	3	Succeeded	Spring 2024	
+CSE392	UG2023	CAIE Graduation Project (1)		100	1	Succeeded	Spring 2024	
+CSE383	UG2023	Computer Graphics		100	3	Succeeded	Spring 2024	
+CSE386	UG2023	Visualization		100	3	Succeeded	Spring 2024	
+CSE484	UG2023	Digital Video Engineering		100	3	Succeeded	Spring 2024	
+CSE444	UG2023	Parallel and Distributed Algorithms		100	3	Succeeded	Spring 2024	
+CSE442	UG2023	Mobile Applications Development		100	2	Succeeded	Fall 2024	
+CSE461	UG2023	Cryptography and Security		100	3	Succeeded	Fall 2024	
+CSE481	UG2023	Control Systems		100	3	Succeeded	Fall 2024	
+ASUx31	UG2023	Graduation Thesis		100	2	Succeeded	Fall 2024	
+CSE493	UG2023	CAIE Graduation Project (2)		100	2	Succeeded	Fall 2024	
+CSE384	UG2023	Game Design and Development		100	3	Succeeded	Fall 2024	
+CSE482	UG2023	Computer Vision		100	3	Succeeded	Fall 2024	
+CSE485	UG2023	Selected Topics in Multimedia and Computer Graphics		100	3	Succeeded	Fall 2024	
+CSE363	UG2023	Introduction to Network Operations and Management		100	3	Succeeded	Fall 2024	
+CSE421	UG2023	High-Performance Computing		100	3	Succeeded	Spring 2025	
+CSE441	UG2023	Design Patterns		100	2	Succeeded	Spring 2025	
+CSE443	UG2023	Software Product Management		100	2	Succeeded	Spring 2025	
+CSE494	UG2023	CAIE Graduation Project (3)		100	3	Succeeded	Spring 2025	
+CSE385	UG2023	Human-Computer Interaction		100	3	Succeeded	Spring 2025	
+CSE483	UG2023	Computer Animation		100	3	Succeeded	Spring 2025	
+CSE423	UG2023	Quantum Computing		100	3	Succeeded	Spring 2025	
+CSE364	UG2023	Mobile and Wireless Networks		100	3	Succeeded	Spring 2025	
+ Study Grades  Success Courses
+Study Plan	Term	Study Year	Level	Term GPA / Hours	Cumulative GPA / Hours	Passed Hours	
+Computer and Artificial Intelligence Engineering	Spring 2025	2024/2025	Senior	3.10 / 22 Hours	3.05 / 153 Hours	22 Passed Hours	
+Computer and Artificial Intelligence Engineering	Fall 2024	2024/2025	Senior	3.00 / 24 Hours	3.05 / 131 Hours	24 Passed Hours	
+Computer and Artificial Intelligence Engineering	Spring 2024	2023/2024	Junior	2.80 / 24 Hours	3.05 / 107 Hours	24 Passed Hours	
+Computer and Artificial Intelligence Engineering	Fall 2023	2023/2024	Junior	3.30 / 15 Hours	3.05 / 83 Hours	15 Passed Hours	
+Computer and Artificial Intelligence Engineering	Spring 2023	2022/2023	Sophomore	3.10 / 18 Hours	3.05 / 68 Hours	18 Passed Hours	
+Computer and Artificial Intelligence Engineering	Fall 2022	2022/2023	Sophomore	2.90 / 16 Hours	3.05 / 50 Hours	16 Passed Hours	
+Computer and Artificial Intelligence Engineering	Spring 2022	2021/2022	Freshmen	3.00 / 18 Hours	3.05 / 34 Hours	18 Passed Hours	
+Computer and Artificial Intelligence Engineering	Fall 2021	2021/2022	Freshmen	3.20 / 16 Hours	3.05 / 16 Hours	16 Passed Hours	
+Copyright , Information Systems Unit , Faculty of Engineering , Ain Shams University.

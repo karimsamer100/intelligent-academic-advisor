@@ -607,6 +607,7 @@ class ChatService:
                     },
                 )
                 response = _safe_failure_response(message)
+            language = detect_response_language(message).value
             failed = response.provider_failure
             if not failed:
                 # Only completed turns enter history; failed turns are dropped.
@@ -621,6 +622,9 @@ class ChatService:
                         tool_notes={
                             "assistant_note": note,
                             "tools": _tool_note_entries(response.tool_executions),
+                            # Server-side source for advisor review cases (never
+                            # returned by the chat API).
+                            "case_digest": build_case_digest(response, language),
                         },
                         metadata=build_turn_metadata(response),
                     ),
@@ -642,7 +646,7 @@ class ChatService:
                 session_id=session.session_id,
                 turn_index=turn_index,
                 turn_status="failed" if failed else "completed",
-                language=detect_response_language(message).value,
+                language=language,
                 response=response,
             )
         finally:
@@ -679,6 +683,33 @@ def _tool_note_entries(executions: Iterable[AdvisorToolExecution]) -> list[dict[
         if entry not in entries:
             entries.append(entry)
     return entries
+
+
+def build_case_digest(response: AdvisorResponse, language: str) -> dict[str, Any]:
+    """Verbatim bits of one answer that a review case may copy server-side.
+
+    Headlines, uncertainty lines and citations come straight from the rendered
+    verdicts; nothing is summarized or reworded.
+    """
+
+    results: list[dict[str, str]] = []
+    reasons: list[str] = []
+    citations: list[dict[str, Any]] = []
+    for verdict in response.rendered_verdicts:
+        results.append({"kind": str(verdict.kind.value), "headline": verdict.headline})
+        for line in verdict.uncertainty:
+            if line not in reasons:
+                reasons.append(line)
+        for citation in verdict.citations:
+            entry = citation.model_dump(exclude_none=True)
+            if entry not in citations:
+                citations.append(entry)
+    return {
+        "language": language,
+        "results": results,
+        "review_reasons": reasons,
+        "citations": citations,
+    }
 
 
 def build_turn_metadata(response: AdvisorResponse) -> dict[str, Any]:

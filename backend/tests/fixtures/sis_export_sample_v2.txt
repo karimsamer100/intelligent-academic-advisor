@@ -1,0 +1,114 @@
+ASUENG Dashboard  
+  Test Student Alpha
+عربي
+Test Student Alpha 
+Dashboard
+Help
+Test Student Alpha
+Show Student Information
+Heads up! These information are missing and need to be provided.
+No Grade Information, School Certificate Type, Faculty Approval, University Approval, Speciality, Division,
+Show User Information (Students)
+English Name	Test Student Alpha
+Arabic Name	طالب تجريبي ألفا
+Email	99P0001@example.edu, test.alpha@example.com
+Mobile	01000000000,
+Code	99P0001
+National ID	00000000000000
+
+ Student Information
+Code	99P0001
+First Name	Test student alpha
+Middle Name	Test student alpha
+Last Name	Test student alpha
+Arabic Name	
+طالب تجريبي ألفا
+Plan	Undergraduate 2023 Bylaw , UG2023, Credit Hours, Inter-Disciplinary Programs, Electrical Engineering, Computer and Artificial Intelligence Engineering
+Expected Graduation Year	
+Fall 2027/2028
+East London	Computer Engineering and Software Systems Program, Accepted :Accepted
+UEL Code	0000000
+Birthdate	
+2000-01-01 , Egypt , Cairo
+Gender	Male
+National ID	00000000000000
+Nationality	Egypt
+Email	99P0001@example.edu, test.alpha@example.com
+Egyptian High School	, مدرسة تجريبية , 300
+Military Education Status	Done
+Military Status	Status: Delayed
+Military Number: 0000/000/2000
+Military Order: 00000
+Military Order Year/Month : 2024/1/1
+Military Age: 28
+Phone	Mobile: 01000000000
+Address	
+عنوان تجريبي - القاهرة
+Parent Information	Parent Name: Test Parent
+Parent Relation : Father
+National ID: 00000000000000
+Phone: 01000000001
+Email: parent@example.com
+Advisor	Test Advisor Name, advisor@example.edu , Mechatronics Engineering.
+Training Weeks	Approved: 4
+ Taken Courses
+Code	Bylaw	Name	Min Degree	Max Degree	Hours	Last Grade	Last Term	
+ASUx11	UG2023	Societal Issues		100	0	Succeeded	Summer 2025	
+Course Code	Course Name	Term	Grade	GPA	Credit Hours
+ASUx11	Societal Issues	Summer 2025	P	-	0 Hours
+ASUx48	UG2023	Scientific Research		100	2	Succeeded	Fall 2024	
+Course Code	Course Name	Term	Grade	GPA	Credit Hours
+ASUx48	Scientific Research	Fall 2024	B	3	2 Hours
+CSE121	UG2023	Introduction to Logic Design		100	2	Succeeded	Spring 2024	
+Course Code	Course Name	Term	Grade	GPA	Credit Hours
+CSE121	Introduction to Logic Design	Spring 2024	B-	2.7	2 Hours
+CSE141	UG2023	Introduction to Computer Programming		100	3	Succeeded	Spring 2024	
+Course Code	Course Name	Term	Grade	GPA	Credit Hours
+CSE141	Introduction to Computer Programming	Spring 2024	B+	3.3	3 Hours
+CSE142	UG2023	Introduction to Software Engineering		100	2	Succeeded	Summer 2024	
+Course Code	Course Name	Term	Grade	GPA	Credit Hours
+CSE142	Introduction to Software Engineering	Summer 2024	A-	3.7	2 Hours
+CSE221	UG2023	Logic Design and Computer Organization		100	4	Succeeded	Fall 2024	
+Course Code	Course Name	Term	Grade	GPA	Credit Hours
+CSE221	Logic Design and Computer Organization	Fall 2024	C+	2.3	4 Hours
+CSE241	UG2023	Object-Oriented Computer Programming		100	3	Succeeded	Fall 2024	
+Course Code	Course Name	Term	Grade	GPA	Credit Hours
+CSE241	Object-Oriented Computer Programming	Fall 2024	B	3	3 Hours
+CSE243	UG2023	Data Structures and Problem Solving		100	3	Succeeded	Fall 2024	
+Course Code	Course Name	Term	Grade	GPA	Credit Hours
+CSE243	Data Structures and Problem Solving	Fall 2024	C	2	3 Hours
+CSE244	UG2023	Database Systems Design		100	3	Succeeded	Spring 2025	
+Course Code	Course Name	Term	Grade	GPA	Credit Hours
+CSE244	Database Systems Design	Spring 2025	B	3	3 Hours
+CSE281	UG2023	Introduction to Artificial Intelligence		100	3	Succeeded	Fall 2024	
+Course Code	Course Name	Term	Grade	GPA	Credit Hours
+CSE281	Introduction to Artificial Intelligence	Fall 2024	B-	2.7	3 Hours
+PHM111	UG2023	Mathematics (1)		100	3	Succeeded	Spring 2024	
+Course Code	Course Name	Term	Grade	GPA	Credit Hours
+PHM111	Mathematics (1)	Spring 2024	B	3	3 Hours
+PHM112	UG2023	Mathematics (2)		100	3	Succeeded	Summer 2024	
+Course Code	Course Name	Term	Grade	GPA	Credit Hours
+PHM112	Mathematics (2)	Summer 2024	B+	3.3	3 Hours
+PHM113	UG2023	Probability and Statistics		100	2	Succeeded	Summer 2024	
+Course Code	Course Name	Term	Grade	GPA	Credit Hours
+PHM113	Probability and Statistics	Summer 2024	A	4	2 Hours
+PHM114	UG2023	Introduction to Discrete Mathematics		100	2	Succeeded	Spring 2024	
+Course Code	Course Name	Term	Grade	GPA	Credit Hours
+PHM114	Introduction to Discrete Mathematics	Spring 2024	B	3	2 Hours
+PHM122	UG2023	Electricity and Magnetism		100	3	Succeeded	Spring 2024	
+Course Code	Course Name	Term	Grade	GPA	Credit Hours
+PHM122	Electricity and Magnetism	Spring 2024	C+	2.3	3 Hours
+PHM131	UG2023	Statics		100	3	Succeeded	Spring 2024	
+Course Code	Course Name	Term	Grade	GPA	Credit Hours
+PHM131	Statics	Spring 2024	A-	3.7	3 Hours
+PHM213	UG2023	Differential Equations and Numerical Analysis		100	3	Succeeded	Spring 2025	
+Course Code	Course Name	Term	Grade	GPA	Credit Hours
+PHM213	Differential Equations and Numerical Analysis	Spring 2025	C	2	3 Hours
+PHM213	Differential Equations and Numerical Analysis	Fall 2024	F	0	3 Hours
+ Study Grades  Success Courses
+Study Plan	Term	Study Year	Level	Term GPA / Hours	Cumulative GPA / Hours	Passed Hours	
+Computer and Artificial Intelligence Engineering	Spring 2025	2024/2025	Sophomore	3.10 / 9 Hours	2.95 / 46 Hours	9 Passed Hours	
+Computer and Artificial Intelligence Engineering	Fall 2024	2024/2025	Freshmen	2.40 / 18 Hours	2.90 / 37 Hours	15 Passed Hours	
+Computer and Artificial Intelligence Engineering	Summer 2024	2023/2024	Freshmen	3.30 / 7 Hours	3.20 / 22 Hours	7 Passed Hours	
+Computer and Artificial Intelligence Engineering	Spring 2024	2023/2024	Freshmen	3.15 / 15 Hours	3.15 / 15 Hours	15 Passed Hours	
+Copyright , Information Systems Unit , Faculty of Engineering , Ain Shams University.
