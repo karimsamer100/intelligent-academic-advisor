@@ -1,0 +1,106 @@
+@import 'tailwindcss';
+
+/* "Graphite & Signal" tokens from the design. */
+@theme {
+  --color-canvas: #f3f3f1;
+  --color-surface: #ffffff;
+  --color-ink: #1c1d1f;
+  --color-muted: #686b70;
+  --color-line: #dcdcd7;
+  --color-primary: #2b2e33;
+  --color-primary-hover: #1c1d1f;
+  --color-signal: #f2c200;
+  --color-signal-soft: #fdf6d8;
+  --color-ok: #1e7a4c;
+  --color-ok-soft: #e7f3ec;
+  --color-danger: #c0362c;
+  --color-danger-soft: #fbeceb;
+  --color-review: #a86200;
+  --color-review-soft: #fbf1e3;
+  --color-subtle: #f7f7f5;
+
+  --font-sans: 'IBM Plex Sans', 'IBM Plex Sans Arabic', system-ui, sans-serif;
+  --font-arabic: 'IBM Plex Sans Arabic', 'IBM Plex Sans', system-ui, sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
+}
+
+@layer base {
+  html {
+    background: var(--color-canvas);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+  html[lang='ar'] {
+    font-family: var(--font-arabic);
+  }
+  /* Arabic text inside an English page (answers, names) still uses the Arabic face. */
+  [lang='ar'],
+  [dir='rtl'] {
+    font-family: var(--font-arabic);
+  }
+  body {
+    margin: 0;
+    min-height: 100vh;
+  }
+  :focus-visible {
+    outline: 3px solid var(--color-signal);
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+  button:disabled {
+    cursor: not-allowed;
+  }
+}
+
+@layer components {
+  .card {
+    background: var(--color-surface);
+    border: 1px solid var(--color-line);
+    border-radius: 14px;
+  }
+  .field {
+    width: 100%;
+    background: var(--color-surface);
+    border: 1px solid var(--color-line);
+    border-radius: 10px;
+    padding: 0.625rem 0.875rem;
+    font: inherit;
+    color: var(--color-ink);
+  }
+  .field:focus {
+    border-color: var(--color-primary);
+    outline: none;
+    box-shadow: 0 0 0 3px var(--color-signal);
+  }
+  .code {
+    font-family: var(--font-mono);
+    font-size: 0.85em;
+    letter-spacing: 0.01em;
+    unicode-bidi: isolate;
+    direction: ltr;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+@keyframes aa-pulse {
+  0%,
+  100% {
+    opacity: 0.25;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+.aa-dot {
+  animation: aa-pulse 1.2s ease-in-out infinite;
+}
