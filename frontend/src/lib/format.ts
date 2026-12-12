@@ -40,3 +40,22 @@ export function errorKey(error: unknown): MessageKey {
   if (isApiError(error) && (error.code === 'DATABASE_UNAVAILABLE' || error.status === 503)) return 'err.CHAT_STORAGE_UNAVAILABLE';
   return 'err.generic';
 }
+
+const AR_LEVELS: Record<string, string> = { '1': 'الأول', '2': 'التاني', '3': 'التالت', '4': 'الرابع', '5': 'الخامس' };
+
+/** "2" → "2" in English, "التاني" in Arabic (plain digits for levels the design doesn't spell out). */
+export function levelLabel(level: string, locale: 'en' | 'ar'): string {
+  return locale === 'ar' ? (AR_LEVELS[level] ?? level) : level;
+}
+
+/** Arabic-Indic and Persian digits to Latin, so terms and course names read like course codes. */
+export function latinDigits(text: string): string {
+  return text.replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x660)).replace(/[\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) - 0x6f0));
+}
+
+/** "3 days" / "5 hours" since an ISO time. Display only. */
+export function waitingAge(iso: string, locale: 'en' | 'ar', now = Date.now()): string {
+  const hours = Math.max(1, Math.floor((now - new Date(iso).getTime()) / 3_600_000));
+  const [n, unit] = hours >= 24 ? [Math.floor(hours / 24), 'day'] : [hours, 'hour'];
+  return new Intl.NumberFormat(locale === 'ar' ? 'ar-u-nu-latn' : 'en', { style: 'unit', unit, unitDisplay: 'long' }).format(n);
+}

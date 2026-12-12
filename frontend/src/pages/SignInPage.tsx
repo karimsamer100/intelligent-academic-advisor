@@ -1,6 +1,7 @@
 import { useId, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
-import { ext, isApiError, type Role } from '../api';
+import { isApiError, type Role } from '../api';
+import { sampleAccounts } from '../data';
 import { homePathFor, useAuth } from '../auth/AuthProvider';
 import { Button, Disclaimer, Icon, LanguageToggle, Logo } from '../components/ui';
 import { useI18n } from '../i18n/I18nProvider';
@@ -28,7 +29,7 @@ export function AuthFrame({ children }: { children: ReactNode }) {
           <ol className="mt-10 max-w-md space-y-6">
             {points.map(([title, body], i) => (
               <li key={title} className="flex gap-4">
-                <span className="code mt-1 text-signal">0{i + 1}</span>
+                <span className="code mt-1 text-pink">0{i + 1}</span>
                 <span>
                   <span className="block font-semibold">{t(title)}</span>
                   <span className="block text-white/75">{t(body)}</span>
@@ -155,7 +156,7 @@ export function SignInPage() {
         <h2 id="samples-h" className="text-sm font-semibold">{t('signin.samples')}</h2>
         <p className="text-[13px] text-muted">{t('signin.samplesNote')}</p>
         <ul className="mt-2.5 space-y-1.5">
-          {ext.sampleAccounts.map((a) => (
+          {sampleAccounts.map((a) => (
             <li key={a.account_id} className="flex items-center justify-between gap-3 text-sm">
               <span>
                 <span className="code me-2 font-medium">{a.account_id}</span>

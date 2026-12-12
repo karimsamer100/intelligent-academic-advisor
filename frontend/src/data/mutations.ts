@@ -1,0 +1,22 @@
+/** Mutations. Each wraps the exact api/ext call pages made before the redesign. */
+import { ApiError, api, ext, type ChatRequest, type CreateReviewCaseRequest, type ImportPreview } from '../api';
+
+import { isMock } from './mock';
+
+export const sendChat = (body: ChatRequest, signal?: AbortSignal) => api.sendChat(body, signal);
+export const deleteSession = (sessionId: string) => api.deleteSession(sessionId);
+
+export const createReviewCase = (req: CreateReviewCaseRequest) => ext.createReviewCase(req);
+export const previewImport = async (text: string) => {
+  // Mock mode only: lets the designed "unreadable" and "other student" states be reached.
+  if (isMock) {
+    if (/lorem ipsum/i.test(text)) throw new ApiError(422, 'SIS_PASTE_INVALID', 'Paste invalid');
+    if (/\b2025-10988\b/.test(text)) throw new ApiError(422, 'SIS_IDENTITY_MISMATCH', 'Identity mismatch');
+  }
+  return ext.previewImport(text);
+};
+export const confirmImport = (preview: ImportPreview) => ext.confirmImport(preview);
+
+export const replyToCase = (caseId: string, text: string) => ext.replyToCase(caseId, text);
+export const setCaseReviewed = (caseId: string, reviewed: boolean) => ext.setCaseReviewed(caseId, reviewed);
+export const savePrivateNote = (caseId: string, note: string) => ext.savePrivateNote(caseId, note);

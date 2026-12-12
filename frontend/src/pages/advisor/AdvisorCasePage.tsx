@@ -1,23 +1,27 @@
 import { useEffect, useId, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ext, isApiError, type AdvisorCaseDetail } from '../../api';
+import { isApiError, type AdvisorCaseDetail } from '../../api';
 import { AdvisorShell, useAdvisorData } from '../../components/AdvisorLayout';
-import { CaseSummaryCard } from '../../components/cases';
-import { Alert, Button, CaseStatusChip, EmptyState, ErrorBlock, Icon, LoadingBlock } from '../../components/ui';
-import { useAsync } from '../../hooks/useAsync';
+import { RecordAside, RecordLink, TONE } from '../../components/advisorParts';
+import { AnswerText } from '../../components/chat';
+import { TONES } from '../../components/chat';
+import { EmptyCard, SCREEN_ICONS } from '../../components/screen';
+import { Glyph, initialsOf } from '../../components/shell';
+import { ErrorBlock } from '../../components/ui';
+import { replyToCase, reviewReasonText, savePrivateNote, setCaseReviewed, useAdvisorCase } from '../../data';
 import { useI18n } from '../../i18n/I18nProvider';
-import { SnapshotCard } from './AdvisorPages';
+import { kindLabelKey, kindTone, sourceName, uniqueCitations } from '../../lib/answer';
+import { waitingAge } from '../../lib/format';
 
 // TODO(backend): advisor case view (mock data).
 export function AdvisorCasePage() {
-  const { t, fmtDate, fmtNumber } = useI18n();
+  const { t, locale, fmtDate } = useI18n();
   const { caseId = '' } = useParams();
   const { reloadCases } = useAdvisorData();
-  const loaded = useAsync(() => ext.getAdvisorCase(caseId), [caseId]);
+  const loaded = useAdvisorCase(caseId);
   const [kase, setKase] = useState<AdvisorCaseDetail | null>(null);
   const [note, setNote] = useState('');
   const [noteSaved, setNoteSaved] = useState(false);
-  const [composing, setComposing] = useState(false);
   const [reply, setReply] = useState('');
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState(false);
@@ -28,7 +32,6 @@ export function AdvisorCasePage() {
     if (!loaded.data) return;
     setKase(loaded.data);
     setNote(loaded.data.private_note);
-    setComposing(false);
     setReply('');
     reloadCases(); // opening a new case moves it to "In review"
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -49,140 +52,145 @@ export function AdvisorCasePage() {
   };
 
   const notFound = isApiError(loaded.error) && loaded.error.status === 404;
+  const saveNote = async () => {
+    if (!kase || note === kase.private_note) return;
+    await savePrivateNote(kase.case_id, note).catch(() => setActionError(true));
+    setKase({ ...kase, private_note: note });
+    setNoteSaved(true);
+  };
+  const done = kase?.status === 'REVIEWED';
+  const sources = kase ? uniqueCitations(kase.citations) : [];
+  const stTone = done ? TONE.ok : TONE.review;
 
   return (
-    <AdvisorShell>
-      <nav aria-label="Breadcrumb" className="mb-4 text-sm text-muted">
-        <Link to="/advisor/cases" className="hover:underline">{t('adv.breadcrumbCases')}</Link>
-        <span className="mx-2">/</span>
-        <span className="code text-ink">{caseId}</span>
+    <AdvisorShell wide>
+      <nav className="v-crumb" aria-label={t('av.crumb')}>
+        <Link to="/advisor">{t('adv.queue')}</Link>
+        <span className="k-flip inline-flex"><Glyph d={SCREEN_ICONS.chev} size={14} stroke={2} /></span>
+        <span aria-current="page" dir="ltr">{t('av.caseId', { id: caseId })}</span>
       </nav>
-      {loaded.loading && !kase && <LoadingBlock />}
-      {notFound && <EmptyState title={t('adv.caseNotFound')} />}
+      {loaded.loading && !kase && <div role="status" aria-label={t('common.loading')} className="k-card k-pad"><span className="k-sk aa-skel" style={{ width: '50%', height: 14 }} /></div>}
+      {notFound && <EmptyCard glyph={SCREEN_ICONS.warn} title={t('av.notFound')} text="" cta={t('adv.queue')} to="/advisor" />}
       {loaded.error != null && !notFound && <ErrorBlock error={loaded.error} onRetry={loaded.reload} />}
 
       {kase && (
-        <>
-          <div className="mb-6">
-            <div className="mb-2 flex flex-wrap items-center gap-3 text-sm text-muted">
-              <CaseStatusChip status={kase.status} audience="advisor" />
-              {kase.opened_at && <span>{t('adv.opened', { date: fmtDate(kase.opened_at, true) })}</span>}
-            </div>
-            <h1 dir="auto" className="text-start text-[26px] font-semibold leading-tight tracking-tight">
-              {kase.issue}
-            </h1>
-            <p className="mt-1.5 text-muted">
-              {t('adv.sentBy', { name: kase.student.display_name, date: fmtDate(kase.created_at, true) })}
-            </p>
-          </div>
-          <p className="mb-5 flex gap-2 rounded-xl border border-line bg-subtle p-3.5 text-sm text-muted">
-            <Icon name="lock" size={16} className="mt-0.5" />
-            {t('adv.privacy')}
-          </p>
-
-          <div className="grid gap-5 lg:grid-cols-[1fr_340px]">
-            <div className="space-y-5">
-              <CaseSummaryCard kase={kase} showContext={false} />
-              {kase.advisor_reply && (
-                <section className="card p-5" aria-label={t('case.replyFrom', { name: kase.advisor_reply.advisor_name })}>
-                  <p className="text-sm font-semibold">
-                    {t('case.replyFrom', { name: kase.advisor_reply.advisor_name })}{' '}
-                    <span className="font-normal text-muted">· {fmtDate(kase.advisor_reply.sent_at, true)}</span>
-                  </p>
-                  <p dir="auto" className="mt-1.5 whitespace-pre-wrap text-start">{kase.advisor_reply.text}</p>
-                </section>
-              )}
-            </div>
-
-            <div className="space-y-5">
-              <SnapshotCard
-                student={kase.student}
-                fmtNumber={fmtNumber}
-                footer={
-                  <Link to={`/advisor/students/${kase.student.student_id}`} className="mt-4 inline-flex items-center gap-1 text-sm font-medium underline underline-offset-4">
-                    {t('adv.openRecord')}
-                    <Icon name="arrow" size={14} className="rtl:-scale-x-100" />
-                  </Link>
-                }
-              />
-
-              <section className="card space-y-4 p-5" aria-labelledby="yr-h">
-                <h2 id="yr-h" className="font-semibold">{t('adv.yourReview')}</h2>
-                <div>
-                  <label htmlFor={noteId} className="block text-sm font-medium">{t('adv.privateNote')}</label>
-                  <p className="mb-1.5 text-[12px] text-muted">{t('adv.privateNoteHint')}</p>
-                  <textarea
-                    id={noteId}
-                    dir="auto"
-                    rows={3}
-                    value={note}
-                    onChange={(e) => {
-                      setNote(e.target.value);
-                      setNoteSaved(false);
-                    }}
-                    onBlur={async () => {
-                      if (note === kase.private_note) return;
-                      await ext.savePrivateNote(kase.case_id, note).catch(() => setActionError(true));
-                      setKase({ ...kase, private_note: note });
-                      setNoteSaved(true);
-                    }}
-                    className="field resize-y text-start text-sm"
-                  />
-                  {noteSaved && <p className="mt-1 text-[12px] text-ok" role="status">{t('adv.noteSaved')}</p>}
+        <div className="v-grid">
+          <RecordAside student={kase.student} footer={<RecordLink studentId={kase.student.student_id} />} />
+          <div className="flex flex-col gap-[18px]">
+            <article className="k-card" aria-labelledby="v-t">
+              <div className="v-sec">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <span className="k-chip" style={{ color: stTone.fg, background: stTone.bg, borderColor: stTone.line }}>
+                    <span style={{ color: stTone.icon, display: 'inline-flex' }}><Glyph d={done ? SCREEN_ICONS.check : SCREEN_ICONS.clock} size={14} stroke={2} /></span>
+                    <span>{done ? t('av.sDone') : t('av.sWaiting', { age: waitingAge(kase.created_at, locale) })}</span>
+                  </span>
+                  <span className="k-muted k-small">{t('av.sent', { date: fmtDate(kase.created_at) })}</span>
                 </div>
-
-                {kase.status === 'REVIEWED' ? (
-                  <div className="flex items-center justify-between gap-2 rounded-lg bg-ok-soft px-3 py-2.5">
-                    <span className="flex items-center gap-2 font-medium text-ok">
-                      <Icon name="check" />
-                      {t('adv.reviewed')}
-                    </span>
-                    <Button size="sm" variant="ghost" disabled={busy} onClick={() => run(() => ext.setCaseReviewed(kase.case_id, false))}>
-                      {t('adv.undo')}
-                    </Button>
-                  </div>
-                ) : (
-                  <Button className="w-full" disabled={busy} onClick={() => run(() => ext.setCaseReviewed(kase.case_id, true))}>
-                    <Icon name="check" size={16} />
-                    {t('adv.markReviewed')}
-                  </Button>
-                )}
-
-                {!composing ? (
-                  <Button variant="secondary" className="w-full" onClick={() => setComposing(true)}>
-                    {t('adv.reply', { name: kase.student.first_name })}
-                  </Button>
-                ) : (
-                  <div className="space-y-2">
-                    <label htmlFor={replyId} className="block text-sm font-medium">{t('adv.replyLabel')}</label>
-                    <textarea id={replyId} dir="auto" rows={4} autoFocus value={reply} onChange={(e) => setReply(e.target.value)} className="field resize-y text-start text-sm" />
-                    <div className="flex gap-2">
-                      <Button
-                        size="sm"
-                        disabled={busy || !reply.trim()}
-                        onClick={() =>
-                          run(async () => {
-                            const next = await ext.replyToCase(kase.case_id, reply);
-                            setComposing(false);
-                            setReply('');
-                            return next;
-                          })
-                        }
-                      >
-                        {t('adv.sendReply')}
-                      </Button>
-                      <Button size="sm" variant="secondary" disabled={busy} onClick={() => setComposing(false)}>
-                        {t('common.cancel')}
-                      </Button>
-                    </div>
+                <h1 id="v-t" dir="auto" className="m-0 text-start text-2xl font-semibold leading-tight">{kase.issue}</h1>
+                {kase.review_reasons.length > 0 && (
+                  <div className="flex flex-col gap-1.5">
+                    <p className="k-lab">{t('av.reasonsT')}</p>
+                    <ul className="m-0 flex list-none flex-wrap gap-2 p-0">
+                      {kase.review_reasons.map((r) => (
+                        <li key={r}>
+                          <span className="k-chip" dir="auto" style={{ color: TONE.review.fg, background: TONE.review.bg, borderColor: TONE.review.line, whiteSpace: 'normal', height: 'auto', minHeight: 26, padding: '4px 10px', maxWidth: '100%' }}>{reviewReasonText(r)}</span>
+                        </li>
+                      ))}
+                    </ul>
                   </div>
                 )}
-                {actionError && <Alert tone="danger">{t('err.generic')}</Alert>}
-                <p className="text-[12px] text-muted">{t('adv.footer')}</p>
+              </div>
+              <div className="v-sec">
+                <div className="flex items-center gap-2.5">
+                  <span aria-hidden="true" className="grid shrink-0 place-items-center rounded-[7px] bg-primary text-white" style={{ width: 26, height: 26 }}>
+                    <Glyph d="M3 9.5 12 5l9 4.5-9 4.5zM7 11.5V16c1.5 1.4 3.2 2 5 2s3.5-.6 5-2v-4.5" size={15} stroke={2.1} />
+                  </span>
+                  <strong style={{ fontSize: 14.5, fontWeight: 600 }}>{t('av.asst')}</strong>
+                  <span className="k-muted k-small">{t('av.asstSub')}</span>
+                </div>
+                {kase.results.length > 0 && (
+                  <ul className="v-chk">
+                    {kase.results.map((r, i) => {
+                      const tone = TONES[kindTone(r.kind)];
+                      return (
+                        <li key={i}>
+                          <span className="o2-chip" style={{ color: tone.fg, background: tone.bg, borderColor: tone.line }}>
+                            <Glyph d={tone.d} size={13} stroke={2} />
+                            {t(kindLabelKey(r.kind))}
+                          </span>
+                          <strong dir="auto" style={{ fontSize: 14.5, fontWeight: 600, alignSelf: 'center' }}>{r.headline}</strong>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+                <details>
+                  <summary className="k-link" style={{ fontSize: 14, cursor: 'pointer' }}>{t('av.answerT')}</summary>
+                  <div className="mt-2.5"><AnswerText answer={kase.assistant_answer} language={kase.answer_language} /></div>
+                </details>
+                {sources.length > 0 && (
+                  <div className="flex flex-wrap gap-2">
+                    {sources.map((c) => (
+                      <span key={`${c.source_id}-${c.page}`} className="k-src">
+                        <Glyph d={SCREEN_ICONS.doc} size={13} stroke={2} />
+                        <span>{sourceName(c.source_id, locale)}{c.page != null ? `${locale === 'ar' ? '، ' : ', '}${t('chat.page', { page: c.page })}` : ''}</span>
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </article>
+
+            {kase.advisor_reply && (
+              <section className="k-card k-pad flex flex-col gap-3">
+                <div className="flex items-center gap-2.5">
+                  <span className="k-av" style={{ width: 28, height: 28, fontSize: 11.5, background: '#5A3B66' }} aria-hidden="true">{initialsOf(kase.advisor_reply.advisor_name)}</span>
+                  <strong style={{ fontSize: 14.5 }}>{t('av.youReplied')}</strong>
+                  <span className="k-muted k-small">{fmtDate(kase.advisor_reply.sent_at)}</span>
+                </div>
+                <div dir="auto" className="whitespace-pre-wrap text-start" style={{ background: '#F5EFF4', border: '1px solid #E3D3E0', borderRadius: 12, padding: '14px 16px', fontSize: 15 }}>{kase.advisor_reply.text}</div>
               </section>
-            </div>
+            )}
+
+            <section className="k-card k-pad flex flex-col gap-4" aria-labelledby="v-r">
+              <h2 className="k-sec" id="v-r">{t('av.replyT')}</h2>
+              {!done && !kase.advisor_reply && (
+                <div className="k-field">
+                  <label htmlFor={replyId}>{t('av.replyL', { name: kase.student.first_name })}</label>
+                  <small id={`${replyId}-h`}>{t('av.replyH')}</small>
+                  <textarea id={replyId} dir="auto" className="k-ta text-start" aria-describedby={`${replyId}-h`} style={{ minHeight: 120 }} value={reply} onChange={(e) => setReply(e.target.value)} />
+                </div>
+              )}
+              <div className="k-field">
+                <label htmlFor={noteId}>{t('av.noteL')}</label>
+                <small id={`${noteId}-h`}>{t('av.noteH')}</small>
+                <textarea id={noteId} dir="auto" className="k-ta text-start" aria-describedby={`${noteId}-h`} style={{ minHeight: 80, background: '#FAFAF8' }} value={note} onChange={(e) => { setNote(e.target.value); setNoteSaved(false); }} onBlur={saveNote} />
+                {noteSaved && <small role="status" style={{ color: '#1E7A4C' }}>{t('av.saved')}</small>}
+              </div>
+              {actionError && <div role="alert" className="i-match" style={{ color: '#A62D24', background: '#FBEDEB', borderColor: '#E9BDB7' }}>{t('err.generic')}</div>}
+              <div className="flex flex-wrap items-center gap-2.5">
+                {!done && !kase.advisor_reply && (
+                  <button
+                    type="button"
+                    className="k-btn"
+                    disabled={busy || !reply.trim()}
+                    onClick={() => run(async () => { const next = await replyToCase(kase.case_id, reply); setReply(''); return next; })}
+                  >
+                    <Glyph d={SCREEN_ICONS.chat} size={16} stroke={2} />
+                    <span>{t('av.send')}</span>
+                  </button>
+                )}
+                {done ? (
+                  <button type="button" className="k-btn2" disabled={busy} onClick={() => run(() => setCaseReviewed(kase.case_id, false))}>{t('av.reopen')}</button>
+                ) : (
+                  <button type="button" className="k-btn2" disabled={busy} onClick={() => run(() => setCaseReviewed(kase.case_id, true))}>{t('av.mark')}</button>
+                )}
+                {!done && <span className="k-guide" style={{ flex: 1, minWidth: 200 }}>{t('av.markH')}</span>}
+              </div>
+            </section>
+            <p className="k-guide">{t('adv.privacy')}</p>
           </div>
-        </>
+        </div>
       )}
     </AdvisorShell>
   );

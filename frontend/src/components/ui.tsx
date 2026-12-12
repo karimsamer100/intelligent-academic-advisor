@@ -193,7 +193,7 @@ export function Logo({ inverted = false }: { inverted?: boolean }) {
       className={`relative inline-flex h-9 w-9 items-center justify-center rounded-[9px] ${inverted ? 'bg-white' : 'bg-primary'}`}
     >
       <span className={`absolute bottom-[11px] start-[8px] h-[3px] w-[12px] rounded-sm ${inverted ? 'bg-primary' : 'bg-white'}`} />
-      <span className="absolute end-[7px] top-[8px] h-[7px] w-[7px] rounded-[2px] bg-signal" />
+      <span className="absolute end-[7px] top-[8px] h-[7px] w-[7px] rounded-[2px] bg-pink" />
     </span>
   );
 }
