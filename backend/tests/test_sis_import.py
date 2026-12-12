@@ -237,7 +237,8 @@ def test_preview_contract_shape_and_no_grade() -> None:
     assert set(preview) == {"rows", "terms_found", "issues_count", "history_coverage", "profile", "terms"}
     assert [dict(r, line=0) for r in preview["rows"]] == [
         {"line": 0, "code": "CSE121", "name": "Introduction to Logic Design",
-         "term": "Spring 2024", "grade": None, "credits": 2, "issue": None}
+         "term": "Spring 2024", "grade": None, "credits": 2,
+         "issue": "MISSING_GRADE", "severity": "info", "attempts_count": 0}  # v1: no sub-table
     ]
     assert preview["rows"][0]["line"] > 0
     assert preview["profile"]["plan"]["program_code"] == "CAIE"
@@ -379,7 +380,7 @@ def test_profile_and_course_history(demo: Harness) -> None:
     assert [c["code"] for c in spring25["courses"]] == ["CSE244", "PHM213"]
     assert spring25["courses"][0] == {
         "code": "CSE244", "name_en": "Database Systems Design", "name_ar": "",
-        "credits": 3, "grade": None, "status": "PASSED",
+        "credits": 3, "grade": None, "status": "PASSED", "attempts": [],
     }
 
 
@@ -437,7 +438,7 @@ def test_confirm_reparses_and_ignores_any_preview_rows(demo: Harness) -> None:
 def test_import_with_issues_is_partial_and_rows_are_excluded(demo: Harness) -> None:
     h = headers(demo, "99P0001")
     pre = demo.client.post(PREVIEW, json={"text": SAMPLE}, headers=h).json()
-    issues = {r["code"]: r["issue"] for r in pre["rows"] if r["issue"]}
+    issues = {r["code"]: r["issue"] for r in pre["rows"] if r["severity"] == "error"}
     assert issues and set(issues.values()) == {"UNKNOWN_CODE"} and pre["history_coverage"] == "PARTIAL"
     assert pre["issues_count"] == len(issues)
     demo.client.post(CONFIRM, json={"text": SAMPLE}, headers=h)
@@ -692,3 +693,232 @@ def test_empty_paste_message_is_generic() -> None:
     with pytest.raises(SisPasteInvalidError) as err:
         svc().validate("")
     assert "SIS" in err.value.message
+
+
+# ======================================================================
+# GROUP 2B: SIS format v2 (grades + earlier attempts)
+# ======================================================================
+FIXTURE_V2 = Path(__file__).parent / "fixtures" / "sis_export_sample_v2.txt"
+SAMPLE_V2 = FIXTURE_V2.read_text(encoding="utf-8")
+HEADER = "Course Code\tCourse Name\tTerm\tGrade\tGPA\tCredit Hours"
+
+
+def sub(code: str, term: str, grade: str, gpa: str = "3", hours: str = "3 Hours", name: str = "N") -> str:
+    return f"{code}\t{name}\t{term}\t{grade}\t{gpa}\t{hours}"
+
+
+def block(course_row: str, *attempts: str) -> list[str]:
+    return [course_row, HEADER, *attempts] if attempts else [course_row]
+
+
+def test_v2_fixture_parses_attempts_and_v1_still_parses_without() -> None:
+    parsed = sis_parser.parse_sis_paste(SAMPLE_V2)
+    assert sis_parser.PARSER_VERSION == "sis-paste-2"
+    assert not parsed.orphan_attempts and not any(c.malformed for c in parsed.courses)
+    by_code = {c.code: c for c in parsed.courses}
+    p213 = by_code["PHM213"]
+    assert [(a.term, a.grade) for a in p213.attempts] == [("Spring 2025", "C"), ("Fall 2024", "F")]
+    assert p213.attempts[1].hours == 3.0 and p213.attempts[1].gpa == 0.0
+    p = by_code["ASUx11"].attempts[0]
+    assert (p.grade, p.gpa, p.hours) == ("P", None, 0.0)
+    assert all(c.attempts for c in parsed.courses)
+    assert all(not c.attempts for c in sis_parser.parse_sis_paste(SAMPLE).courses)  # v1: none
+
+
+def test_v2_parser_result_never_holds_pii() -> None:
+    blob = repr(sis_parser.parse_sis_paste(SAMPLE_V2))
+    for value in PII:
+        assert value not in blob
+
+
+def test_v2_validation_grades_retake_and_p_grade() -> None:
+    v = svc().validate(
+        make_paste(
+            block(row("CSE121", hours="2"), sub("CSE121", "Spring 2024", "B-", "2.7", "2 Hours"))
+            + block(
+                row("CSE141", term="Spring 2025"),
+                sub("CSE141", "Spring 2025", "B"),
+                sub("CSE141", "Fall 2024", "F", "0"),
+            )
+            + block(row("PHM111", hours="0"), sub("PHM111", "Spring 2024", "P", "-", "0 Hours"))
+        )
+    )
+    assert [r.issue for r in v.rows] == [None, None, None]
+    assert [r.grade for r in v.rows] == ["B-", "B", "P"]
+    assert [r.attempts_count for r in v.rows] == [1, 2, 1]
+    retake = v.rows[1]
+    assert [(a["term"], a["grade"]) for a in retake.earlier] == [("Fall 2024", "F")]
+    assert v.history_coverage == "COMPLETE"
+
+
+def test_v2_mixed_expanded_and_not_expanded_courses() -> None:
+    text = make_paste(
+        block(row("CSE121", hours="2"), sub("CSE121", "Spring 2024", "A", "4", "2 Hours"))
+        + [row("CSE141")]  # not expanded
+    )
+    v = svc().validate(text)
+    assert [r.grade for r in v.rows] == ["A", None]
+    assert v.history_coverage == "COMPLETE" and v.issues_count == 0  # MISSING_GRADE is info only
+    pre = svc().preview(text)
+    assert [(r["issue"], r["severity"], r["grade"], r["attempts_count"]) for r in pre["rows"]] == [
+        (None, None, "A", 1), ("MISSING_GRADE", "info", None, 0),
+    ]
+    assert pre["issues_count"] == 0
+
+
+def test_v2_orphan_attempts_are_reported_never_dropped() -> None:
+    cases = [
+        # attempt for a code that is not the preceding course row
+        block(row("CSE121", hours="2"), sub("CSE141", "Spring 2024", "A")),
+        # attempt rows before any course row
+        [HEADER, sub("CSE121", "Spring 2024", "A")],
+        # unreadable line inside a sub-table
+        block(row("CSE121", hours="2"), "CSE121\tonly\ttwo"),
+    ]
+    for rows in cases:
+        v = svc().validate(make_paste(rows))
+        assert len(v.orphans) == 1, rows
+        assert v.history_coverage == "PARTIAL" and v.issues_count == 1
+        pre = svc().preview(make_paste(rows))
+        assert [r["issue"] for r in pre["rows"]].count("ORPHAN_ATTEMPT") == 1
+        assert pre["rows"][-1]["severity"] == "error"
+
+
+def test_v2_unknown_grade_token_is_flagged_and_never_echoed() -> None:
+    text = make_paste(
+        block(row("CSE121", hours="2"), sub("CSE121", "Spring 2024", "Z9", "2", "2 Hours"))
+        + block(
+            row("CSE141"),
+            sub("CSE141", "Spring 2024", "B"),
+            sub("CSE141", "Fall 2023", "Q?"),
+        )
+    )
+    v = svc().validate(text)
+    assert [r.grade for r in v.rows] == [None, "B"]  # unknown final -> null, never guessed
+    assert [r.unknown_grade for r in v.rows] == [True, True]
+    assert v.history_coverage == "PARTIAL"
+    pre = svc().preview(text)
+    assert [r["issue"] for r in pre["rows"]] == ["UNKNOWN_GRADE", "UNKNOWN_GRADE"]
+    assert "Z9" not in json.dumps(pre) and "Q?" not in json.dumps(pre)
+    store = InMemoryImportedRecordStore()
+    svc(store=store).confirm("S-1", text)
+    record = store.get_active("S-1").record
+    assert [c["code"] for c in record["courses"]] == ["CSE121", "CSE141"]  # still imported
+    assert "Z9" not in json.dumps(record) and "Q?" not in json.dumps(record)
+    assert record["courses"][1]["attempts"] == []
+
+
+def test_v2_final_f_on_a_succeeded_course_is_not_trusted() -> None:
+    v = svc().validate(make_paste(block(row("CSE121", hours="2"), sub("CSE121", "Spring 2024", "F", "0"))))
+    assert v.rows[0].grade is None and v.rows[0].unknown_grade
+    assert v.history_coverage == "PARTIAL"
+
+
+def test_v2_stored_record_shape_and_planning_attempts() -> None:
+    store = InMemoryImportedRecordStore()
+    text = make_paste(
+        block(
+            row("CSE141", term="Spring 2025"),
+            sub("CSE141", "Spring 2025", "B", "3"),
+            sub("CSE141", "Fall 2024", "F", "0"),
+        )
+        + block(row("CSE121", hours="2"), sub("CSE121", "Spring 2024", "A-", "3.7", "2 Hours"))
+    )
+    svc(store=store).confirm("S-1", text)
+    record = store.get_active("S-1").record
+    assert record["parser_version"] == "sis-paste-2"
+    assert set(record) == {
+        "parser_version", "regulation", "program", "profile", "courses", "terms",
+        "history_coverage", "excluded_rows",
+    }
+    assert record["courses"][0]["grade"] == "B" and record["courses"][0]["grade_source"] == "sis"
+    assert record["courses"][0]["attempts"] == [
+        {"term": "Fall 2024", "grade": "F", "gpa": 0.0, "hours": 3}
+    ]
+    state = build_student_state("S-1", record)
+    cid = next(c for c in state.passed_courses if c.course_code == "CSE141")
+    attempts = sorted((a for a in state.course_attempts if a.course == cid), key=lambda a: a.attempt_number)
+    assert [(a.attempt_number, a.grade, a.passed, a.failed) for a in attempts] == [
+        (1, "F", False, True), (2, "B", True, False),
+    ]
+    assert [a.outcome.value for a in attempts] == ["FAILED", "PASSED"]
+    assert cid in state.failed_courses and cid in state.passed_courses  # failed once, then passed
+    assert state.history_coverage is AcademicHistoryCoverage.COMPLETE
+    assert state.registration_coverage is RegistrationCoverage.UNAVAILABLE
+    assert state.current_courses == frozenset()
+
+
+def test_v1_import_still_has_null_grades_and_single_attempts() -> None:
+    store = InMemoryImportedRecordStore()
+    svc(store=store).confirm("S-1", make_paste([row("CSE121", hours="2")]))
+    state = build_student_state("S-1", store.get_active("S-1").record)
+    assert [(a.attempt_number, a.grade) for a in state.course_attempts] == [(1, None)]
+    # a record stored by the v1 parser (no grade/attempts keys) still loads
+    old = {
+        "parser_version": "sis-paste-1", "regulation": "R23", "program": "CAIE",
+        "profile": {}, "terms": [], "history_coverage": "COMPLETE", "excluded_rows": 0,
+        "courses": [{"code": "CSE121", "name": "x", "hours": 2, "term": "Spring 2024", "bylaw": "UG2023"}],
+    }
+    assert [a.grade for a in build_student_state("S-1", old).course_attempts] == [None]
+
+
+def test_v2_duplicate_rows_with_different_grades_conflict() -> None:
+    v = svc().validate(
+        make_paste(
+            block(row("CSE121", hours="2"), sub("CSE121", "Spring 2024", "A", "4", "2 Hours"))
+            + block(row("CSE121", hours="2"), sub("CSE121", "Spring 2024", "B", "3", "2 Hours"))
+        )
+    )
+    assert [r.issue for r in v.rows] == ["DUPLICATE", "DUPLICATE"]
+
+
+def test_v2_tolerates_blank_lines_and_extra_spaces() -> None:
+    noisy = "\n\n".join(SAMPLE_V2.split("\n")).replace("\t\n", "\t\t\t\n")
+    a, b = sis_parser.parse_sis_paste(SAMPLE_V2), sis_parser.parse_sis_paste(noisy)
+    assert [(c.code, [(x.term, x.grade) for x in c.attempts]) for c in a.courses] == [
+        (c.code, [(x.term, x.grade) for x in c.attempts]) for c in b.courses
+    ]
+    assert not b.orphan_attempts
+
+
+# ---- end to end on the real academic data ----------------------------
+def test_v2_fixture_end_to_end(demo: Harness) -> None:
+    h = headers(demo, "99P0001")
+    pre = demo.client.post(PREVIEW, json={"text": SAMPLE_V2}, headers=h)
+    assert pre.status_code == 200
+    body = pre.json()
+    assert all(r["issue"] != "MISSING_GRADE" for r in body["rows"])
+    assert not [r for r in body["rows"] if r["issue"] in {"ORPHAN_ATTEMPT", "UNKNOWN_GRADE"}]
+    graded = {r["code"]: r for r in body["rows"]}
+    assert graded["PHM213"]["grade"] == "C" and graded["PHM213"]["attempts_count"] == 2
+    assert graded["ASUx11"]["issue"] == "UNKNOWN_CODE" and graded["ASUx11"]["grade"] is None  # not in data: excluded
+    assert demo.client.post(CONFIRM, json={"text": SAMPLE_V2}, headers=h).status_code == 204
+    history = demo.client.get(HISTORY, headers=h).json()
+    courses = {c["code"]: c for t in history for c in t["courses"]}
+    assert courses["PHM213"]["grade"] == "C" and courses["PHM213"]["status"] == "PASSED"
+    assert courses["PHM213"]["attempts"] == [{"term": "Fall 2024", "grade": "F", "status": "FAILED"}]
+    assert courses["CSE121"]["attempts"] == [] and courses["CSE121"]["grade"] == "B-"
+    spring25 = next(t for t in history if t["label_en"] == "Spring 2025")
+    assert spring25["term_gpa"] == 3.1  # never recomputed: comes from Study Grades
+    summary = demo.client.get(SUMMARY, headers=h)
+    assert summary.status_code == 200
+
+
+def test_v2_pii_never_in_any_response_store_or_log(demo: Harness, caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level(logging.DEBUG)
+    h = headers(demo, "99P0001")
+    texts = [
+        demo.client.post(PREVIEW, json={"text": SAMPLE_V2}, headers=h).text,
+        demo.client.post(CONFIRM, json={"text": SAMPLE_V2}, headers=h).text,
+        demo.client.get(PROFILE, headers=h).text,
+        demo.client.get(HISTORY, headers=h).text,
+        demo.client.get(SUMMARY, headers=h).text,
+        "\n".join(r.getMessage() for r in caplog.records),
+    ]
+    store = demo.app.state.advisor_static_dependencies.imported_record_store
+    texts.append(json.dumps(store.get_active("DEMO-STUDENT-001").record, ensure_ascii=False))
+    everything = "\n".join(texts)
+    for value in PII:
+        assert value not in everything, value
+    assert "Course Code" not in everything and "Taken Courses" not in everything
+

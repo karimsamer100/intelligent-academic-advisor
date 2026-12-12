@@ -20,6 +20,7 @@ from app.planning.domain.student import StudentState
 from app.planning.domain.student_history import (
     AcademicSnapshot,
     AttemptOutcome,
+    AttemptPurpose,
     CourseAttempt,
 )
 from app.planning.repositories.adapters.student_json_repository import (
@@ -36,23 +37,52 @@ def build_student_state(student_id: str, record: dict[str, Any]) -> StudentState
     program = Program(record["program"])
     attempts: list[CourseAttempt] = []
     for course in record.get("courses", []):
+        identity = CourseIdentity(regulation, program, course["code"])
+        # Earlier attempts are stored newest first; chronology = attempt_number.
+        earlier = list(reversed(course.get("attempts") or []))
+        for number, past in enumerate(earlier, start=1):
+            season, year = past["term"].split()
+            failed = past["grade"] == "F"
+            attempts.append(
+                CourseAttempt(
+                    student_id=student_id,
+                    course=identity,
+                    attempt_number=number,
+                    term=season,
+                    academic_year=int(year),
+                    status="recorded",
+                    grade=past["grade"],
+                    grade_points=past.get("gpa"),
+                    credits_attempted=past.get("hours"),
+                    credits_earned=0,  # credits count once, on the final attempt
+                    passed=not failed,
+                    failed=failed,
+                    withdrawn=False,
+                    repeated=False,
+                    outcome=AttemptOutcome.FAILED if failed else AttemptOutcome.PASSED,
+                    purpose=AttemptPurpose.INITIAL if number == 1 else AttemptPurpose.REPEAT,
+                    source="sis_paste",
+                )
+            )
         season, year = course["term"].split()
         hours = course.get("hours")
         attempts.append(
             CourseAttempt(
                 student_id=student_id,
-                course=CourseIdentity(regulation, program, course["code"]),
-                attempt_number=1,
+                course=identity,
+                attempt_number=len(earlier) + 1,
                 term=season,
                 academic_year=int(year),
                 status="recorded",
-                grade=None,  # the SIS paste has no letter grades
+                grade=course.get("grade"),  # null when the paste had no grade sub-table
+                credits_attempted=hours,
                 credits_earned=hours,
                 passed=True,
                 failed=False,
                 withdrawn=False,
-                repeated=False,
+                repeated=bool(earlier),
                 outcome=AttemptOutcome.PASSED,
+                purpose=AttemptPurpose.REPEAT if earlier else AttemptPurpose.INITIAL,
                 source="sis_paste",
             )
         )

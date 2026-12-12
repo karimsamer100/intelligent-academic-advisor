@@ -19,6 +19,7 @@ from app.sis_import.errors import (
 )
 from app.sis_import.parser import (
     PARSER_VERSION,
+    ParsedAttempt,
     ParsedCourseRow,
     ParsedSis,
     ParsedTermRow,
@@ -97,6 +98,46 @@ class RowResult:
     code: str
     name: str | None
     issue: str | None
+    grade: str | None = None  # final attempt's SIS grade (official), None without a sub-table
+    earlier: tuple[dict[str, Any], ...] = ()  # earlier attempts, newest first (known grades only)
+    attempts_count: int = 0
+    unknown_grade: bool = False  # an attempt token we could not read (row still imported)
+
+    @property
+    def imported(self) -> bool:
+        return self.issue is None
+
+
+def evaluate_attempts(row: ParsedCourseRow) -> tuple[str | None, tuple[dict[str, Any], ...], int, bool]:
+    """Final grade, earlier attempts, attempts count, unknown-grade flag.  Never guesses."""
+
+    if not row.attempts:
+        return None, (), 0, False
+    ordered = sorted(
+        row.attempts, key=lambda a: term_sort_key(a.term) if a.term else (0, 0), reverse=True
+    )  # stable: pasted order (newest first) is kept for equal terms
+    final, rest = ordered[0], ordered[1:]
+    unknown = False
+    # A course the SIS lists as Succeeded cannot end in F: do not trust that line.
+    grade = final.grade if final.grade_known and final.grade != "F" else None
+    if grade is None:
+        unknown = True
+    earlier: list[dict[str, Any]] = []
+    for attempt in rest:
+        if not attempt.grade_known:
+            unknown = True
+            continue
+        earlier.append(_attempt_dict(attempt))
+    return grade, tuple(earlier), len(ordered), unknown
+
+
+def _attempt_dict(attempt: ParsedAttempt) -> dict[str, Any]:
+    return {
+        "term": attempt.term,
+        "grade": attempt.grade,
+        "gpa": attempt.gpa,
+        "hours": _num(attempt.hours),
+    }
 
 
 @dataclass(frozen=True, slots=True)
@@ -111,11 +152,21 @@ class ValidatedImport:
         return tuple(r for r in self.rows if r.issue is None)
 
     @property
+    def orphans(self) -> tuple[ParsedAttempt, ...]:
+        return self.parsed.orphan_attempts
+
+    @property
     def issues_count(self) -> int:
-        return sum(1 for r in self.rows if r.issue is not None)
+        """Rows with an error or warning (info notes are not counted)."""
+
+        return (
+            sum(1 for r in self.rows if r.issue is not None or r.unknown_grade)
+            + len(self.orphans)
+        )
 
     @property
     def history_coverage(self) -> str:
+        # Fail closed: an unplaceable or unreadable attempt could hide a failure.
         return "PARTIAL" if self.issues_count or self.parsed.malformed_term_rows else "COMPLETE"
 
     @property
@@ -189,7 +240,21 @@ class SisImportService:
                 issue = "DUPLICATE"
             elif code not in known:
                 issue = "UNKNOWN_CODE"
-            results.append(RowResult(row=row, code=code, name=sis_name, issue=issue))
+            grade, earlier, count, unknown = (
+                evaluate_attempts(row) if issue is None else (None, (), len(row.attempts), False)
+            )
+            results.append(
+                RowResult(
+                    row=row,
+                    code=code,
+                    name=sis_name,
+                    issue=issue,
+                    grade=grade,
+                    earlier=earlier,
+                    attempts_count=count,
+                    unknown_grade=unknown,
+                )
+            )
         return ValidatedImport(
             parsed=parsed, regulation=regulation, program_code=program_code, rows=tuple(results)
         )
@@ -200,18 +265,8 @@ class SisImportService:
         latest = v.latest_term
         profile = v.parsed.profile
         return {
-            "rows": [
-                {
-                    "line": r.row.line,
-                    "code": r.code,
-                    "name": r.name or (self._catalog_name(v, r.code)),
-                    "term": r.row.term,
-                    "grade": None,
-                    "credits": _num(r.row.hours),
-                    "issue": r.issue,
-                }
-                for r in v.rows
-            ],
+            "rows": [self._preview_row(v, r) for r in v.rows]
+            + [self._orphan_row(o) for o in v.orphans],
             "terms_found": len(v.parsed.terms),
             "issues_count": v.issues_count,
             "history_coverage": v.history_coverage,
@@ -246,6 +301,41 @@ class SisImportService:
             ],
         }
 
+    def _preview_row(self, v: ValidatedImport, r: RowResult) -> dict[str, Any]:
+        if r.issue is not None:
+            issue, severity = r.issue, "error"
+        elif r.unknown_grade:
+            issue, severity = "UNKNOWN_GRADE", "warning"  # imported, grade left null
+        elif r.attempts_count == 0:
+            issue, severity = "MISSING_GRADE", "info"  # no sub-table: imported, grade null
+        else:
+            issue, severity = None, None
+        return {
+            "line": r.row.line,
+            "code": r.code,
+            "name": r.name or (self._catalog_name(v, r.code)),
+            "term": r.row.term,
+            "grade": r.grade,
+            "credits": _num(r.row.hours),
+            "issue": issue,
+            "severity": severity,
+            "attempts_count": r.attempts_count,
+        }
+
+    @staticmethod
+    def _orphan_row(o: ParsedAttempt) -> dict[str, Any]:
+        return {
+            "line": o.line,
+            "code": o.code,
+            "name": None,
+            "term": o.term,
+            "grade": None,
+            "credits": None,
+            "issue": "ORPHAN_ATTEMPT",
+            "severity": "error",
+            "attempts_count": 0,
+        }
+
     def _catalog_name(self, v: ValidatedImport, code: str) -> str | None:
         found = self._catalog.courses_for(v.regulation, v.program_code).get(code)
         return found[0] if found else None
@@ -274,6 +364,9 @@ class SisImportService:
                     "hours": _num(r.row.hours),
                     "term": r.row.term,
                     "bylaw": r.row.bylaw,
+                    "grade": r.grade,
+                    "grade_source": "sis" if r.grade else None,
+                    "attempts": list(r.earlier),  # earlier attempts only, newest first
                 }
                 for r in v.accepted
             ],
@@ -351,8 +444,16 @@ class SisImportService:
                     "name_en": course.get("name") or (fallback[0] if fallback else course["code"]),
                     "name_ar": "",  # the SIS paste has no Arabic course names
                     "credits": course["hours"] if course.get("hours") is not None else 0,
-                    "grade": None,
+                    "grade": course.get("grade"),
                     "status": "PASSED",
+                    "attempts": [
+                        {
+                            "term": a["term"],
+                            "grade": a["grade"],
+                            "status": "FAILED" if a["grade"] == "F" else "PASSED",
+                        }
+                        for a in course.get("attempts", [])
+                    ],
                 }
             )
         history: list[tuple[tuple[int, int], dict[str, Any]]] = []
@@ -376,5 +477,7 @@ class SisImportService:
 
 
 def _all_identical(rows: list[ParsedCourseRow]) -> bool:
-    keys = {(r.bylaw, r.name, r.hours, r.term, r.last_grade, r.malformed) for r in rows}
+    keys = {
+        (r.bylaw, r.name, r.hours, r.term, r.last_grade, r.malformed, r.attempts) for r in rows
+    }
     return len(keys) == 1

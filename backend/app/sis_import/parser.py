@@ -13,9 +13,9 @@ read is returned as a ``malformed`` row.
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
-PARSER_VERSION = "sis-paste-1"
+PARSER_VERSION = "sis-paste-2"
 
 # Study-year order inside one academic year (Fall opens the year).
 SEASON_ORDER = {"fall": 0, "winter": 1, "spring": 2, "summer": 3}
@@ -31,7 +31,27 @@ _CODE_LIKE_RE = re.compile(r"^[A-Za-z]{2,6}\s?\d{1,4}\b")
 _COURSE_HEADER_RE = re.compile(r"^Code\t\s*Bylaw\t\s*Name\b", re.IGNORECASE)
 _TERM_HEADER_RE = re.compile(r"^Study\s+Plan\t\s*Term\t\s*Study\s+Year\b", re.IGNORECASE)
 _SECTION_END_RE = re.compile(r"^(Copyright\b|Study\s+Grades\b)", re.IGNORECASE)
+_ATTEMPT_HEADER_RE = re.compile(r"^Course\s+Code\t\s*Course\s+Name\t\s*Term\t\s*Grade\b", re.IGNORECASE)
+_ATTEMPT_HOURS_RE = re.compile(rf"^({_NUMBER})\s*Hours?$", re.IGNORECASE)
+_BYLAW_TOKEN_RE = re.compile(r"^UG\s?\d{4}$", re.IGNORECASE)
+# Letter grades the SIS shows, plus P (pass/fail course).  Anything else is an
+# UNKNOWN_GRADE: it is never guessed and never echoed.
+KNOWN_GRADES = frozenset({"A", "A-", "B+", "B", "B-", "C+", "C", "C-", "D+", "D", "F", "P"})
 _LEVELS = frozenset({"freshmen", "freshman", "sophomore", "junior", "senior"})
+
+
+@dataclass(frozen=True, slots=True)
+class ParsedAttempt:
+    """One line of the per-course grade sub-table (only Code, Term, Grade, GPA, Hours)."""
+
+    line: int
+    code: str  # "?" when the line is unreadable
+    term: str | None  # normalized "Fall 2024"
+    grade: str | None  # one of KNOWN_GRADES, else None
+    grade_known: bool  # False -> the token was not a known grade (never stored)
+    gpa: float | None
+    hours: float | None
+    readable: bool = True
 
 
 @dataclass(frozen=True, slots=True)
@@ -44,6 +64,7 @@ class ParsedCourseRow:
     last_grade: str
     term: str | None  # normalized "Fall 2024"
     malformed: bool = False
+    attempts: tuple[ParsedAttempt, ...] = ()  # sub-table rows, newest first as pasted
 
 
 @dataclass(frozen=True, slots=True)
@@ -76,6 +97,7 @@ class ParsedSis:
     has_courses_table: bool
     has_terms_table: bool
     malformed_term_rows: int = 0
+    orphan_attempts: tuple[ParsedAttempt, ...] = ()
     warnings: tuple[str, ...] = field(default=())
 
 
@@ -112,31 +134,49 @@ def parse_sis_paste(text: str) -> ParsedSis:
     profile = _parse_profile(lines)
 
     courses: list[ParsedCourseRow] = []
+    buckets: list[list[ParsedAttempt]] = []
+    orphans: list[ParsedAttempt] = []
     terms: list[ParsedTermRow] = []
     has_courses = False
     has_terms = False
     malformed_terms = 0
+    in_attempts = False
 
     section: str | None = None
     for number, raw in enumerate(lines, start=1):
         line = raw.strip()
-        if _COURSE_HEADER_RE.match(raw.strip().replace(" ", " ")) or _COURSE_HEADER_RE.match(
+        if _COURSE_HEADER_RE.match(raw.strip().replace("\xa0", " ")) or _COURSE_HEADER_RE.match(
             line
         ):
-            section, has_courses = "courses", True
+            section, has_courses, in_attempts = "courses", True, False
             continue
         if _TERM_HEADER_RE.match(line):
-            section, has_terms = "terms", True
+            section, has_terms, in_attempts = "terms", True, False
             continue
         if not line:
             continue
         if section == "courses":
             if _SECTION_END_RE.match(line):
                 section = None
+                in_attempts = False
                 continue
+            if _ATTEMPT_HEADER_RE.match(line):
+                in_attempts = True
+                continue
+            attempt = _parse_attempt_row(number, raw)
+            if attempt is None and in_attempts and not _is_course_like(raw):
+                attempt = _unreadable_attempt(number, raw)
+            if attempt is not None:
+                if buckets and attempt.readable and courses[-1].code == attempt.code:
+                    buckets[-1].append(attempt)
+                else:
+                    orphans.append(attempt)  # never dropped silently
+                continue
+            in_attempts = False
             row = _parse_course_row(number, raw)
             if row is not None:
                 courses.append(row)
+                buckets.append([])
         elif section == "terms":
             if line.lower().startswith("copyright"):
                 section = None
@@ -148,6 +188,10 @@ def parse_sis_paste(text: str) -> ParsedSis:
             else:
                 terms.append(term_row)
 
+    courses = [
+        replace(course, attempts=tuple(bucket)) if bucket else course
+        for course, bucket in zip(courses, buckets, strict=True)
+    ]
     return ParsedSis(
         profile=profile,
         courses=tuple(courses),
@@ -155,6 +199,7 @@ def parse_sis_paste(text: str) -> ParsedSis:
         has_courses_table=has_courses,
         has_terms_table=has_terms,
         malformed_term_rows=malformed_terms,
+        orphan_attempts=tuple(orphans),
     )
 
 
@@ -199,6 +244,42 @@ def _parse_profile(lines: list[str]) -> ParsedProfile:
         program_name=program,
         training_weeks_approved=training,
     )
+
+
+def _is_course_like(raw: str) -> bool:
+    parts = _fields(raw)
+    return len(parts) > 1 and bool(_BYLAW_TOKEN_RE.match(parts[1].replace(" ", "")))
+
+
+def _parse_attempt_row(number: int, raw: str) -> ParsedAttempt | None:
+    """``Code, Name, Term, Grade, GPA, "N Hours"``; ``None`` when the line has another shape."""
+
+    parts = _fields(raw)
+    while parts and parts[-1] == "":
+        parts.pop()
+    if len(parts) != 6 or not parts[0] or not _CODE_LIKE_RE.match(parts[0]):
+        return None
+    term = normalize_term(parts[2])
+    hours = _ATTEMPT_HOURS_RE.match(parts[5])
+    if term is None or hours is None:
+        return None
+    token = parts[3].strip().upper()
+    known = token in KNOWN_GRADES
+    return ParsedAttempt(
+        line=number,
+        code=normalize_course_code(parts[0]),
+        term=term,
+        grade=token if known else None,
+        grade_known=known,
+        gpa=_number(parts[4]) if parts[4].strip() not in {"", "-"} else None,
+        hours=float(hours.group(1)),
+    )
+
+
+def _unreadable_attempt(number: int, raw: str) -> ParsedAttempt:
+    first = _fields(raw)[0] if _fields(raw) else ""
+    code = normalize_course_code(first) if _CODE_LIKE_RE.match(first) else "?"
+    return ParsedAttempt(number, code, None, None, False, None, None, readable=False)
 
 
 def _number(value: str) -> float | None:

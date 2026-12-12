@@ -12,7 +12,15 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
 
-ImportIssue = Literal["UNKNOWN_CODE", "DUPLICATE", "BYLAW_MISMATCH", "MALFORMED_ROW"]
+ImportIssue = Literal[
+    "UNKNOWN_CODE",
+    "DUPLICATE",
+    "BYLAW_MISMATCH",
+    "MALFORMED_ROW",
+    "ORPHAN_ATTEMPT",
+    "UNKNOWN_GRADE",
+    "MISSING_GRADE",  # info only: the row has no grade sub-table and is still imported
+]
 
 
 class SisPasteRequest(BaseModel):
@@ -26,9 +34,11 @@ class ImportPreviewRow(BaseModel):
     code: str
     name: str | None
     term: str | None
-    grade: None = None
+    grade: str | None = None
     credits: int | float | None
     issue: ImportIssue | None
+    severity: Literal["info", "warning", "error"] | None = None
+    attempts_count: int = 0
 
 
 class ImportPlan(BaseModel):
@@ -86,13 +96,20 @@ class StudentProfileExtras(BaseModel):
     field_training: FieldTrainingProgress
 
 
+class EarlierAttempt(BaseModel):
+    term: str
+    grade: str
+    status: Literal["PASSED", "FAILED"]
+
+
 class CourseAttempt(BaseModel):
     code: str
     name_en: str
     name_ar: str
     credits: int | float
-    grade: None = None
-    status: Literal["PASSED"]
+    grade: str | None = None
+    status: Literal["PASSED", "FAILED"]
+    attempts: list[EarlierAttempt] = []
 
 
 class CourseHistoryTerm(BaseModel):
