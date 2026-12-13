@@ -267,7 +267,7 @@ export function ChatPage() {
 
       <div className={`o2-dock sticky bottom-[66px] z-10 px-3 pb-2.5 pt-2 lg:bottom-0 lg:px-10 lg:pb-3.5 lg:pt-3${settle && inChat ? ' aa-settle' : ''}`}>
         {banner && !(locked && banner.newChat) && (
-          <div className="mx-auto mb-2.5 max-w-[920px]">
+          <div className="mx-auto mb-2.5 max-w-[1000px]">
             <Alert
               tone={banner.tone}
               actions={

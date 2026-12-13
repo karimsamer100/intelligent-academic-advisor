@@ -289,7 +289,7 @@ export function Composer({
     const el = ref.current;
     if (!el) return;
     el.style.height = 'auto';
-    el.style.height = `${Math.min(Math.max(el.scrollHeight, 40), 220)}px`;
+    el.style.height = `${Math.min(Math.max(el.scrollHeight, 64), 220)}px`;
   }, [value]);
 
   useEffect(() => {
@@ -322,7 +322,7 @@ export function Composer({
           id={id}
           ref={ref}
           dir="auto"
-          rows={1}
+          rows={2}
           value={value}
           disabled={disabled}
           onChange={(e) => onChange(e.target.value)}
@@ -335,7 +335,7 @@ export function Composer({
           <Glyph d={ICONS.up} size={18} stroke={2.2} />
         </button>
       </form>
-      <p id={`${id}-count`} className={`mx-auto mt-1 max-w-[920px] px-1 text-[12px] ${tooLong ? 'font-medium text-danger' : 'text-muted'}`} aria-live="polite">
+      <p id={`${id}-count`} className={`mx-auto mt-1 max-w-[1000px] px-1 text-[12px] ${tooLong ? 'font-medium text-danger' : 'text-muted'}`} aria-live="polite">
         {counter}
       </p>
     </>

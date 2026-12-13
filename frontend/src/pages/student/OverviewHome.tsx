@@ -23,7 +23,7 @@ function Skeleton() {
   return (
     <div role="status" aria-label={t('home.loading')} className="flex flex-col gap-3.5">
       <div className="o2-sk aa-skel" style={{ height: 76, borderRadius: 14 }} />
-      <div className="o2-mets grid-cols-2 lg:[grid-template-columns:1.3fr_1fr_1fr]">
+      <div className="o2-mets grid-cols-1 lg:[grid-template-columns:1.3fr_1fr_1fr]">
         {[0, 1, 2].map((i) => (
           <div key={i} className="o2-m">
             <span className="o2-sk aa-skel" style={{ width: '50%', height: 12 }} />
@@ -51,7 +51,7 @@ function sparkPoints(values: number[], rtl: boolean): string {
 
 /** The Overview: greeting, the advisor's reply, your numbers, and ways to start asking. */
 export function OverviewHome({ onAsk, busy }: { onAsk: (q: string) => void; busy: boolean }) {
-  const { t, tIn, locale, fmtNumber, fmtDate } = useI18n();
+  const { t, tIn, locale, fmtNumber } = useI18n();
   const { summary, summaryError, reloadSummary, extras } = useStudentData();
   const cases = useMyCases();
   const history = useCourseHistory();
@@ -76,6 +76,7 @@ export function OverviewHome({ onAsk, busy }: { onAsk: (q: string) => void; busy
   const level = extras?.level ? levelLabel(extras.level, locale) : null;
   const meta = summary && level ? t('home.meta', { program: programName(summary.program, locale), level }) : null;
 
+  const legend = [t('home.earned', { n: num(earned, fmtNumber) }), t('home.inProg', { n: num(inProg, fmtNumber) }), t('home.total', { n: num(required, fmtNumber) })].join(' · ');
   const trainingText = trainingCaption(t, fmtNumber, training, earned);
   const weeksDone = training?.weeks_completed ?? null;
   const weeksTotal = training?.weeks_required ?? null;
@@ -93,28 +94,26 @@ export function OverviewHome({ onAsk, busy }: { onAsk: (q: string) => void; busy
         </span>
       </section>
 
+      {reply?.advisor_reply && (
+        <Link to="/cases" className="o2-reply no-underline">
+          <span className="o2-av" aria-hidden="true">{initialsOf(reply.advisor_reply.advisor_name)}</span>
+          <span className="rt">
+            <strong>{t('home.replyT', { name: reply.advisor_reply.advisor_name })}</strong>
+            <span aria-hidden="true"> · </span>
+            <span className="q" dir="auto">{reply.issue}</span>
+          </span>
+          <span className="o2-lnk">{t('home.replyA')}</span>
+        </Link>
+      )}
+
       {summaryError ? (
         <ErrorBlock error={summaryError} onRetry={reloadSummary} />
       ) : loading ? (
         <Skeleton />
       ) : (
         <>
-          {reply?.advisor_reply && (
-            <Link to="/cases" className="o2-reply no-underline">
-              <span className="o2-av" aria-hidden="true">{initialsOf(reply.advisor_reply.advisor_name)}</span>
-              <span className="rt">
-                <strong>{t('home.replyT', { name: reply.advisor_reply.advisor_name })}</strong>
-                <small dir="auto" className="truncate">
-                  {reply.issue} · {fmtDate(reply.advisor_reply.sent_at)}
-                </small>
-                <p dir="auto">{reply.advisor_reply.text}</p>
-              </span>
-              <span className="o2-lnk">{t('home.replyA')}</span>
-            </Link>
-          )}
-
-          <section className="o2-mets grid-cols-2 lg:[grid-template-columns:1.3fr_1fr_1fr]" aria-label={t('home.metsLabel')}>
-            <article className="o2-m col-span-2 lg:col-auto">
+          <section className="o2-mets grid-cols-1 lg:[grid-template-columns:1.3fr_1fr_1fr]" aria-label={t('home.metsLabel')}>
+            <article className="o2-m">
               <h3>{t('home.mCredits')}</h3>
               <div className="o2-num">
                 <strong className="o2-n">{num(credits?.remaining ?? null, fmtNumber)}</strong>
@@ -134,11 +133,7 @@ export function OverviewHome({ onAsk, busy }: { onAsk: (q: string) => void; busy
                 <i style={{ width: `${pct(earned)}%`, background: '#5A3B66' }} />
                 <i style={{ width: `${pct(inProg)}%`, background: '#D6C7DD', borderInlineStart: '2px solid #FFFFFF' }} />
               </div>
-              <div className="o2-leg">
-                <span><i style={{ background: '#5A3B66', boxShadow: 'inset 0 0 0 1px #5A3B66' }} />{t('home.earned', { n: num(earned, fmtNumber) })}</span>
-                <span><i style={{ background: '#D6C7DD', boxShadow: 'inset 0 0 0 1px #B5A7BA' }} />{t('home.inProg', { n: num(inProg, fmtNumber) })}</span>
-                <span><i style={{ background: '#ECECE9', boxShadow: 'inset 0 0 0 1px #C9CAC5' }} />{t('home.total', { n: num(required, fmtNumber) })}</span>
-              </div>
+              <p className="o2-cap" title={legend}>{legend}</p>
             </article>
 
             <article className="o2-m">
@@ -159,7 +154,7 @@ export function OverviewHome({ onAsk, busy }: { onAsk: (q: string) => void; busy
                   ))}
                 </div>
               )}
-              <p className="o2-cap">{trainingText}</p>
+              <p className="o2-cap" title={trainingText}>{trainingText}</p>
             </article>
 
             <article className={`o2-m${warn ? ' o2-warn' : ''}`}>
@@ -170,10 +165,10 @@ export function OverviewHome({ onAsk, busy }: { onAsk: (q: string) => void; busy
               </div>
               {!warn && termGpas.length > 1 && (
                 <>
-                  <svg width="100%" height="30" viewBox="0 0 200 30" preserveAspectRatio="none" role="img" aria-label={t('home.trendLabel', { n: termGpas.length, list: termGpas.map((v) => fmtNumber(v, 2)).join(locale === 'ar' ? '، ' : ', ') })} style={{ display: 'block' }}>
+                  <svg width="100%" height="16" viewBox="0 0 200 30" preserveAspectRatio="none" role="img" aria-label={t('home.trendLabel', { n: termGpas.length, list: termGpas.map((v) => fmtNumber(v, 2)).join(locale === 'ar' ? '، ' : ', ') })} style={{ display: 'block' }}>
+                    <title>{t('home.trendCap', { n: termGpas.length })}</title>
                     <polyline points={sparkPoints(termGpas, locale === 'ar')} fill="none" stroke="#2B2E33" strokeWidth="1.6" vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
                   </svg>
-                  <p className="o2-cap" style={{ marginTop: -6 }}>{t('home.trendCap', { n: termGpas.length })}</p>
                 </>
               )}
               {warn && (
@@ -203,9 +198,9 @@ export function OverviewHome({ onAsk, busy }: { onAsk: (q: string) => void; busy
       <section className="o2-sec" aria-labelledby="ask-h">
         <h2 id="ask-h">{t('home.askTitle')}</h2>
         <p>{t('home.askSub')}</p>
-        <div className="o2-sugs grid-cols-1 lg:grid-cols-2">
-          {SUGGESTIONS.map(([title, q], i) => (
-            <button key={q} type="button" disabled={busy} onClick={() => onAsk(t(q))} className={`o2-sug disabled:opacity-60${i === 3 ? ' max-lg:hidden' : ''}`}>
+        <div className="o2-sugs grid-cols-1 sm:grid-cols-2">
+          {SUGGESTIONS.map(([title, q]) => (
+            <button key={q} type="button" disabled={busy} onClick={() => onAsk(t(q))} className={`o2-sug disabled:opacity-60`}>
               <strong className="o2-st2">{t(title)}</strong>
               <span dir="auto">{t(q)}</span>
             </button>
