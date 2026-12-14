@@ -11,9 +11,8 @@ import { ErrorBlock } from '../../components/ui';
 import { replyToCase, reviewReasonText, savePrivateNote, setCaseReviewed, useAdvisorCase } from '../../data';
 import { useI18n } from '../../i18n/I18nProvider';
 import { kindLabelKey, kindTone, sourceName, uniqueCitations } from '../../lib/answer';
-import { waitingAge } from '../../lib/format';
+import { caseLabel, waitingAge } from '../../lib/format';
 
-// TODO(backend): advisor case view (mock data).
 export function AdvisorCasePage() {
   const { t, locale, fmtDate } = useI18n();
   const { caseId = '' } = useParams();
@@ -67,7 +66,7 @@ export function AdvisorCasePage() {
       <nav className="v-crumb" aria-label={t('av.crumb')}>
         <Link to="/advisor">{t('adv.queue')}</Link>
         <span className="k-flip inline-flex"><Glyph d={SCREEN_ICONS.chev} size={14} stroke={2} /></span>
-        <span aria-current="page" dir="ltr">{t('av.caseId', { id: caseId })}</span>
+        <span aria-current="page" dir="ltr">{t('av.caseId', { id: caseLabel(caseId) })}</span>
       </nav>
       {loaded.loading && !kase && <div role="status" aria-label={t('common.loading')} className="k-card k-pad"><span className="k-sk aa-skel" style={{ width: '50%', height: 14 }} /></div>}
       {notFound && <EmptyCard glyph={SCREEN_ICONS.warn} title={t('av.notFound')} text="" cta={t('adv.queue')} to="/advisor" />}

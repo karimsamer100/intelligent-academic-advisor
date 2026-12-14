@@ -1,9 +1,9 @@
-import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
-import { ext, type AuthAccount, type Role, type SignInRequest } from '../api';
+import { AUTH_EXPIRED_EVENT, ext, isApiError, type AuthAccount, type Role, type SignInRequest } from '../api';
 
-// TODO(backend): real authentication. Today sign-in only chooses the UI;
-// the backend binds the student from DEV_STUDENT_ID.
+// Sign-in returns a bearer token (backend AUTH_MODE=demo). The backend binds the
+// student from that token, so the UI never sends a student id.
 
 interface AuthValue {
   account: AuthAccount | null;
@@ -28,7 +28,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setAccount(null);
   }, []);
 
-  const refresh = useCallback(() => setAccount(ext.getCurrentAccount()), []);
+  // Re-read the account from the backend (e.g. first_sign_in flips after an import).
+  const refresh = useCallback(() => {
+    setAccount(ext.getCurrentAccount());
+    ext.fetchCurrentAccount().then(setAccount, (err) => {
+      if (isApiError(err) && err.status === 401) setAccount(null);
+    });
+  }, []);
+
+  // A 401 on any call means the token expired: drop the account so the guards send the user to sign in.
+  useEffect(() => {
+    const onExpired = () => {
+      ext.forgetAccount();
+      setAccount(null);
+    };
+    window.addEventListener(AUTH_EXPIRED_EVENT, onExpired);
+    return () => window.removeEventListener(AUTH_EXPIRED_EVENT, onExpired);
+  }, []);
+
+  // A stored account from an earlier visit is checked once against the backend.
+  useEffect(() => {
+    if (ext.getCurrentAccount()) refresh();
+  }, [refresh]);
 
   const value = useMemo(() => ({ account, signIn, signOut, refresh }), [account, signIn, signOut, refresh]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

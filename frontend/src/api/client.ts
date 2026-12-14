@@ -40,8 +40,36 @@ function isErrorResponse(value: unknown): value is ErrorResponse {
   );
 }
 
+// ------------------------------------------------------------- bearer token
+// The token from POST /auth/sign-in lives in sessionStorage (cleared when the tab
+// closes) and goes on every request. A 401 drops it and tells the app to sign in again.
+
+const TOKEN_KEY = 'aa.token.v1';
+/** Fired on window when the backend answers 401 to a signed-in request. */
+export const AUTH_EXPIRED_EVENT = 'aa:auth-expired';
+
+let memoryToken: string | null = null;
+
+export function getToken(): string | null {
+  try {
+    return window.sessionStorage.getItem(TOKEN_KEY) ?? memoryToken;
+  } catch {
+    return memoryToken;
+  }
+}
+
+export function setToken(token: string | null): void {
+  memoryToken = token;
+  try {
+    if (token) window.sessionStorage.setItem(TOKEN_KEY, token);
+    else window.sessionStorage.removeItem(TOKEN_KEY);
+  } catch {
+    /* storage unavailable (private mode): the in-memory copy lasts until reload */
+  }
+}
+
 interface RequestOptions {
-  method?: 'GET' | 'POST' | 'DELETE';
+  method?: 'GET' | 'POST' | 'PUT' | 'DELETE';
   body?: unknown;
   timeoutMs?: number;
   signal?: AbortSignal;
@@ -59,11 +87,16 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
   const onOuterAbort = () => controller.abort();
   signal?.addEventListener('abort', onOuterAbort);
 
+  const token = getToken();
+  const headers: Record<string, string> = { Accept: 'application/json' };
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  if (token) headers.Authorization = `Bearer ${token}`;
+
   let response: Response;
   try {
     response = await fetch(`${API_BASE_URL}${path}`, {
       method,
-      headers: body === undefined ? { Accept: 'application/json' } : { Accept: 'application/json', 'Content-Type': 'application/json' },
+      headers,
       body: body === undefined ? undefined : JSON.stringify(body),
       signal: controller.signal,
     });
@@ -86,6 +119,12 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
     } catch {
       payload = null;
     }
+  }
+
+  if (response.status === 401 && token) {
+    // The token expired or was refused: forget it and send the user back to sign in.
+    setToken(null);
+    window.dispatchEvent(new Event(AUTH_EXPIRED_EVENT));
   }
 
   if (!response.ok) {

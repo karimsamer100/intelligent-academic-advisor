@@ -14,7 +14,9 @@ interface StudentData {
   summary: StudentSummaryResponse | undefined;
   summaryError: unknown;
   reloadSummary: () => void;
-  /** TODO(backend): served by mock data until the backend has these fields. */
+  /** Re-reads summary and profile, e.g. right after a record import. */
+  reloadRecord: () => void;
+  /** GET /student/profile (undefined until the first import). */
   extras: StudentProfileExtras | undefined;
   sessions: SessionSummaryItem[] | undefined;
   sessionsError: unknown;
@@ -255,6 +257,10 @@ export function StudentLayout() {
     summary: summary.data,
     summaryError: summary.error,
     reloadSummary: summary.reload,
+    reloadRecord: () => {
+      summary.reload();
+      extras.reload();
+    },
     extras: extras.data,
     sessions: sessions.data,
     sessionsError: sessions.error,

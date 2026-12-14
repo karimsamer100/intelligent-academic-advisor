@@ -8,7 +8,7 @@ import { Glyph, useIsDesktop } from '../../components/shell';
 import { ErrorBlock } from '../../components/ui';
 import { reviewReasonText, useAdvisorStudent, useAdvisorStudents } from '../../data';
 import { useI18n } from '../../i18n/I18nProvider';
-import { levelLabel, num, regulationYear, waitingAge } from '../../lib/format';
+import { caseLabel, levelLabel, num, regulationYear, waitingAge } from '../../lib/format';
 
 type Tab = 'waiting' | 'replied' | 'all';
 const isDone = (c: ReviewCase) => c.status === 'REVIEWED';
@@ -245,7 +245,7 @@ export function AdvisorStudentPage() {
                   <Link key={c.case_id} to={`/advisor/cases/${c.case_id}`} className="c-item">
                     <strong dir="auto" className="text-start">{c.issue}</strong>
                     <span className="m">
-                      <span dir="ltr">{c.case_id}</span>
+                      <span dir="ltr">{caseLabel(c.case_id)}</span>
                       <span>{fmtDate(c.created_at)}</span>
                       <span>{t(isDone(c) ? 'av.sDone' : 'aq.waiting')}</span>
                     </span>

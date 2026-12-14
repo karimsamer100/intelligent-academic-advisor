@@ -118,5 +118,7 @@ export const useAssignedAdvisor = (locale: 'en' | 'ar'): Unavailable<AdvisorLabe
 // TODO(backend): the plan attached to a question sent to the advisor.
 export const usePlanAttachment = (): Unavailable<PlanAttachment> => gated(mockData.attachment);
 
-// TODO(backend): "ID matches your account" check on the pasted record (SIS_IDENTITY_MISMATCH covers the failure).
-export const useImportIdentityCheck = (): Unavailable<ImportIdentityCheck> => gated(mockData.identity);
+// The real backend refuses a paste for another student (422 SIS_IDENTITY_MISMATCH),
+// so any preview it returns already matches the signed-in account.
+export const useImportIdentityCheck = (): Unavailable<ImportIdentityCheck> =>
+  isMock ? gated(mockData.identity) : { data: { matches: true }, unavailable: false };

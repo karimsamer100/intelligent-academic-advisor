@@ -1,5 +1,5 @@
-/** Mutations. Each wraps the exact api/ext call pages made before the redesign. */
-import { ApiError, api, ext, type ChatRequest, type CreateReviewCaseRequest, type ImportPreview } from '../api';
+/** Mutations. Each wraps one api/ext call. */
+import { ApiError, api, ext, type ChatRequest, type CreateReviewCaseRequest } from '../api';
 
 import { isMock } from './mock';
 
@@ -15,7 +15,8 @@ export const previewImport = async (text: string) => {
   }
   return ext.previewImport(text);
 };
-export const confirmImport = (preview: ImportPreview) => ext.confirmImport(preview);
+/** The backend re-parses the same pasted text; the preview itself is never sent back. */
+export const confirmImport = (text: string) => ext.confirmImport(text);
 
 export const replyToCase = (caseId: string, text: string) => ext.replyToCase(caseId, text);
 export const setCaseReviewed = (caseId: string, reviewed: boolean) => ext.setCaseReviewed(caseId, reviewed);

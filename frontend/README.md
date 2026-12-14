@@ -25,13 +25,19 @@ npm run typecheck           # type check only
 
 ### Against the real backend
 
-1. Start the backend as described in `FRONTEND_API_HANDOFF.md` (`APP_ENV=development`, `DEV_STUDENT_ID=…`, `CORS_ALLOWED_ORIGINS` including `http://localhost:5173`).
+1. Start the backend as in `docs/backend-api-handoff.md` section 2 (`AUTH_MODE=demo`, `AUTH_SECRET`,
+   the three `*_STORE_BACKEND=postgres`, migrations, then `python -m app.cli.seed_demo_students --apply`).
 2. Set `VITE_USE_MOCK=false` in `frontend/.env` and restart `npm run dev`.
 
-Chat, conversation history and the student summary then use the real API. Sign-in, GPA,
-course history, import and advisor cases are still mock data (see the TODO list below).
+Everything then uses the real API: sign-in returns a bearer token (kept in `sessionStorage`, sent on
+every request, dropped on any 401), SIS import, profile, course history, chat, review cases and the
+advisor workspace. The sign-in screen lists the fake demo accounts with their passwords.
 
-## Sample accounts (sign-in is mock in both modes)
+Screens whose data the backend does not have yet (Plan next term, per-group degree progress, risk
+labels, this term's courses, the assigned advisor's name) show their "not available yet" state in real
+mode; their design samples appear only in mock mode (`src/data/unavailable.ts`).
+
+## Sample accounts (mock mode)
 
 Any password works.
 
@@ -85,14 +91,11 @@ Components import only from `src/api`; they never know which mode is on.
 
 ## TODO(backend)
 
-Served by mock data today, in both modes (`src/api/extensions.ts`, `src/api/mock/extensions.ts`):
+Not in the backend yet; mock-only in mock mode, "not available" in real mode (`src/data/unavailable.ts`):
 
-1. **Sign-in and roles** — `signIn`, `signOut`, current account (the backend binds `DEV_STUDENT_ID`).
-2. **Student profile fields** — display name, university ID, level, GPA, academic standing, credits in progress.
-3. **Field training progress.**
-4. **Course history with grades** per term.
-5. **Import record** — preview and save of a pasted transcript.
-6. **Advisor review cases** — create from a flagged answer, list mine, status (Sent / In review / Reviewed), advisor reply.
-7. **Advisor workspace** — case list and detail, mark reviewed, reply, private note, assigned students.
-8. **Assigned advisor name** shown when sending a case (hard-coded in `components/cases.tsx`).
-9. **Conversation rename** (in the product contract; no endpoint yet, so not shown).
+1. **Plan next term**: per-course eligibility and a plan check from the Planning Engine.
+2. **Degree progress by requirement group.**
+3. **Risk / standing label** with its reason (the SIS paste has no standing).
+4. **This term's courses** (manual entry).
+5. **Assigned advisor name** before any reply exists.
+6. **Conversation rename** (no endpoint yet, so not shown).

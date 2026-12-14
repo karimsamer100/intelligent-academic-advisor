@@ -1,6 +1,6 @@
 /** In-memory state shared by the mock backend and the mock extensions. */
 import type { AdvisorCaseDetail, AuthAccount } from '../extensions';
-import type { SessionDetailResponse } from '../types';
+import type { ChatResponse, SessionDetailResponse } from '../types';
 import { MOCK_ADVISOR, MOCK_STUDENTS, seedCases, seedSessions, type MockStudent } from './data';
 
 const AUTH_KEY = 'aa.auth.v1';
@@ -21,6 +21,8 @@ export const mockState = {
   /** Sessions with a request in flight (to reproduce CHAT_SESSION_BUSY). */
   busy: new Set<string>(),
   cases: seedCases() as AdvisorCaseDetail[],
+  /** Live answers by `session_id:turn_index`, so a flagged case can copy its verdicts. */
+  responses: new Map<string, ChatResponse>(),
   nextCaseNumber: 142,
 };
 

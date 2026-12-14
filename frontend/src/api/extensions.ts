@@ -1,22 +1,20 @@
 /**
- * Data the designed screens need but the backend does not provide yet.
+ * Contracts for auth, the SIS record import, the student profile and history,
+ * and advisor review cases (docs/backend-api-handoff.md, section 4).
  *
- * Everything in this file is TODO(backend): there is no endpoint for it today,
- * so it is always served by the mock layer, in both modes. When the backend
- * adds an endpoint, move the type to ./types.ts and implement it in ./real.ts.
- * Nothing here is sent to the existing endpoints.
+ * Real mode calls the backend (./realExtensions.ts); mock mode serves the same
+ * shapes from ./mock/extensions.ts.
  */
 import type { ChatLanguage, RenderedCitation, RenderedVerdictKind } from './types';
 
 // ------------------------------------------------------------- sign-in / roles
-// TODO(backend): authentication and roles. Today the backend binds the student
-// from DEV_STUDENT_ID; the sign-in below only picks which UI to show.
+// POST /auth/sign-in returns a bearer token (AUTH_MODE=demo on the backend).
 
 export type Role = 'student' | 'advisor';
 
 export interface SignInRequest {
   role: Role;
-  /** Student ID (e.g. 2025-10473) or staff ID (e.g. ST-0217). */
+  /** Student ID (e.g. 99P0001) or staff ID (e.g. ST-0217). */
   account_id: string;
   password: string;
 }
@@ -31,8 +29,8 @@ export interface AuthAccount {
 }
 
 // ------------------------------------------------------------- student profile
-// TODO(backend): GPA, standing, level, display name and field training are not
-// in GET /student/summary yet.
+// GET /student/profile (404 until the first import). The SIS paste has no
+// standing and no in-progress courses, so those two are always null in real mode.
 
 export type AcademicStanding = 'NEW' | 'GOOD' | 'WARNING' | 'PROBATION';
 
@@ -57,7 +55,7 @@ export interface StudentProfileExtras {
 }
 
 // ------------------------------------------------------------- course history
-// TODO(backend): course history with grades per term.
+// GET /student/course-history, newest term first.
 
 export type CourseAttemptStatus = 'PASSED' | 'FAILED' | 'IN_PROGRESS' | 'WITHDRAWN';
 
@@ -66,8 +64,11 @@ export interface CourseAttempt {
   name_en: string;
   name_ar: string;
   credits: number;
+  /** Letter grade, `P`, or null when the grade sub-table was not pasted. */
   grade: string | null;
   status: CourseAttemptStatus;
+  /** Earlier attempts of the same course (e.g. an F before the pass). */
+  attempts?: Array<{ term: string; grade: string; status: 'PASSED' | 'FAILED' }>;
 }
 
 export interface CourseHistoryTerm {
@@ -79,9 +80,17 @@ export interface CourseHistoryTerm {
 }
 
 // ------------------------------------------------------------- import record
-// TODO(backend): import of the pasted university record.
+// POST /student/record/preview then /student/record/confirm with the same text.
 
-export type ImportIssue = 'UNKNOWN_CODE' | 'MISSING_GRADE' | 'DUPLICATE';
+export type ImportIssue =
+  | 'UNKNOWN_CODE'
+  | 'DUPLICATE'
+  | 'BYLAW_MISMATCH'
+  | 'MALFORMED_ROW'
+  | 'ORPHAN_ATTEMPT'
+  | 'UNKNOWN_GRADE'
+  /** Info only: the row has no grade sub-table and is still imported. */
+  | 'MISSING_GRADE';
 
 export interface ImportPreviewRow {
   line: number;
@@ -91,17 +100,44 @@ export interface ImportPreviewRow {
   grade: string | null;
   credits: number | null;
   issue: ImportIssue | null;
+  severity?: 'info' | 'warning' | 'error' | null;
+  attempts_count?: number;
+}
+
+export interface ImportProfile {
+  name: string | null;
+  name_ar: string | null;
+  university_id: string;
+  plan: { bylaw: string; program: string; regulation: string; program_code: string };
+  level: string | null;
+  cumulative_gpa: number | null;
+  cumulative_gpa_hours: number | null;
+  training_weeks_approved: number | null;
+}
+
+export interface ImportTerm {
+  term: string;
+  study_year: string;
+  level: string;
+  term_gpa: number;
+  term_hours: number;
+  cumulative_gpa: number;
+  passed_hours: number;
 }
 
 export interface ImportPreview {
   rows: ImportPreviewRow[];
   terms_found: number;
+  /** Rows with an issue, not counting info-only MISSING_GRADE. */
   issues_count: number;
+  history_coverage: 'COMPLETE' | 'PARTIAL';
+  profile: ImportProfile;
+  terms: ImportTerm[];
 }
 
 // ------------------------------------------------------------- advisor review cases
-// TODO(backend): review cases. A case carries a short summary of ONE flagged
-// reply, never the conversation.
+// A case carries ONE flagged reply, copied server-side from the stored chat turn,
+// never the conversation.
 
 export type ReviewCaseStatus = 'SENT' | 'IN_REVIEW' | 'REVIEWED';
 
@@ -146,14 +182,13 @@ export interface ReviewCase {
   advisor_reply: { text: string; sent_at: string; advisor_name: string } | null;
 }
 
-/** What the student sends. The snapshot is filled in on the server side. */
+/**
+ * What the student sends: which answer to flag and an optional note. The server
+ * copies the question, answer, results and citations from that stored turn.
+ */
 export interface CreateReviewCaseRequest {
-  issue: string;
-  assistant_answer: string;
-  answer_language: ChatLanguage | null;
-  review_reasons: string[];
-  results: CaseResultItem[];
-  citations: RenderedCitation[];
+  session_id: string;
+  turn_index: number;
   student_note: string | null;
 }
 

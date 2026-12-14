@@ -1,12 +1,13 @@
 import { useId, useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
-import type { RenderedCitation, ReviewCase } from '../../api';
+import { isApiError, type ReviewCase } from '../../api';
 import { TONES } from '../../components/chat';
 import type { AskAdvisorState } from '../../components/cases';
 import { Screen, SCREEN_ICONS } from '../../components/screen';
 import { Glyph, initialsOf } from '../../components/shell';
 import { createReviewCase, useAssignedAdvisor } from '../../data';
 import { useI18n } from '../../i18n/I18nProvider';
+import { caseLabel } from '../../lib/format';
 import { kindLabelKey, kindTone, sourceName, uniqueCitations } from '../../lib/answer';
 
 /** Full-screen "Ask my advisor": one send path, reached from a chat answer. */
@@ -18,11 +19,11 @@ export function AskAdvisorPage() {
   const noteId = useId();
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState(false);
+  const [error, setError] = useState<false | 'ask.error' | 'ask.errDup' | 'ask.errGone'>(false);
   const [sent, setSent] = useState<ReviewCase | null>(null);
 
   if (!state) return <Navigate to="/cases" replace />;
-  const { question, answer, language, verdicts, citations } = state;
+  const { question, verdicts, citations } = state;
   const name = advisor.data?.name ?? t('mc.advGeneric');
   const sources = uniqueCitations(citations);
 
@@ -31,17 +32,14 @@ export function AskAdvisorPage() {
     setError(false);
     try {
       const created = await createReviewCase({
-        issue: question,
-        assistant_answer: answer,
-        answer_language: language,
-        review_reasons: [...new Set(verdicts.flatMap((v) => v.uncertainty))],
-        results: verdicts.map((v) => ({ kind: v.kind, headline: v.headline })),
-        citations: uniqueCitations(citations) as RenderedCitation[],
+        session_id: state.session_id,
+        turn_index: state.turn_index,
         student_note: note.trim() || null,
       });
       setSent(created);
-    } catch {
-      setError(true);
+    } catch (err) {
+      const status = isApiError(err) ? err.status : 0;
+      setError(status === 409 ? 'ask.errDup' : status === 404 ? 'ask.errGone' : 'ask.error');
     } finally {
       setBusy(false);
     }
@@ -87,7 +85,7 @@ export function AskAdvisorPage() {
           </span>
           <h2 id="a-ok">{t('ask.okT', { name })}</h2>
           <p>{t('ask.okP')}</p>
-          <span className="k-reg"><span dir="ltr">{t('ask.caseId', { id: sent.case_id })}</span></span>
+          <span className="k-reg"><span dir="ltr">{t('ask.caseId', { id: caseLabel(sent.case_id) })}</span></span>
           <div className="flex flex-wrap gap-2.5">
             <Link className="k-btn" to="/cases" replace>{t('ask.toCases')}</Link>
             <Link className="k-btn2" to="/">{t('ask.toHome')}</Link>
@@ -141,7 +139,7 @@ export function AskAdvisorPage() {
         {error && (
           <div role="alert" className="i-match" style={{ color: '#A62D24', background: '#FBEDEB', borderColor: '#E9BDB7' }}>
             <span style={{ display: 'inline-flex', color: '#C0362C', marginTop: 2 }}><Glyph d={SCREEN_ICONS.warn} size={16} stroke={2} /></span>
-            <span>{t('ask.error')}</span>
+            <span>{t(error)}</span>
           </div>
         )}
         <div className="flex flex-wrap gap-2.5">

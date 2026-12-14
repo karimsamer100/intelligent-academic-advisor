@@ -114,7 +114,9 @@ export const mockBackend: BackendApi = {
         provenance_attached: answer.verdicts.length > 0,
       });
       session.updated_at = now;
-      return structuredClone({ ...answer, session_id: session.session_id, turn_index: turnIndex });
+      const response = { ...answer, session_id: session.session_id, turn_index: turnIndex };
+      mockState.responses.set(`${session.session_id}:${turnIndex}`, structuredClone(response));
+      return structuredClone(response);
     } finally {
       if (key) mockState.busy.delete(key);
     }
