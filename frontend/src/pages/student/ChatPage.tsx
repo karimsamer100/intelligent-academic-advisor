@@ -1,15 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useLocation, useNavigate, useParams } from 'react-router-dom';
-import { api, isApiError, type ChatResponse, type SessionTurnItem } from '../../api';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { isApiError, type ChatResponse, type SessionTurnItem } from '../../api';
+import { getSession, sendChat } from '../../data';
 import { AskAdvisorReview } from '../../components/cases';
-import { AssistantMessage, Composer, UserMessage, WaitingIndicator } from '../../components/chat';
+import { AssistantMessage, Composer, FullNotice, UserMessage, WaitingIndicator } from '../../components/chat';
+import { Glyph, LangButton } from '../../components/shell';
 import { useStudentData } from '../../components/StudentLayout';
-import { Alert, Button, Disclaimer, ErrorBlock, Icon, LoadingBlock } from '../../components/ui';
-import { StandingLabel } from '../../components/cases';
+import { Alert, Button, ErrorBlock, Icon, LoadingBlock } from '../../components/ui';
+import { Logo } from '../../components/Logo';
+import { OverviewHome } from './OverviewHome';
 import { useI18n } from '../../i18n/I18nProvider';
 import type { MessageKey } from '../../i18n/en';
 import { looseCitations } from '../../lib/answer';
-import { errorKey, num, regulationYear } from '../../lib/format';
+import { errorKey } from '../../lib/format';
 
 /** One exchange on screen: a live reply (full ChatResponse) or a stored history turn. */
 type DisplayTurn =
@@ -46,84 +49,6 @@ function bannerFor(error: unknown, message: string): Banner {
   return { key, tone: 'danger', retry: message };
 }
 
-function EmptyHome({ onAsk, busy }: { onAsk: (q: string) => void; busy: boolean }) {
-  const { t, fmtNumber } = useI18n();
-  const { summary, summaryError, reloadSummary, extras } = useStudentData();
-  const suggestions: MessageKey[] = ['home.s1', 'home.s2', 'home.s3', 'home.s4'];
-  return (
-    <div className="space-y-6">
-      <h1 className="text-[28px] font-semibold leading-tight tracking-tight sm:text-[32px]">
-        {extras ? t('home.greeting', { name: extras.first_name }) : t('home.greetingNoName')}
-      </h1>
-      {summaryError ? (
-        <ErrorBlock error={summaryError} onRetry={reloadSummary} />
-      ) : (
-        summary && (
-          <section className="card p-4" aria-labelledby="snap-h">
-            <h2 id="snap-h" className="mb-3 text-[13px] font-semibold uppercase tracking-wide text-muted">
-              {t('home.snapshot')}
-            </h2>
-            <dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
-              <div>
-                <dt className="text-muted">{t('home.regulation')}</dt>
-                <dd className="text-lg font-semibold">{regulationYear(summary.regulation)}</dd>
-              </div>
-              <div>
-                <dt className="text-muted">{t('home.credits')}</dt>
-                <dd className="text-lg font-semibold">
-                  {t('home.creditsValue', { done: num(summary.credits.completed, fmtNumber), total: num(summary.credits.required, fmtNumber) })}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-muted">{t('home.gpa')}</dt>
-                <dd className="text-lg font-semibold">{num(extras?.gpa, (v) => fmtNumber(v, 2))}</dd>
-              </div>
-              <div>
-                <dt className="text-muted">{t('home.standing')}</dt>
-                <dd className="text-lg font-semibold">
-                  <StandingLabel standing={extras?.academic_standing ?? null} />
-                </dd>
-              </div>
-            </dl>
-            {summary.current_courses.length > 0 && (
-              <p className="mt-3 text-sm text-muted">
-                {t('home.inProgress')}:{' '}
-                {summary.current_courses.map((c, i) => (
-                  <span key={c}>
-                    {i > 0 && ' · '}
-                    <span className="code text-ink">{c}</span>
-                  </span>
-                ))}
-              </p>
-            )}
-            <p dir="auto" className="mt-3 border-t border-line pt-2.5 text-[12px] text-muted text-start">{summary.notice}</p>
-          </section>
-        )
-      )}
-      <section aria-labelledby="sugg-h">
-        <h2 id="sugg-h" className="mb-2 text-sm font-medium text-muted">
-          {t('home.suggestions')}
-        </h2>
-        <ul className="grid gap-2 sm:grid-cols-2">
-          {suggestions.map((key) => (
-            <li key={key}>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => onAsk(t(key))}
-                dir="auto"
-                className="card h-full w-full px-4 py-3 text-start text-[15px] hover:border-primary disabled:opacity-60"
-              >
-                {t(key)}
-              </button>
-            </li>
-          ))}
-        </ul>
-      </section>
-    </div>
-  );
-}
-
 export function ChatPage() {
   const { t } = useI18n();
   const { sessionId } = useParams();
@@ -141,6 +66,8 @@ export function ChatPage() {
   const [locked, setLocked] = useState(false);
   const [draft, setDraft] = useState('');
   const [loadTick, setLoadTick] = useState(0);
+  const [leaving, setLeaving] = useState(false);
+  const [settle, setSettle] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
   const inFlight = useRef(false);
 
@@ -156,6 +83,7 @@ export function ChatPage() {
     if (!sessionId) {
       setTitle('');
       setTurns([]);
+      setSettle(false);
       return;
     }
     const cached = liveCache.get(sessionId);
@@ -167,8 +95,7 @@ export function ChatPage() {
     let alive = true;
     setLoading(true);
     setTurns([]);
-    api
-      .getSession(sessionId)
+    getSession(sessionId)
       .then((detail) => {
         if (!alive) return;
         setTitle(detail.title);
@@ -200,11 +127,18 @@ export function ChatPage() {
       // One request at a time per conversation.
       if (inFlight.current || locked) return;
       inFlight.current = true;
-      setPending(message);
-      setBanner(null);
-      setDraft('');
       try {
-        const response = await api.sendChat(sessionId ? { session_id: sessionId, message } : { message });
+        // Home → chat: the home view leaves first, then the conversation settles in.
+        if (!sessionId && turns.length === 0) {
+          setLeaving(true);
+          await new Promise((resolve) => window.setTimeout(resolve, 340));
+          setLeaving(false);
+          setSettle(true);
+        }
+        setPending(message);
+        setBanner(null);
+        setDraft('');
+        const response = await sendChat(sessionId ? { session_id: sessionId, message } : { message });
         const turn: DisplayTurn = { kind: 'live', key: `l${response.session_id}-${response.turn_index}`, question: message, response };
         setTurns((prev) => {
           const next = [...prev, turn];
@@ -229,86 +163,112 @@ export function ChatPage() {
         setBanner(bannerFor(err, message));
       } finally {
         inFlight.current = false;
+        setLeaving(false);
         setPending(null);
       }
     },
-    [locked, navigate, reloadSessions, sessionId, title],
+    [locked, navigate, reloadSessions, sessionId, title, turns.length],
   );
 
   const busy = pending !== null;
-  const showEmpty = !sessionId && turns.length === 0 && !busy;
+  const showHome = !sessionId && turns.length === 0 && !busy;
+  const inChat = !showHome;
+  const newChat = () => navigate('/', { state: { fresh: Date.now(), restore: draft } satisfies LocationState });
 
   return (
-    <div className="flex min-h-full flex-1 flex-col">
-      <div className="mx-auto w-full max-w-3xl flex-1 px-4 pb-4 pt-6 sm:px-6 sm:pt-10">
-        {sessionId && title && (
-          <h1 dir="auto" className="mb-5 truncate text-start text-lg font-semibold">
-            {title}
-          </h1>
-        )}
-        {showEmpty && <EmptyHome onAsk={send} busy={busy} />}
-        {loading && <LoadingBlock />}
-        {loadError != null && <ErrorBlock error={loadError} onRetry={() => setLoadTick((n) => n + 1)} />}
+    <div className="flex min-h-0 flex-1 flex-col">
+      {inChat ? (
+        <header className="o2-top sticky top-0 z-20">
+          <Link to="/" state={{ fresh: Date.now() }} className="o2-ib">
+            <span className="o2-flip inline-flex"><Glyph d="M15 6l-6 6 6 6" size={18} stroke={2} /></span>
+            <span>{t('nav.overview')}</span>
+          </Link>
+          <span dir="auto" className="ttl text-start">{title || (turns[0]?.kind === 'live' ? turns[0].question : '')}</span>
+          <button type="button" className="o2-ib" style={{ border: '1px solid #D2D7E3' }} onClick={() => navigate('/', { state: { fresh: Date.now() } satisfies LocationState })}>
+            <Glyph d="M12 5v14M5 12h14" size={16} stroke={2} />
+            <span>{t('nav.newChat')}</span>
+          </button>
+        </header>
+      ) : (
+        <div className="lg:hidden">
+          <header className="o2-top">
+            <Logo variant="light" size={30} />
+            <span className="ttl">{t('app.name')}</span>
+            <LangButton className="o2-ib" />
+          </header>
+        </div>
+      )}
 
-        <div className="space-y-5" aria-live="polite">
-          {turns.map((item) => {
-            if (item.kind === 'live') {
-              const r = item.response;
-              const citations = r.verdicts.flatMap((v) => v.citations);
+      <div className={`aa-scroll flex-1${showHome ? ' aa-pat' : ''}`}>
+        {showHome && (
+          <div className={leaving ? 'aa-leave' : ''}>
+            <OverviewHome onAsk={send} busy={busy || leaving} />
+          </div>
+        )}
+        {inChat && (
+          <div className="o2-chat px-4 pb-5 pt-[18px] lg:px-8 lg:pb-6 lg:pt-7" role="log" aria-live="polite" aria-label={t('chat.convLabel')}>
+            {loading && <LoadingBlock />}
+            {loadError != null && <ErrorBlock error={loadError} onRetry={() => setLoadTick((n) => n + 1)} />}
+            {turns.map((item) => {
+              if (item.kind === 'live') {
+                const r = item.response;
+                const citations = r.verdicts.flatMap((v) => v.citations);
+                return (
+                  <div key={item.key} className="contents">
+                    <UserMessage text={item.question} />
+                    <AssistantMessage
+                      answer={r.answer}
+                      language={r.language}
+                      turnStatus={r.turn_status}
+                      requiresReview={r.requires_human_review}
+                      grounding={r.grounding_status}
+                      verdicts={r.verdicts}
+                      citations={citations}
+                      onRetry={() => send(item.question)}
+                      retryDisabled={busy || locked}
+                      footer={
+                        r.turn_status === 'completed' && r.requires_human_review ? (
+                          <AskAdvisorReview question={item.question} answer={r.answer} language={r.language} verdicts={r.verdicts} citations={citations} />
+                        ) : null
+                      }
+                    />
+                  </div>
+                );
+              }
+              const h = item.turn;
+              const citations = looseCitations(h.citations);
               return (
-                <div key={item.key} className="space-y-3">
-                  <UserMessage text={item.question} />
+                <div key={item.key} className="contents">
+                  <UserMessage text={h.user_message} />
                   <AssistantMessage
-                    answer={r.answer}
-                    language={r.language}
-                    turnStatus={r.turn_status}
-                    requiresReview={r.requires_human_review}
-                    grounding={r.grounding_status}
-                    verdicts={r.verdicts}
+                    answer={h.assistant_answer}
+                    language={null}
+                    requiresReview={h.requires_human_review}
                     citations={citations}
-                    onRetry={() => send(item.question)}
-                    retryDisabled={busy || locked}
                     footer={
-                      r.turn_status === 'completed' && r.requires_human_review ? (
-                        <AskAdvisorReview question={item.question} answer={r.answer} language={r.language} verdicts={r.verdicts} citations={citations} />
+                      h.requires_human_review ? (
+                        <AskAdvisorReview question={h.user_message} answer={h.assistant_answer} language={null} citations={citations} />
                       ) : null
                     }
                   />
                 </div>
               );
-            }
-            const h = item.turn;
-            const citations = looseCitations(h.citations);
-            return (
-              <div key={item.key} className="space-y-3">
-                <UserMessage text={h.user_message} />
-                <AssistantMessage
-                  answer={h.assistant_answer}
-                  language={null}
-                  requiresReview={h.requires_human_review}
-                  citations={citations}
-                  footer={
-                    h.requires_human_review ? (
-                      <AskAdvisorReview question={h.user_message} answer={h.assistant_answer} language={null} citations={citations} />
-                    ) : null
-                  }
-                />
+            })}
+            {pending !== null && (
+              <div className="contents">
+                <UserMessage text={pending} />
+                <WaitingIndicator question={pending} />
               </div>
-            );
-          })}
-          {pending !== null && (
-            <div className="space-y-3">
-              <UserMessage text={pending} />
-              <WaitingIndicator />
-            </div>
-          )}
-        </div>
-        <div ref={bottomRef} />
+            )}
+            {locked && <FullNotice onNewChat={newChat} />}
+            <div ref={bottomRef} />
+          </div>
+        )}
       </div>
 
-      <div className="sticky bottom-0 z-10 bg-gradient-to-t from-canvas via-canvas to-canvas/0 pt-4">
-        <div className="mx-auto w-full max-w-3xl space-y-2.5 px-4 pb-4 sm:px-6">
-          {banner && (
+      <div className={`o2-dock${showHome ? ' aa-pat' : ''} sticky bottom-[66px] z-10 px-3 pb-2.5 pt-2 lg:bottom-0 lg:px-10 lg:pb-3.5 lg:pt-3${settle && inChat ? ' aa-settle' : ''}`}>
+        {banner && !(locked && banner.newChat) && (
+          <div className="mx-auto mb-2.5 max-w-[1000px]">
             <Alert
               tone={banner.tone}
               actions={
@@ -320,7 +280,7 @@ export function ChatPage() {
                     </Button>
                   )}
                   {banner.newChat && (
-                    <Button size="sm" onClick={() => navigate('/', { state: { fresh: Date.now(), restore: draft } satisfies LocationState })}>
+                    <Button size="sm" onClick={newChat}>
                       <Icon name="plus" size={16} />
                       {t('err.newChat')}
                     </Button>
@@ -333,10 +293,10 @@ export function ChatPage() {
             >
               {t(banner.key)}
             </Alert>
-          )}
-          <Composer value={draft} onChange={setDraft} onSend={send} busy={busy} disabled={locked} autoFocus={!sessionId} />
-          <Disclaimer className="text-center" />
-        </div>
+          </div>
+        )}
+        <Composer value={draft} onChange={setDraft} onSend={send} busy={busy} disabled={locked} autoFocus={!sessionId} followUp={inChat} />
+        <p className="o2-guide">{t('app.disclaimer')}</p>
       </div>
     </div>
   );

@@ -1,129 +1,203 @@
 import { Link } from 'react-router-dom';
-import { PageShell, useStudentData } from '../../components/StudentLayout';
-import { Alert, ErrorBlock, Icon, LoadingBlock, PageHeader } from '../../components/ui';
+import { EmptyCard, SCREEN_ICONS, Screen } from '../../components/screen';
+import { Glyph } from '../../components/shell';
+import { useStudentData } from '../../components/StudentLayout';
+import { ErrorBlock } from '../../components/ui';
+import { useDegreeRequirements } from '../../data';
 import { useI18n } from '../../i18n/I18nProvider';
 import { num, programName, regulationYear } from '../../lib/format';
+import { trainingCaption } from '../../lib/training';
 
-function CourseCodes({ codes }: { codes: string[] }) {
+const STEP_ICONS = [SCREEN_ICONS.plan, SCREEN_ICONS.clock, SCREEN_ICONS.flag];
+
+function Skeleton() {
   const { t } = useI18n();
-  if (!codes.length) return <p className="text-sm text-muted">{t('progress.noCourses')}</p>;
   return (
-    <ul className="flex flex-wrap gap-1.5">
-      {codes.map((c) => (
-        <li key={c} className="code rounded-md border border-line bg-subtle px-2 py-0.5">
-          {c}
-        </li>
-      ))}
-    </ul>
+    <>
+      <div role="status" aria-label={t('dp.loading')} className="k-card k-pad flex flex-col gap-3.5">
+        <span className="k-sk aa-skel" style={{ width: 140, height: 13 }} />
+        <span className="k-sk aa-skel" style={{ width: 220, height: 36 }} />
+        <span className="k-sk aa-skel" style={{ width: '100%', height: 10 }} />
+      </div>
+      <div className="k-card">
+        {['60%', '45%', '70%', '50%'].map((w) => (
+          <div key={w} className="g-grp">
+            <span className="k-sk aa-skel" style={{ width: w, height: 14 }} />
+            <span className="k-sk aa-skel" style={{ width: 60, height: 14 }} />
+            <span className="k-sk aa-skel bar" style={{ height: 6 }} />
+          </div>
+        ))}
+      </div>
+      <p className="k-guide text-center">{t('dp.loading')}</p>
+    </>
   );
 }
 
 export function ProgressPage() {
-  const { t, fmtNumber, locale } = useI18n();
+  const { t, locale, fmtNumber } = useI18n();
   const { summary, summaryError, reloadSummary, extras } = useStudentData();
+  const req = useDegreeRequirements(locale);
 
-  if (summaryError) return <PageShell><ErrorBlock error={summaryError} onRetry={reloadSummary} /></PageShell>;
-  if (!summary) return <PageShell><LoadingBlock /></PageShell>;
+  if (summaryError)
+    return (
+      <Screen title={t('dp.title')}>
+        <ErrorBlock error={summaryError} onRetry={reloadSummary} />
+      </Screen>
+    );
+  if (!summary)
+    return (
+      <Screen title={t('dp.title')}>
+        <Skeleton />
+      </Screen>
+    );
 
+  const reg = regulationYear(summary.regulation);
   const { credits, degree_audit: audit } = summary;
-  const pct = credits.completed !== null && credits.required ? Math.min(100, (credits.completed / credits.required) * 100) : null;
-  const auditUnavailable = audit.satisfied_requirements_count === null && audit.total_requirements_count === null;
+  const required = credits.required;
+  const earned = credits.completed;
+  const inProg = extras?.credits_in_progress ?? null;
+  const pct = (v: number | null) => (v !== null && required ? Math.min(100, (v / required) * 100) : 0);
+  const notStarted = required !== null && earned !== null ? Math.max(0, required - earned - (inProg ?? 0)) : null;
   const training = extras?.field_training;
+  const weeksDone = training?.weeks_completed ?? null;
+  const weeksTotal = training?.weeks_required ?? null;
+  const sub = t('dp.sub', { program: programName(summary.program, locale), reg });
+  const empty = earned === null && summary.passed_courses_count === 0;
+
+  const side = (
+    <>
+      <h2 className="k-sec">{t('dp.nextT')}</h2>
+      {req.data ? (
+        <ul className="g-next">
+          {req.data.nextSteps.map((n, i) => (
+            <li key={n.title}>
+              <span className="ic"><Glyph d={STEP_ICONS[i % STEP_ICONS.length]} size={18} /></span>
+              <div>
+                <strong>{n.title}</strong>
+                <p>{n.text}</p>
+              </div>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="k-small k-muted">{t('dp.nextUnavailable')}</p>
+      )}
+      <div className="flex flex-col gap-2">
+        <Link className="k-btn" to="/plan">{t('dp.planCta')}</Link>
+        <Link className="k-btn2" to="/" state={{ fresh: Date.now(), ask: t('progress.askQuestion') }}>{t('dp.askCta')}</Link>
+      </div>
+      <p className="k-guide">{t('app.disclaimer')}</p>
+    </>
+  );
+
+  if (empty)
+    return (
+      <Screen title={t('dp.title')} sub={sub}>
+        <EmptyCard glyph={SCREEN_ICONS.download} title={t('dp.emptyT')} text={t('dp.emptyP')} cta={t('dp.emptyCta')} to="/import" />
+      </Screen>
+    );
 
   return (
-    <PageShell>
-      <PageHeader
-        title={t('progress.title')}
-        subtitle={t('progress.subtitle', { program: programName(summary.program, locale), regulation: regulationYear(summary.regulation) })}
-        actions={
-          <Link to="/" state={{ fresh: Date.now(), ask: t('progress.askQuestion') }} className="inline-flex items-center gap-2 rounded-[10px] border border-line bg-surface px-4 py-2.5 font-medium hover:border-primary">
-            {t('progress.ask')}
-            <Icon name="arrow" size={16} className="rtl:-scale-x-100" />
-          </Link>
-        }
-      />
-
-      <div className="space-y-5">
-        <section className="card p-5" aria-labelledby="cr-h">
-          <h2 id="cr-h" className="font-semibold">{t('progress.credits')}</h2>
-          <div className="mt-4 h-3 overflow-hidden rounded-full bg-subtle" role="img" aria-label={pct === null ? t('common.unavailable') : `${Math.round(pct)}%`}>
-            {pct !== null && <div className="h-full rounded-full bg-primary" style={{ width: `${pct}%` }} />}
+    <Screen title={t('dp.title')} sub={sub} side={side}>
+      <section className="k-card" aria-labelledby="g-cr">
+        <div className="k-pad flex flex-col gap-3">
+          <p className="k-lab" id="g-cr">{t('dp.credits')}</p>
+          <div className="k-big">
+            <strong className="k-n">{num(earned, fmtNumber)}</strong>
+            <span>{t('dp.ofTotal', { total: num(required, fmtNumber) })}</span>
           </div>
-          <dl className="mt-4 grid grid-cols-3 gap-3">
-            {(['completed', 'required', 'remaining'] as const).map((k) => (
-              <div key={k}>
-                <dt className="text-sm text-muted">{t(`progress.${k}`)}</dt>
-                <dd className="text-2xl font-semibold">{num(credits[k], fmtNumber)}</dd>
-              </div>
-            ))}
-          </dl>
-          <p className="mt-3 text-[13px] text-muted">{t('progress.calcNote')}</p>
-        </section>
+          <div
+            className="k-bar"
+            role="img"
+            aria-label={
+              earned !== null && required !== null
+                ? inProg !== null
+                  ? t('home.barLabelProg', { done: fmtNumber(earned), total: fmtNumber(required), prog: fmtNumber(inProg) })
+                  : t('home.barLabel', { done: fmtNumber(earned), total: fmtNumber(required) })
+                : t('common.unavailable')
+            }
+          >
+            <i className="e" style={{ width: `${pct(earned)}%` }} />
+            <i className="p" style={{ width: `${pct(inProg)}%` }} />
+          </div>
+          <div className="k-leg">
+            <span><i style={{ background: '#5A3B66' }} />{t('dp.lEarned', { n: num(earned, fmtNumber) })}</span>
+            <span><i style={{ background: '#D6C7DD' }} />{t('dp.lTerm', { n: num(inProg, fmtNumber) })}</span>
+            <span><i style={{ background: '#E3E6EE', boxShadow: 'inset 0 0 0 1px #D2D7E3' }} />{t('dp.lLeft', { n: num(notStarted, fmtNumber) })}</span>
+          </div>
+          <p className="k-why">{t('progress.calcNote')}</p>
+        </div>
+      </section>
 
-        <section className="card p-5" aria-labelledby="au-h">
-          <h2 id="au-h" className="font-semibold">{t('progress.audit')}</h2>
-          {auditUnavailable && (
-            <div className="mt-3">
-              <Alert tone="review">{t('progress.unavailable')}</Alert>
+      <section className="k-card" aria-labelledby="g-req">
+        <div className="k-ch">
+          <h2 id="g-req">{t('dp.reqT')}</h2>
+          <span className="sp" />
+          <small>{t('dp.reqHint', { reg })}</small>
+        </div>
+        {req.data ? (
+          req.data.groups.map((g) => (
+            <div key={g.id} className="g-grp">
+              <span className="nm">{g.name}</span>
+              <span className="ct">
+                <strong style={{ fontWeight: 600 }}>{fmtNumber(g.earned)}</strong> <span className="k-muted">{t('common.of', { a: '', b: fmtNumber(g.required) }).trim()}</span>
+              </span>
+              <div
+                className="k-bar thin bar"
+                role="img"
+                aria-label={`${t('dp.lEarned', { n: fmtNumber(g.earned) })}, ${t('dp.lTerm', { n: fmtNumber(g.inProgress) })}, ${fmtNumber(g.required)}`}
+              >
+                <i className="e" style={{ width: `${g.required ? (g.earned / g.required) * 100 : 0}%` }} />
+                <i className="p" style={{ width: `${g.required ? (g.inProgress / g.required) * 100 : 0}%` }} />
+              </div>
+              <p className="note">{g.note}</p>
+              <details>
+                <summary>
+                  <span className="chev k-flip inline-flex"><Glyph d={SCREEN_ICONS.chev} size={14} stroke={2.4} /></span>
+                  <span>{t('dp.seeCourses')}</span>
+                </summary>
+                <ul className="g-cs">
+                  {g.courses.map((c) => (
+                    <li key={`${c.code}-${c.name}`}>
+                      <span>
+                        {c.name} <span dir="ltr" className="k-code">{c.code}</span>
+                      </span>
+                      <span style={{ fontWeight: 600, whiteSpace: 'nowrap', color: c.status === 'passed' ? '#18663F' : c.status === 'now' ? '#5A3B66' : '#5A657D' }}>
+                        {c.status === 'passed' ? `${t('dp.passed')} ${c.grade ?? ''}`.trim() : c.status === 'now' ? t('dp.now') : t('dp.notYet')}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            </div>
+          ))
+        ) : (
+          <div className="k-pad flex flex-col gap-3">
+            <p className="k-small" style={{ margin: 0, color: '#353B49' }}>
+              {t('progress.requirements')}:{' '}
+              <strong>{t('common.of', { a: num(audit.satisfied_requirements_count, fmtNumber), b: num(audit.total_requirements_count, fmtNumber) })}</strong>
+            </p>
+            <p className="k-why">{t('dp.reqUnavailable')}</p>
+          </div>
+        )}
+      </section>
+
+      {training && (
+        <section className="k-card k-pad flex flex-col gap-2.5" aria-labelledby="g-ft">
+          <div className="flex flex-wrap items-baseline gap-2.5">
+            <h2 className="k-sec" id="g-ft">{t('dp.ftT')}</h2>
+            {weeksDone !== null && weeksTotal !== null && <span className="k-muted k-small">{t('dp.ftOf', { done: fmtNumber(weeksDone), total: fmtNumber(weeksTotal) })}</span>}
+          </div>
+          {weeksTotal !== null && weeksTotal > 0 && (
+            <div className="g-weeks" role="img" aria-label={t('home.weeksLabel', { done: num(weeksDone, fmtNumber), total: fmtNumber(weeksTotal) })}>
+              {Array.from({ length: Math.min(weeksTotal, 16) }, (_, i) => (
+                <i key={i} style={i < (weeksDone ?? 0) ? { background: '#5A3B66', borderColor: '#5A3B66' } : { background: '#FFFFFF', borderColor: '#BBC3D5' }} />
+              ))}
             </div>
           )}
-          <dl className="mt-4 grid gap-3 sm:grid-cols-3">
-            <div>
-              <dt className="text-sm text-muted">{t('progress.requirements')}</dt>
-              <dd className="text-2xl font-semibold">
-                {t('common.of', { a: num(audit.satisfied_requirements_count, fmtNumber), b: num(audit.total_requirements_count, fmtNumber) })}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-sm text-muted">{t('progress.auditStatus')}</dt>
-              <dd className="code mt-1 inline-block rounded-md bg-subtle px-2 py-0.5">{audit.status ?? '—'}</dd>
-            </div>
-            <div>
-              <dt className="text-sm text-muted">{t('progress.setStatus')}</dt>
-              <dd className="code mt-1 inline-block rounded-md bg-subtle px-2 py-0.5">{audit.requirement_set_status ?? '—'}</dd>
-            </div>
-          </dl>
+          <p className="k-why" style={{ fontSize: 13.5, color: '#353B49' }}>{trainingCaption(t, fmtNumber, training, earned)}</p>
         </section>
-
-        {training && (
-          <section className="card p-5" aria-labelledby="ft-h">
-            <h2 id="ft-h" className="font-semibold">{t('progress.training')}</h2>
-            <p className="mt-2">
-              {training.status === 'LOCKED' && training.opens_at_credits !== null
-                ? t('progress.trainingLocked', {
-                    n: fmtNumber(training.opens_at_credits),
-                    away: num(credits.completed === null ? null : Math.max(0, training.opens_at_credits - credits.completed), fmtNumber),
-                  })
-                : training.status === 'OPEN'
-                  ? t('progress.trainingOpen')
-                  : training.status === 'IN_PROGRESS'
-                    ? t('progress.trainingProgress', { done: num(training.weeks_completed, fmtNumber), total: num(training.weeks_required, fmtNumber) })
-                    : training.status === 'DONE'
-                      ? t('progress.trainingDone')
-                      : t('common.unavailable')}
-            </p>
-            <Link to="/" state={{ fresh: Date.now(), ask: t('progress.trainingQuestion') }} className="mt-3 inline-flex items-center gap-1 text-sm font-medium underline underline-offset-4">
-              {t('progress.trainingAsk')}
-              <Icon name="arrow" size={14} className="rtl:-scale-x-100" />
-            </Link>
-          </section>
-        )}
-
-        <div className="grid gap-5 md:grid-cols-2">
-          <section className="card p-5" aria-labelledby="cur-h">
-            <h2 id="cur-h" className="mb-3 font-semibold">{t('progress.current')}</h2>
-            <CourseCodes codes={summary.current_courses} />
-          </section>
-          <section className="card p-5" aria-labelledby="pas-h">
-            <h2 id="pas-h" className="mb-3 font-semibold">
-              {t('progress.passed')} <span className="font-normal text-muted">· {t('progress.passedCount', { n: fmtNumber(summary.passed_courses_count) })}</span>
-            </h2>
-            <CourseCodes codes={summary.passed_courses} />
-          </section>
-        </div>
-
-        <p dir="auto" className="text-[13px] text-muted text-start">{summary.notice}</p>
-      </div>
-    </PageShell>
+      )}
+    </Screen>
   );
 }

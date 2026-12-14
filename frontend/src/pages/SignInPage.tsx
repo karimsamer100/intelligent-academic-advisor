@@ -1,8 +1,10 @@
 import { useId, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
-import { ext, isApiError, type Role } from '../api';
+import { isApiError, type Role } from '../api';
+import { sampleAccounts } from '../data';
 import { homePathFor, useAuth } from '../auth/AuthProvider';
-import { Button, Disclaimer, Icon, LanguageToggle, Logo } from '../components/ui';
+import { Button, Disclaimer, Icon, LanguageToggle } from '../components/ui';
+import { Logo } from '../components/Logo';
 import { useI18n } from '../i18n/I18nProvider';
 
 /** Two-column frame shared by sign-in, welcome and import. */
@@ -17,7 +19,8 @@ export function AuthFrame({ children }: { children: ReactNode }) {
     <div className="flex min-h-screen flex-col lg:flex-row">
       <aside className="bg-primary text-white lg:flex lg:w-[44%] lg:flex-col lg:justify-between lg:p-14">
         <div className="flex items-center gap-3 p-4 lg:p-0">
-          <Logo inverted />
+          <span className="lg:hidden"><Logo variant="dark" size={30} cut="#223050" /></span>
+          <span className="max-lg:hidden"><Logo variant="dark" size={40} cut="#223050" /></span>
           <span>
             <span className="block font-semibold">{t('app.name')}</span>
             <span className="block text-[12px] text-white/70">{t('app.program')}</span>
@@ -28,7 +31,7 @@ export function AuthFrame({ children }: { children: ReactNode }) {
           <ol className="mt-10 max-w-md space-y-6">
             {points.map(([title, body], i) => (
               <li key={title} className="flex gap-4">
-                <span className="code mt-1 text-signal">0{i + 1}</span>
+                <span className="code mt-1 text-pink">0{i + 1}</span>
                 <span>
                   <span className="block font-semibold">{t(title)}</span>
                   <span className="block text-white/75">{t(body)}</span>
@@ -39,7 +42,7 @@ export function AuthFrame({ children }: { children: ReactNode }) {
         </div>
         <p className="hidden border-t border-white/15 pt-5 text-[13px] text-white/70 lg:block">{t('app.disclaimer')}</p>
       </aside>
-      <main className="flex flex-1 flex-col px-5 py-6 sm:px-10">
+      <main className="aa-pat flex flex-1 flex-col px-5 py-6 sm:px-10">
         <div className="flex justify-end">
           <LanguageToggle />
         </div>
@@ -101,7 +104,7 @@ export function SignInPage() {
                   setError(null);
                 }}
                 className={`flex items-center gap-2 rounded-xl border px-4 py-3 text-start font-medium ${
-                  role === r ? 'border-primary bg-surface ring-2 ring-primary' : 'border-line bg-surface text-muted hover:border-primary'
+                  role === r ? 'border-primary bg-surface shadow-[0_0_0_3px_#5A3B6633]' : 'border-line bg-surface text-muted hover:border-primary'
                 }`}
               >
                 <Icon name={r === 'student' ? 'user' : 'users'} />
@@ -152,13 +155,13 @@ export function SignInPage() {
 
       {/* TODO(backend): remove once real authentication exists. */}
       <section className="mt-8 rounded-xl border border-dashed border-ink/25 p-4" aria-labelledby="samples-h">
-        <h2 id="samples-h" className="text-sm font-semibold">{t('signin.samples')}</h2>
+        <h2 id="samples-h" className="flex items-center gap-2 text-sm font-semibold"><span aria-hidden="true" className="inline-block h-2 w-2 bg-plum" />{t('signin.samples')}</h2>
         <p className="text-[13px] text-muted">{t('signin.samplesNote')}</p>
         <ul className="mt-2.5 space-y-1.5">
-          {ext.sampleAccounts.map((a) => (
+          {sampleAccounts.map((a) => (
             <li key={a.account_id} className="flex items-center justify-between gap-3 text-sm">
-              <span>
-                <span className="code me-2 font-medium">{a.account_id}</span>
+              <span className="flex min-w-0 items-center gap-2">
+                <span dir="ltr" className="code font-medium">{a.account_id}</span>
                 <span className="text-muted">{a.label}</span>
               </span>
               <button

@@ -14,6 +14,8 @@ interface I18nValue {
   setLocale: (locale: Locale) => void;
   toggleLocale: () => void;
   t: (key: MessageKey, vars?: Vars) => string;
+  /** Same as t, in a given locale (an answer's labels follow the answer's language). */
+  tIn: (locale: Locale, key: MessageKey, vars?: Vars) => string;
   /** Locale-aware number (Latin digits in both languages, to match course codes). */
   fmtNumber: (value: number, digits?: number) => string;
   fmtDate: (iso: string, withTime?: boolean) => string;
@@ -47,13 +49,11 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     }
   }, [locale, dir]);
 
-  const t = useCallback(
-    (key: MessageKey, vars?: Vars) => {
-      const template = DICTS[locale][key] ?? en[key] ?? key;
-      return vars ? template.replace(/\{(\w+)\}/g, (_, name: string) => String(vars[name] ?? `{${name}}`)) : template;
-    },
-    [locale],
-  );
+  const tIn = useCallback((loc: Locale, key: MessageKey, vars?: Vars) => {
+    const template = DICTS[loc][key] ?? en[key] ?? key;
+    return vars ? template.replace(/\{(\w+)\}/g, (_, name: string) => String(vars[name] ?? `{${name}}`)) : template;
+  }, []);
+  const t = useCallback((key: MessageKey, vars?: Vars) => tIn(locale, key, vars), [locale, tIn]);
 
   const value = useMemo<I18nValue>(() => {
     const tag = locale === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB';
@@ -63,6 +63,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
       setLocale: setLocaleState,
       toggleLocale: () => setLocaleState((l) => (l === 'ar' ? 'en' : 'ar')),
       t,
+      tIn,
       fmtNumber: (value, digits = 0) =>
         new Intl.NumberFormat(tag, { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(value),
       fmtDate: (iso, withTime = false) => {
@@ -75,7 +76,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
         }).format(d);
       },
     };
-  }, [locale, dir, t]);
+  }, [locale, dir, t, tIn]);
 
   return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;
 }

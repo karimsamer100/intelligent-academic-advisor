@@ -1,11 +1,13 @@
 import { createContext, useContext, type ReactNode } from 'react';
-import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
-import { ext, type ReviewCase } from '../api';
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { type ReviewCase } from '../api';
+import { useAdvisorCases } from '../data';
 import { useAuth } from '../auth/AuthProvider';
-import { useAsync } from '../hooks/useAsync';
+import { Logo } from './Logo';
 import { useI18n } from '../i18n/I18nProvider';
 import type { MessageKey } from '../i18n/en';
-import { Icon, LanguageToggle, Logo, type IconName } from './ui';
+import { GLYPH, Glyph, initialsOf, LangButton } from './shell';
+import { Icon } from './ui';
 
 interface AdvisorData {
   cases: ReviewCase[] | undefined;
@@ -21,94 +23,103 @@ export function useAdvisorData(): AdvisorData {
   return ctx;
 }
 
-const NAV: Array<{ to: string; key: MessageKey; icon: IconName; end?: boolean }> = [
-  { to: '/advisor', key: 'adv.home', icon: 'home', end: true },
-  { to: '/advisor/students', key: 'adv.students', icon: 'users' },
-  { to: '/advisor/cases', key: 'adv.cases', icon: 'inbox' },
+const ITEMS: Array<{ to: string; key: MessageKey; glyph: keyof typeof GLYPH; end?: boolean; match?: (p: string) => boolean }> = [
+  { to: '/advisor', key: 'adv.queue', glyph: 'cases', end: false, match: (p) => p === '/advisor' || p.startsWith('/advisor/cases') },
+  { to: '/advisor/students', key: 'adv.students', glyph: 'record', match: (p) => p.startsWith('/advisor/students') },
 ];
 
-export function AdvisorLayout() {
-  const { t } = useI18n();
-  const { account, signOut } = useAuth();
-  const navigate = useNavigate();
-  // TODO(backend): advisor review cases.
-  const cases = useAsync(() => ext.listAdvisorCases());
-  const open = cases.data?.filter((c) => c.status !== 'REVIEWED').length ?? 0;
-
-  const nav = (
-    <nav aria-label={t('adv.workspace')}>
-      <ul className="flex gap-1 lg:flex-col lg:gap-0.5">
-        {NAV.map((item) => (
+function AdvisorNav({ open, vertical }: { open: number; vertical: boolean }) {
+  const { t, fmtNumber } = useI18n();
+  const { pathname } = useLocation();
+  return (
+    <ul className={vertical ? undefined : '!flex-row gap-1'}>
+      {ITEMS.map((item) => {
+        const on = item.match ? item.match(pathname) : false;
+        return (
           <li key={item.to}>
-            <NavLink
-              to={item.to}
-              end={item.end}
-              className={({ isActive }) =>
-                `flex items-center gap-2.5 whitespace-nowrap rounded-lg px-3 py-2 text-[15px] ${
-                  isActive ? 'bg-ink/[.07] font-semibold lg:shadow-[inset_3px_0_0_var(--color-signal)] rtl:lg:shadow-[inset_-3px_0_0_var(--color-signal)]' : 'text-ink/85 hover:bg-ink/5'
-                }`
-              }
-            >
-              <Icon name={item.icon} size={18} />
-              <span className="flex-1">{t(item.key)}</span>
-              {item.key === 'adv.cases' && open > 0 && (
-                <span className="rounded-full bg-primary px-2 text-[12px] font-semibold text-white">
-                  {open}
-                  <span className="sr-only"> {t('adv.filter.open')}</span>
+            <NavLink to={item.to} className={`n2-i${on ? ' on' : ''}`} aria-current={on ? 'page' : undefined}>
+              <Glyph d={GLYPH[item.glyph]} />
+              <span>{t(item.key)}</span>
+              {item.key === 'adv.queue' && open > 0 && (
+                <span className="n2-cnt" aria-label={t('adv.queueWaiting', { n: open })}>
+                  {fmtNumber(open)}
                 </span>
               )}
             </NavLink>
           </li>
-        ))}
-      </ul>
-    </nav>
+        );
+      })}
+    </ul>
   );
+}
+
+export function AdvisorLayout() {
+  const { t, locale } = useI18n();
+  const { account, signOut } = useAuth();
+  const navigate = useNavigate();
+  // TODO(backend): advisor review cases.
+  const cases = useAdvisorCases();
+  const open = cases.data?.filter((c) => c.status !== 'REVIEWED').length ?? 0;
+  const leave = async () => {
+    await signOut();
+    navigate('/sign-in');
+  };
 
   return (
     <AdvisorDataContext.Provider value={{ cases: cases.data, casesError: cases.error, reloadCases: cases.reload }}>
+      <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:start-2 focus:top-2 focus:z-50 focus:rounded focus:bg-surface focus:p-2">
+        {t('common.skip')}
+      </a>
       <div className="flex min-h-screen flex-col lg:flex-row">
-        <aside className="border-b border-line bg-surface lg:sticky lg:top-0 lg:flex lg:h-screen lg:w-[256px] lg:shrink-0 lg:flex-col lg:border-b-0 lg:border-e">
-          <div className="flex items-center justify-between gap-3 p-3 lg:block lg:p-4">
-            <Link to="/advisor" className="flex items-center gap-3">
-              <Logo />
-              <span>
-                <span className="block font-semibold leading-tight">{t('app.name')}</span>
-                <span className="block text-[12px] text-muted">{t('adv.workspace')}</span>
-              </span>
+        <aside className="hidden shrink-0 lg:sticky lg:top-0 lg:block lg:h-screen">
+          <nav className="n2" aria-label={t('adv.workspace')} lang={locale} style={{ lineHeight: locale === 'ar' ? 1.6 : 1.4 }}>
+            <Link to="/advisor" className="n2-brand">
+              <Logo variant="dark" size={30} />
+              <span>{t('app.name')}</span>
             </Link>
-            <div className="lg:hidden">
-              <LanguageToggle />
-            </div>
-          </div>
-          <div className="overflow-x-auto px-3 pb-2 lg:mt-4 lg:flex-1 lg:pb-0">{nav}</div>
-          <div className="hidden space-y-4 border-t border-line p-4 lg:block">
-            <p className="flex gap-2 text-[13px] text-muted">
-              <Icon name="lock" size={15} className="mt-0.5" />
-              {t('adv.privacy')}
-            </p>
-            <LanguageToggle />
-            <div className="flex items-center justify-between gap-2">
-              <span className="flex min-w-0 items-center gap-2">
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary text-[13px] font-semibold text-white" aria-hidden>
-                  {account?.display_name.replace(/^Dr\.\s*/, '').split(' ').map((p) => p[0]).join('').slice(0, 2)}
+            <AdvisorNav open={open} vertical />
+            <div className="n2-me">
+              <p className="flex gap-2 text-[12.5px] text-[#97A3BF]">
+                <Icon name="lock" size={15} className="mt-0.5" />
+                {t('adv.privacy')}
+              </p>
+              <div className="n2-who">
+                <span className="n2-av" aria-hidden="true">{initialsOf(account?.display_name)}</span>
+                <span className="min-w-0 flex-1">
+                  <strong className="truncate">{account?.display_name}</strong>
+                  <small>{t('adv.role')}</small>
                 </span>
-                <span className="truncate text-sm font-medium">{account?.display_name}</span>
-              </span>
-              <button
-                type="button"
-                onClick={async () => {
-                  await signOut();
-                  navigate('/sign-in');
-                }}
-                aria-label={t('common.signOut')}
-                title={t('common.signOut')}
-                className="rounded-md p-1.5 text-muted hover:bg-ink/5 hover:text-ink"
-              >
+                <button
+                  type="button"
+                  onClick={leave}
+                  aria-label={t('common.signOut')}
+                  title={t('common.signOut')}
+                  className="rounded-md p-1.5 text-[#97A3BF] hover:bg-[#1E2A48] hover:text-white"
+                >
+                  <Icon name="signout" className="rtl:-scale-x-100" />
+                </button>
+              </div>
+              <LangButton />
+            </div>
+          </nav>
+        </aside>
+        <header className="bg-[#162139] text-[#DFE3EB] lg:hidden">
+          <div className="flex items-center justify-between gap-3 p-3">
+            <Link to="/advisor" className="n2-brand !p-0 !pb-0">
+              <Logo variant="dark" size={30} />
+              <span>{t('app.name')}</span>
+            </Link>
+            <span className="flex items-center gap-1">
+              <LangButton className="n2-lang" />
+              <button type="button" onClick={leave} aria-label={t('common.signOut')} title={t('common.signOut')} className="rounded-md p-2 text-[#B5BED2] hover:bg-[#1E2A48] hover:text-white">
                 <Icon name="signout" className="rtl:-scale-x-100" />
               </button>
-            </div>
+            </span>
           </div>
-        </aside>
+          <nav className="n2 !h-auto !w-auto !px-3 !pb-3 !pt-0 [&_.n2-i.on::before]:hidden" aria-label={t('adv.workspace')}>
+            <AdvisorNav open={open} vertical={false} />
+          </nav>
+        </header>
         <main id="main" className="min-w-0 flex-1">
           <Outlet />
         </main>
@@ -117,6 +128,15 @@ export function AdvisorLayout() {
   );
 }
 
-export function AdvisorShell({ children }: { children: ReactNode }) {
-  return <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-8 sm:py-10">{children}</div>;
+/** Page frame for every advisor screen (v2 look). */
+export function AdvisorShell({ children, wide = false }: { children: ReactNode; wide?: boolean }) {
+  return (
+    <div className="k-body">
+      <div className="k-scroll">
+        <div className="k-in gap-3.5 px-4 pb-7 pt-[18px] lg:gap-[18px] lg:px-10 lg:pb-10 lg:pt-8" style={{ maxWidth: wide ? 1120 : 960 }}>
+          {children}
+        </div>
+      </div>
+    </div>
+  );
 }
