@@ -349,3 +349,9 @@ def test_rag_ranges_are_rejected(bad):
 
 def test_docs_are_disabled_in_production():
     assert make_settings(app_env="production").docs_enabled is False
+
+
+def test_sign_in_limit_defaults():
+    settings = make_settings()
+    assert settings.sign_in_max_failures == 5
+    assert settings.sign_in_window_seconds == 900

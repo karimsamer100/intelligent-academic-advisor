@@ -26,6 +26,7 @@ class AppError(Exception):
     status_code: int = 500
     code: str = "INTERNAL_SERVER_ERROR"
     message: str = "An unexpected error occurred"
+    headers: dict[str, str] | None = None
 
     def __init__(self, message: str | None = None, *, details: Any | None = None) -> None:
         self.message = message or self.message
@@ -84,7 +85,7 @@ def _request_context(request: Request) -> dict[str, Any]:
 async def _handle_app_error(request: Request, exc: AppError) -> JSONResponse:
     log = logger.error if exc.status_code >= 500 else logger.warning
     log(exc.message, extra={"error_code": exc.code, **_request_context(request)})
-    return _error_response(exc.status_code, exc.code, exc.message, exc.details)
+    return _error_response(exc.status_code, exc.code, exc.message, exc.details, exc.headers)
 
 
 async def _handle_validation_error(request: Request, exc: RequestValidationError) -> JSONResponse:

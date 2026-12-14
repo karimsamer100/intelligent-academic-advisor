@@ -31,6 +31,7 @@ export const ar: Messages = {
   'signin.submit': 'دخول',
   'signin.submitting': 'جاري الدخول…',
   'signin.errorEmpty': 'اكتب رقمك وكلمة السر.',
+  'signin.errorLimited': 'محاولات كتير غلط. استنى شوية وجرّب تاني.',
   'signin.errorInvalid': 'الرقم وكلمة السر مش مطابقين لأي حساب.',
   'signin.samples': 'حسابات تجريبية للنموذج',
   'signin.samplesNote': 'حسابات تجربة وهمية. زرار «استخدم» بيكتب الرقم وكلمة السر.',
