@@ -10,7 +10,7 @@ export const TONE = {
   ok: { fg: '#18663F', bg: '#E7F2EC', line: '#B5D6C3', icon: '#1E7A4C' },
   no: { fg: '#A62D24', bg: '#FBEDEB', line: '#E9BDB7', icon: '#C0362C' },
   review: { fg: '#7F4A00', bg: '#FBF1E1', line: '#E7CB9D', icon: '#A86200' },
-  neutral: { fg: '#3B3E43', bg: '#F3F3F1', line: '#DCDCD7', icon: '#686B70' },
+  neutral: { fg: '#353B49', bg: '#ECEEF3', line: '#D2D7E3', icon: '#5A657D' },
 };
 
 export function useRisk() {
@@ -21,7 +21,7 @@ export function useRisk() {
 const RISK: Record<RiskLevel, { key: 'aq.high' | 'aq.watch' | 'aq.none'; fg: string; icon: string; d: string }> = {
   high: { key: 'aq.high', fg: '#A62D24', icon: '#C0362C', d: SCREEN_ICONS.warn },
   medium: { key: 'aq.watch', fg: '#7F4A00', icon: '#A86200', d: SCREEN_ICONS.flag },
-  low: { key: 'aq.none', fg: '#686B70', icon: '#686B70', d: SCREEN_ICONS.check },
+  low: { key: 'aq.none', fg: '#5A657D', icon: '#5A657D', d: SCREEN_ICONS.check },
 };
 
 /** Risk label with icon. Real mode has no risk data, so it shows a dash. */

@@ -153,18 +153,18 @@ function PlanBody({ plan, reg, sel, toggle, t, fmtNumber }: { plan: PlanNextTerm
 
       <details className="p2-grp p2-passed">
         <summary>
-          <span className="p2-chip" style={{ color: '#3B3E43', background: '#F3F3F1', borderColor: '#DCDCD7' }}>
+          <span className="p2-chip" style={{ color: '#353B49', background: '#ECEEF3', borderColor: '#D2D7E3' }}>
             <Glyph d={SCREEN_ICONS.check} size={14} stroke={2} />
             <span>{t('pl.gPassed')}</span>
           </span>
-          <span className="ct" style={{ fontSize: 13, color: '#686B70' }}>{t('pl.coursesHours', { n: fmtNumber(plan.passed.length), h: fmtNumber(passedHours) })}</span>
+          <span className="ct" style={{ fontSize: 13, color: '#5A657D' }}>{t('pl.coursesHours', { n: fmtNumber(plan.passed.length), h: fmtNumber(passedHours) })}</span>
           <span style={{ flex: 1 }} />
           <span className="chev inline-flex"><Glyph d={SCREEN_ICONS.chev} size={14} stroke={2.4} /></span>
         </summary>
         <div className="p2-pl">
           {plan.passed.map((c) => (
             <div key={c.code}>
-              <span>{c.name} <span dir="ltr" style={{ color: '#686B70', fontSize: 12.5 }}>{c.code}</span></span>
+              <span>{c.name} <span dir="ltr" style={{ color: '#5A657D', fontSize: 12.5 }}>{c.code}</span></span>
               <span style={{ fontWeight: 600 }}>{c.grade}</span>
             </div>
           ))}

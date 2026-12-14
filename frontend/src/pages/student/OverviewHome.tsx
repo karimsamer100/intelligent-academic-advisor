@@ -150,7 +150,7 @@ export function OverviewHome({ onAsk, busy }: { onAsk: (q: string) => void; busy
                   style={{ gridTemplateColumns: `repeat(${Math.min(weeksTotal, 12)}, minmax(0, 1fr))` }}
                 >
                   {Array.from({ length: Math.min(weeksTotal, 12) }, (_, i) => (
-                    <i key={i} style={i < (weeksDone ?? 0) ? { background: '#5A3B66', boxShadow: 'inset 0 0 0 1px #5A3B66' } : { background: '#FFFFFF', boxShadow: 'inset 0 0 0 1px #C9CAC5' }} />
+                    <i key={i} style={i < (weeksDone ?? 0) ? { background: '#5A3B66', boxShadow: 'inset 0 0 0 1px #5A3B66' } : { background: '#FFFFFF', boxShadow: 'inset 0 0 0 1px #BBC3D5' }} />
                   ))}
                 </div>
               )}
@@ -167,7 +167,7 @@ export function OverviewHome({ onAsk, busy }: { onAsk: (q: string) => void; busy
                 <>
                   <svg width="100%" height="16" viewBox="0 0 200 30" preserveAspectRatio="none" role="img" aria-label={t('home.trendLabel', { n: termGpas.length, list: termGpas.map((v) => fmtNumber(v, 2)).join(locale === 'ar' ? '، ' : ', ') })} style={{ display: 'block' }}>
                     <title>{t('home.trendCap', { n: termGpas.length })}</title>
-                    <polyline points={sparkPoints(termGpas, locale === 'ar')} fill="none" stroke="#2B2E33" strokeWidth="1.6" vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
+                    <polyline points={sparkPoints(termGpas, locale === 'ar')} fill="none" stroke="#223050" strokeWidth="1.6" vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
                   </svg>
                 </>
               )}
@@ -177,7 +177,7 @@ export function OverviewHome({ onAsk, busy }: { onAsk: (q: string) => void; busy
                     <span style={{ color: '#C0362C', display: 'inline-flex' }}><Glyph d={WARN} size={16} stroke={2} /></span>
                     {t(`standing.${standing}`)}
                   </p>
-                  {warning.data?.reason && <p className="o2-cap" style={{ color: '#3B3E43' }}>{warning.data.reason}</p>}
+                  {warning.data?.reason && <p className="o2-cap" style={{ color: '#353B49' }}>{warning.data.reason}</p>}
                   <button
                     type="button"
                     className="o2-btn2"

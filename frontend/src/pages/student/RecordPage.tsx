@@ -7,7 +7,7 @@ import { useCourseHistory } from '../../data';
 import { useI18n } from '../../i18n/I18nProvider';
 import { DASH, latinDigits, levelLabel, num } from '../../lib/format';
 
-const GRADE_COLOR: Record<CourseAttemptStatus, string> = { PASSED: '#1C1D1F', FAILED: '#A62D24', IN_PROGRESS: '#686B70', WITHDRAWN: '#7F4A00' };
+const GRADE_COLOR: Record<CourseAttemptStatus, string> = { PASSED: '#162139', FAILED: '#A62D24', IN_PROGRESS: '#5A657D', WITHDRAWN: '#7F4A00' };
 
 /** Status word (with an icon) for attempts that have no passing grade. */
 function StatusChip({ status }: { status: CourseAttemptStatus }) {
@@ -18,7 +18,7 @@ function StatusChip({ status }: { status: CourseAttemptStatus }) {
       ? { fg: '#A62D24', bg: '#FBEDEB', line: '#E9BDB7', d: SCREEN_ICONS.x }
       : status === 'WITHDRAWN'
         ? { fg: '#7F4A00', bg: '#FBF1E1', line: '#E7CB9D', d: SCREEN_ICONS.flag }
-        : { fg: '#3B3E43', bg: '#F3F3F1', line: '#DCDCD7', d: SCREEN_ICONS.clock };
+        : { fg: '#353B49', bg: '#ECEEF3', line: '#D2D7E3', d: SCREEN_ICONS.clock };
   return (
     <span className="o2-chip" style={{ color: tone.fg, background: tone.bg, borderColor: tone.line }}>
       <Glyph d={tone.d} size={13} stroke={2} />

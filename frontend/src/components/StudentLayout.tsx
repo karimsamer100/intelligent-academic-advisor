@@ -3,10 +3,11 @@ import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-do
 import { type SessionSummaryItem, type StudentProfileExtras, type StudentSummaryResponse } from '../api';
 import { useAuth } from '../auth/AuthProvider';
 import { deleteSession, getHealth, useProfileExtras, useSessions, useStudentSummary } from '../data';
+import { Logo } from './Logo';
 import { useI18n } from '../i18n/I18nProvider';
 import type { MessageKey } from '../i18n/en';
 import { levelLabel, regulationYear } from '../lib/format';
-import { BrandMark, GLYPH, Glyph, initialsOf, LangButton } from './shell';
+import { GLYPH, Glyph, initialsOf, LangButton } from './shell';
 import { Icon, Spinner } from './ui';
 
 interface StudentData {
@@ -42,7 +43,7 @@ function ServiceStatus() {
   }, []);
   if (ok === null) return null;
   return (
-    <p className="flex items-center gap-1.5 text-[12px] text-[#A9ABAE]">
+    <p className="flex items-center gap-1.5 text-[12px] text-[#97A3BF]">
       <span className={`h-2 w-2 rounded-full ${ok ? 'bg-[#5FBF8B]' : 'bg-[#E8756C]'}`} aria-hidden />
       {t(ok ? 'nav.backend.ok' : 'nav.backend.down')}
     </p>
@@ -71,7 +72,7 @@ export function ConversationList({ onNavigate, light = false }: { onNavigate?: (
     }
   };
 
-  const muted = light ? 'text-muted' : 'text-[#A9ABAE]';
+  const muted = light ? 'text-muted' : 'text-[#97A3BF]';
   if (sessionsError)
     return (
       <div className={`px-3 text-[13px] ${muted}`}>
@@ -86,14 +87,14 @@ export function ConversationList({ onNavigate, light = false }: { onNavigate?: (
   return (
     <ul className={light ? '' : 'space-y-0.5'}>
       {sessions.map((s) => (
-        <li key={s.session_id} className={`group relative${light ? ' border-t border-[#ECECE9] first:border-t-0' : ''}`}>
+        <li key={s.session_id} className={`group relative${light ? ' border-t border-[#E3E6EE] first:border-t-0' : ''}`}>
           <NavLink
             to={`/c/${s.session_id}`}
             onClick={onNavigate}
             className={({ isActive }) =>
               light
                 ? `m-li ${isActive ? 'bg-canvas' : ''}`
-                : `block rounded-lg py-2 pe-9 ps-3 ${isActive ? 'bg-[#2B2E33] text-white' : 'text-[#C4C5C1] hover:bg-[#26282C] hover:text-white'}`
+                : `block rounded-lg py-2 pe-9 ps-3 ${isActive ? 'bg-[#223050] text-white' : 'text-[#B5BED2] hover:bg-[#1E2A48] hover:text-white'}`
             }
           >
             <span className={light ? 'grow min-w-0' : ''} style={light ? { paddingInlineEnd: 40 } : undefined}>
@@ -113,7 +114,7 @@ export function ConversationList({ onNavigate, light = false }: { onNavigate?: (
             className={
               light
                 ? 'absolute end-2 top-1/2 -translate-y-1/2 rounded-md p-2 text-muted hover:bg-danger-soft hover:text-danger'
-                : 'absolute end-1.5 top-2 rounded-md p-1.5 text-[#A9ABAE] opacity-0 hover:bg-[#3A3D42] hover:text-white focus:opacity-100 group-hover:opacity-100'
+                : 'absolute end-1.5 top-2 rounded-md p-1.5 text-[#97A3BF] opacity-0 hover:bg-[#343A48] hover:text-white focus:opacity-100 group-hover:opacity-100'
             }
           >
             <Icon name="trash" size={16} />
@@ -157,7 +158,7 @@ function Sidebar() {
   return (
     <nav className="n2" aria-label={t('nav.main')} lang={locale} style={{ lineHeight: locale === 'ar' ? 1.6 : 1.4 }}>
       <Link to="/" className="n2-brand">
-        <BrandMark />
+        <Logo variant="dark" size={30} />
         <span>{t('app.name')}</span>
       </Link>
       <Link to="/" state={{ fresh: Date.now() }} className="n2-ask">
@@ -176,7 +177,7 @@ function Sidebar() {
       </ul>
       <section aria-labelledby="conv-heading" className="mt-4 min-h-0 flex-1 overflow-y-auto">
         <div className="n2-sep" />
-        <h2 id="conv-heading" className="mb-1.5 px-3 text-[12px] font-semibold text-[#A9ABAE]">
+        <h2 id="conv-heading" className="mb-1.5 px-3 text-[12px] font-semibold text-[#97A3BF]">
           {t('nav.conversations')}
         </h2>
         <ConversationList />
@@ -196,7 +197,7 @@ function Sidebar() {
             }}
             aria-label={t('common.signOut')}
             title={t('common.signOut')}
-            className="rounded-md p-1.5 text-[#A9ABAE] hover:bg-[#26282C] hover:text-white"
+            className="rounded-md p-1.5 text-[#97A3BF] hover:bg-[#1E2A48] hover:text-white"
           >
             <Icon name="signout" className="rtl:-scale-x-100" />
           </button>
@@ -273,7 +274,7 @@ export function StudentLayout() {
           {heading && (
           <div className="sticky top-0 z-30 lg:hidden">
             <header className="k-top">
-              <BrandMark on="light" />
+              <Logo variant="light" size={30} />
               <span className="ttl">{t(heading)}</span>
               <span className="k-reg">{t('nav.regShort', { reg: regulationYear(value.summary?.regulation) })}</span>
             </header>

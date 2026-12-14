@@ -4,9 +4,10 @@ import { isApiError, type ChatResponse, type SessionTurnItem } from '../../api';
 import { getSession, sendChat } from '../../data';
 import { AskAdvisorReview } from '../../components/cases';
 import { AssistantMessage, Composer, FullNotice, UserMessage, WaitingIndicator } from '../../components/chat';
-import { BrandMark, Glyph, LangButton } from '../../components/shell';
+import { Glyph, LangButton } from '../../components/shell';
 import { useStudentData } from '../../components/StudentLayout';
 import { Alert, Button, ErrorBlock, Icon, LoadingBlock } from '../../components/ui';
+import { Logo } from '../../components/Logo';
 import { OverviewHome } from './OverviewHome';
 import { useI18n } from '../../i18n/I18nProvider';
 import type { MessageKey } from '../../i18n/en';
@@ -183,7 +184,7 @@ export function ChatPage() {
             <span>{t('nav.overview')}</span>
           </Link>
           <span dir="auto" className="ttl text-start">{title || (turns[0]?.kind === 'live' ? turns[0].question : '')}</span>
-          <button type="button" className="o2-ib" style={{ border: '1px solid #DCDCD7' }} onClick={() => navigate('/', { state: { fresh: Date.now() } satisfies LocationState })}>
+          <button type="button" className="o2-ib" style={{ border: '1px solid #D2D7E3' }} onClick={() => navigate('/', { state: { fresh: Date.now() } satisfies LocationState })}>
             <Glyph d="M12 5v14M5 12h14" size={16} stroke={2} />
             <span>{t('nav.newChat')}</span>
           </button>
@@ -191,14 +192,14 @@ export function ChatPage() {
       ) : (
         <div className="lg:hidden">
           <header className="o2-top">
-            <BrandMark on="light" />
+            <Logo variant="light" size={30} />
             <span className="ttl">{t('app.name')}</span>
             <LangButton className="o2-ib" />
           </header>
         </div>
       )}
 
-      <div className="aa-scroll flex-1">
+      <div className={`aa-scroll flex-1${showHome ? ' aa-pat' : ''}`}>
         {showHome && (
           <div className={leaving ? 'aa-leave' : ''}>
             <OverviewHome onAsk={send} busy={busy || leaving} />
@@ -265,7 +266,7 @@ export function ChatPage() {
         )}
       </div>
 
-      <div className={`o2-dock sticky bottom-[66px] z-10 px-3 pb-2.5 pt-2 lg:bottom-0 lg:px-10 lg:pb-3.5 lg:pt-3${settle && inChat ? ' aa-settle' : ''}`}>
+      <div className={`o2-dock${showHome ? ' aa-pat' : ''} sticky bottom-[66px] z-10 px-3 pb-2.5 pt-2 lg:bottom-0 lg:px-10 lg:pb-3.5 lg:pt-3${settle && inChat ? ' aa-settle' : ''}`}>
         {banner && !(locked && banner.newChat) && (
           <div className="mx-auto mb-2.5 max-w-[1000px]">
             <Alert

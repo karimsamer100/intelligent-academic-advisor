@@ -164,7 +164,7 @@ export function AdvisorCasePage() {
               <div className="k-field">
                 <label htmlFor={noteId}>{t('av.noteL')}</label>
                 <small id={`${noteId}-h`}>{t('av.noteH')}</small>
-                <textarea id={noteId} dir="auto" className="k-ta text-start" aria-describedby={`${noteId}-h`} style={{ minHeight: 80, background: '#FAFAF8' }} value={note} onChange={(e) => { setNote(e.target.value); setNoteSaved(false); }} onBlur={saveNote} />
+                <textarea id={noteId} dir="auto" className="k-ta text-start" aria-describedby={`${noteId}-h`} style={{ minHeight: 80, background: '#F5F6F9' }} value={note} onChange={(e) => { setNote(e.target.value); setNoteSaved(false); }} onBlur={saveNote} />
                 {noteSaved && <small role="status" style={{ color: '#1E7A4C' }}>{t('av.saved')}</small>}
               </div>
               {actionError && <div role="alert" className="i-match" style={{ color: '#A62D24', background: '#FBEDEB', borderColor: '#E9BDB7' }}>{t('err.generic')}</div>}

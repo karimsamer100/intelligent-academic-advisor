@@ -19,7 +19,7 @@ function stateOf(c: ReviewCase): CaseState {
 const TONE: Record<CaseState, { fg: string; bg: string; line: string; icon: string; d: string }> = {
   replied: { fg: '#18663F', bg: '#E7F2EC', line: '#B5D6C3', icon: '#1E7A4C', d: SCREEN_ICONS.check },
   waiting: { fg: '#7F4A00', bg: '#FBF1E1', line: '#E7CB9D', icon: '#A86200', d: SCREEN_ICONS.clock },
-  closed: { fg: '#3B3E43', bg: '#F3F3F1', line: '#DCDCD7', icon: '#686B70', d: SCREEN_ICONS.check },
+  closed: { fg: '#353B49', bg: '#ECEEF3', line: '#D2D7E3', icon: '#5A657D', d: SCREEN_ICONS.check },
 };
 
 function StateChip({ state }: { state: CaseState }) {
@@ -117,7 +117,7 @@ function CaseDetail({ kase }: { kase: ReviewCase }) {
         <ul className="c-snap">
           {snap.map((line) => (
             <li key={line}>
-              <span style={{ color: '#686B70', display: 'inline-flex', marginTop: 3 }}><Glyph d={SCREEN_ICONS.check} size={14} stroke={2} /></span>
+              <span style={{ color: '#5A657D', display: 'inline-flex', marginTop: 3 }}><Glyph d={SCREEN_ICONS.check} size={14} stroke={2} /></span>
               <span>{line}</span>
             </li>
           ))}

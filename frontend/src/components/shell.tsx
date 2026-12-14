@@ -25,20 +25,6 @@ export function Glyph({ d, size = 20, stroke = 1.9 }: { d: string; size?: number
   );
 }
 
-const CAP = 'M3 9.5 12 5l9 4.5-9 4.5zM7 11.5V16c1.5 1.4 3.2 2 5 2s3.5-.6 5-2v-4.5';
-
-/** Brand tile: light pink on dark surfaces, plum on light ones. */
-export function BrandMark({ on = 'dark' }: { on?: 'dark' | 'light' }) {
-  return (
-    <span
-      aria-hidden="true"
-      className={`grid shrink-0 place-items-center rounded-lg ${on === 'dark' ? 'bg-pink text-plum' : 'bg-plum text-white'}`}
-      style={{ width: 30, height: 30 }}
-    >
-      <Glyph d={CAP} size={18} stroke={2.1} />
-    </span>
-  );
-}
 
 /** Two-letter initials from a display name (leading "Dr." dropped). */
 export function initialsOf(name: string | undefined | null): string {

@@ -70,7 +70,7 @@ export function AskAdvisorPage() {
       <ul className="a-sent">
         {[0, 1].map((i) => (
           <li key={i}>
-            <span style={{ color: '#686B70', display: 'inline-flex', marginTop: 3 }}><Glyph d={SCREEN_ICONS.x} size={14} stroke={2} /></span>
+            <span style={{ color: '#5A657D', display: 'inline-flex', marginTop: 3 }}><Glyph d={SCREEN_ICONS.x} size={14} stroke={2} /></span>
             <span>{t(`ask.not${i}` as 'ask.not0')}</span>
           </li>
         ))}

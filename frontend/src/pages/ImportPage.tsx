@@ -17,7 +17,7 @@ function ProblemBox({ title, text }: { title: string; text: string }) {
       <span style={{ display: 'inline-flex', color: '#C0362C', marginTop: 2 }}><Glyph d={SCREEN_ICONS.warn} size={16} stroke={2} /></span>
       <span>
         <strong style={{ fontWeight: 600, display: 'block' }}>{title}</strong>
-        <span style={{ color: '#3B3E43' }}>{text}</span>
+        <span style={{ color: '#353B49' }}>{text}</span>
       </span>
     </div>
   );
@@ -71,7 +71,7 @@ export function ImportPage() {
   const sideBlock = (
     <>
       <h2 className="k-sec">{t('imp.privT')}</h2>
-      <p className="k-small" style={{ margin: 0, color: '#3B3E43' }}>{t('imp.privP')}</p>
+      <p className="k-small" style={{ margin: 0, color: '#353B49' }}>{t('imp.privP')}</p>
       <div className="flex flex-col gap-2">
         <p className="k-lab">{t('imp.keepT')}</p>
         <ul className="i-keep">
@@ -88,7 +88,7 @@ export function ImportPage() {
         <ul className="i-keep">
           {[0, 1, 2, 3, 4].map((i) => (
             <li key={i}>
-              <span style={{ color: '#686B70', display: 'inline-flex', marginTop: 3 }}><Glyph d={SCREEN_ICONS.x} size={14} stroke={2} /></span>
+              <span style={{ color: '#5A657D', display: 'inline-flex', marginTop: 3 }}><Glyph d={SCREEN_ICONS.x} size={14} stroke={2} /></span>
               <span>{t(`imp.drop${i}` as 'imp.drop0')}</span>
             </li>
           ))}
@@ -169,7 +169,7 @@ export function ImportPage() {
                 <span>{matchLine}</span>
               </div>
             )}
-            <div className="k-facts grid-cols-2" style={{ border: '1px solid #ECECE9', borderRadius: 12 }}>
+            <div className="k-facts grid-cols-2" style={{ border: '1px solid #E3E6EE', borderRadius: 12 }}>
               <div className="k-fact" style={{ borderInlineStartWidth: 0 }}><p className="k-lab">{t('imp.fTerms')}</p><strong className="k-n2">{fmtNumber(preview.terms_found)}</strong></div>
               <div className="k-fact"><p className="k-lab">{t('imp.fCourses')}</p><strong className="k-n2">{fmtNumber(courses)}</strong></div>
             </div>
@@ -177,7 +177,7 @@ export function ImportPage() {
               <p className="k-why" style={{ color: '#7F4A00' }}>{t('import.issues', { n: fmtNumber(preview.issues_count) })}</p>
             )}
           </div>
-          <ul className="i-terms" style={{ borderTop: '1px solid #ECECE9' }}>
+          <ul className="i-terms" style={{ borderTop: '1px solid #E3E6EE' }}>
             {[...byTerm].map(([term, n]) => (
               <li key={term}>
                 <span>{term}</span>
@@ -185,7 +185,7 @@ export function ImportPage() {
               </li>
             ))}
           </ul>
-          <div className="k-pad flex flex-col gap-2.5" style={{ borderTop: '1px solid #ECECE9' }}>
+          <div className="k-pad flex flex-col gap-2.5" style={{ borderTop: '1px solid #E3E6EE' }}>
             <p className="k-lab">{t('imp.removedT')}</p>
             <div className="flex flex-wrap gap-2">
               {[0, 1, 2, 3].map((i) => (
@@ -197,7 +197,7 @@ export function ImportPage() {
             </div>
           </div>
           {problem && <div className="k-pad"><ProblemBox title={t('err.generic')} text={t('imp.guide')} /></div>}
-          <div className="flex flex-wrap gap-2.5" style={{ padding: '16px 20px', borderTop: '1px solid #ECECE9' }}>
+          <div className="flex flex-wrap gap-2.5" style={{ padding: '16px 20px', borderTop: '1px solid #E3E6EE' }}>
             <button type="button" className="k-btn" onClick={save} disabled={busy !== null}>{busy === 'save' ? t('import.saving') : t('imp.save')}</button>
             <button type="button" className="k-btn2" onClick={() => { setPreview(null); setProblem(null); }} disabled={busy !== null}>{t('imp.pasteAgain')}</button>
           </div>

@@ -123,7 +123,7 @@ export function ProgressPage() {
           <div className="k-leg">
             <span><i style={{ background: '#5A3B66' }} />{t('dp.lEarned', { n: num(earned, fmtNumber) })}</span>
             <span><i style={{ background: '#D6C7DD' }} />{t('dp.lTerm', { n: num(inProg, fmtNumber) })}</span>
-            <span><i style={{ background: '#ECECE9', boxShadow: 'inset 0 0 0 1px #DCDCD7' }} />{t('dp.lLeft', { n: num(notStarted, fmtNumber) })}</span>
+            <span><i style={{ background: '#E3E6EE', boxShadow: 'inset 0 0 0 1px #D2D7E3' }} />{t('dp.lLeft', { n: num(notStarted, fmtNumber) })}</span>
           </div>
           <p className="k-why">{t('progress.calcNote')}</p>
         </div>
@@ -162,7 +162,7 @@ export function ProgressPage() {
                       <span>
                         {c.name} <span dir="ltr" className="k-code">{c.code}</span>
                       </span>
-                      <span style={{ fontWeight: 600, whiteSpace: 'nowrap', color: c.status === 'passed' ? '#18663F' : c.status === 'now' ? '#5A3B66' : '#686B70' }}>
+                      <span style={{ fontWeight: 600, whiteSpace: 'nowrap', color: c.status === 'passed' ? '#18663F' : c.status === 'now' ? '#5A3B66' : '#5A657D' }}>
                         {c.status === 'passed' ? `${t('dp.passed')} ${c.grade ?? ''}`.trim() : c.status === 'now' ? t('dp.now') : t('dp.notYet')}
                       </span>
                     </li>
@@ -173,7 +173,7 @@ export function ProgressPage() {
           ))
         ) : (
           <div className="k-pad flex flex-col gap-3">
-            <p className="k-small" style={{ margin: 0, color: '#3B3E43' }}>
+            <p className="k-small" style={{ margin: 0, color: '#353B49' }}>
               {t('progress.requirements')}:{' '}
               <strong>{t('common.of', { a: num(audit.satisfied_requirements_count, fmtNumber), b: num(audit.total_requirements_count, fmtNumber) })}</strong>
             </p>
@@ -191,11 +191,11 @@ export function ProgressPage() {
           {weeksTotal !== null && weeksTotal > 0 && (
             <div className="g-weeks" role="img" aria-label={t('home.weeksLabel', { done: num(weeksDone, fmtNumber), total: fmtNumber(weeksTotal) })}>
               {Array.from({ length: Math.min(weeksTotal, 16) }, (_, i) => (
-                <i key={i} style={i < (weeksDone ?? 0) ? { background: '#5A3B66', borderColor: '#5A3B66' } : { background: '#FFFFFF', borderColor: '#C9CAC5' }} />
+                <i key={i} style={i < (weeksDone ?? 0) ? { background: '#5A3B66', borderColor: '#5A3B66' } : { background: '#FFFFFF', borderColor: '#BBC3D5' }} />
               ))}
             </div>
           )}
-          <p className="k-why" style={{ fontSize: 13.5, color: '#3B3E43' }}>{trainingCaption(t, fmtNumber, training, earned)}</p>
+          <p className="k-why" style={{ fontSize: 13.5, color: '#353B49' }}>{trainingCaption(t, fmtNumber, training, earned)}</p>
         </section>
       )}
     </Screen>

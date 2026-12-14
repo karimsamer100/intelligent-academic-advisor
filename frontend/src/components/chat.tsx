@@ -52,7 +52,7 @@ export const TONES: Record<Tone, { fg: string; bg: string; line: string; icon: s
   ok: { fg: '#18663F', bg: '#E7F2EC', line: '#B5D6C3', icon: '#1E7A4C', d: ICONS.check },
   danger: { fg: '#A62D24', bg: '#FBEDEB', line: '#E9BDB7', icon: '#C0362C', d: ICONS.x },
   review: { fg: '#7F4A00', bg: '#FBF1E1', line: '#E7CB9D', icon: '#A86200', d: ICONS.flag },
-  neutral: { fg: '#3B3E43', bg: '#F3F3F1', line: '#DCDCD7', icon: '#686B70', d: ICONS.doc },
+  neutral: { fg: '#353B49', bg: '#ECEEF3', line: '#D2D7E3', icon: '#5A657D', d: ICONS.doc },
 };
 
 function AssistantHeader({ locale, extra }: { locale: Locale; extra?: ReactNode }) {
@@ -228,13 +228,13 @@ export function WaitingIndicator({ question }: { question: string }) {
       />
       <ol className="o2-steps">
         {WAIT_STEPS.map((key, i) => (
-          <li key={key} style={{ color: i > step ? '#686B70' : '#1C1D1F' }}>
+          <li key={key} style={{ color: i > step ? '#5A657D' : '#162139' }}>
             {i < step ? (
               <Glyph d={ICONS.check} size={14} stroke={2} />
             ) : i === step ? (
-              <span className="aa-skel" aria-hidden="true" style={{ width: 14, height: 14, borderRadius: '50%', border: '2px solid #2B2E33' }} />
+              <span className="aa-skel" aria-hidden="true" style={{ width: 14, height: 14, borderRadius: '50%', border: '2px solid #223050' }} />
             ) : (
-              <span aria-hidden="true" style={{ width: 14, height: 14, borderRadius: '50%', border: '1.5px solid #C9CAC5' }} />
+              <span aria-hidden="true" style={{ width: 14, height: 14, borderRadius: '50%', border: '1.5px solid #BBC3D5' }} />
             )}
             <span>{tIn(ml, key)}</span>
           </li>
