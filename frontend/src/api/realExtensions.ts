@@ -10,6 +10,8 @@ import type {
   CourseHistoryTerm,
   CreateReviewCaseRequest,
   ImportPreview,
+  PlanCheckResult,
+  PlanOptions,
   ReviewCase,
   SignInRequest,
   StudentProfileExtras,
@@ -71,6 +73,10 @@ export const realExtensions = {
   previewImport: (text: string) => request<ImportPreview>('/student/record/preview', { method: 'POST', body: { text } }),
   /** The server re-parses the same text; nothing from the preview is trusted. */
   confirmImport: (text: string) => request<void>('/student/record/confirm', { method: 'POST', body: { text } }),
+
+  getPlanOptions: () => request<PlanOptions>('/student/plan/options'),
+  checkPlan: (courseCodes: string[]) =>
+    request<PlanCheckResult>('/student/plan/check', { method: 'POST', body: { course_codes: courseCodes } }),
 
   createReviewCase(req: CreateReviewCaseRequest): Promise<ReviewCase> {
     const body: CreateReviewCaseRequest = { session_id: req.session_id, turn_index: req.turn_index, student_note: req.student_note };

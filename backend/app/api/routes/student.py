@@ -8,8 +8,10 @@ from app.api.deps import (
     CurrentStudentIdDependency,
     ExpectedUniversityIdDependency,
     SisImportServiceDependency,
+    StudentPlanServiceDependency,
     StudentSummaryServiceDependency,
 )
+from app.schemas.plan import PlanCheckRequest, PlanCheckResponse, PlanOptionsResponse
 from app.schemas.common import ErrorResponse
 from app.schemas.student import StudentSummaryResponse
 from app.schemas.student_record import (
@@ -102,3 +104,38 @@ def student_course_history(
     service: SisImportServiceDependency,
 ) -> Any:
     return service.course_history(student_id)
+
+
+_PLAN_ERRORS: dict[int | str, dict[str, Any]] = {
+    401: {"model": ErrorResponse, "description": "Missing or invalid token (demo mode)"},
+    403: {"model": ErrorResponse, "description": "Not a student account"},
+    404: {"model": ErrorResponse, "description": "Student not found"},
+    503: {"model": ErrorResponse, "description": "Academic data unavailable"},
+}
+
+
+@router.get(
+    "/student/plan/options",
+    response_model=PlanOptionsResponse,
+    summary="Courses for the next-term plan board, with deterministic eligibility",
+    responses=_PLAN_ERRORS,
+)
+def plan_options(
+    student_id: CurrentStudentIdDependency,
+    service: StudentPlanServiceDependency,
+) -> Any:
+    return service.options(student_id)
+
+
+@router.post(
+    "/student/plan/check",
+    response_model=PlanCheckResponse,
+    summary="Check a set of courses for one main semester (never a registration approval)",
+    responses={**_PLAN_ERRORS, 422: {"model": ErrorResponse, "description": "Unknown, repeated or malformed course code"}},
+)
+def plan_check(
+    body: PlanCheckRequest,
+    student_id: CurrentStudentIdDependency,
+    service: StudentPlanServiceDependency,
+) -> Any:
+    return service.check(student_id, body.course_codes)

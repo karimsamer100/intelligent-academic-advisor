@@ -80,6 +80,13 @@ Existing `/chat`, `/chat/sessions*` and `/student/summary` use the token identit
 | GET | `/student/profile` | | `StudentProfileExtras`. 404 if no import |
 | GET | `/student/course-history` | | `CourseHistoryTerm[]`, newest first. 404 if no import |
 
+### Plan board (role=student, no LLM)
+
+| Method | Path | Body | Returns |
+|---|---|---|---|
+| GET | `/student/plan/options` | | `{regulation, program, max_courses, authoritative: false, notice, courses: PlanCourse[]}`. Every program course the student has not passed, with its deterministic eligibility `status` (`ELIGIBLE`, `NOT_ELIGIBLE`, `HUMAN_REVIEW_REQUIRED`, ...) and `missing` prerequisite codes. Eligible first |
+| POST | `/student/plan/check` | `{course_codes}` (1..8) | `{status, authoritative: false, requires_human_review, load, courses, reasons, notice}` from the semester-basket validator. 422 `PLAN_COURSES_INVALID` for unknown, repeated or malformed codes. Never a registration approval (offering and timetable are not modeled) |
+
 ### Review cases: student side (role=student)
 | Method | Path | Request | Response / errors |
 |---|---|---|---|

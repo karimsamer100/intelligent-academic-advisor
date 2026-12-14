@@ -33,8 +33,8 @@ Everything then uses the real API: sign-in returns a bearer token (kept in `sess
 every request, dropped on any 401), SIS import, profile, course history, chat, review cases and the
 advisor workspace. The sign-in screen lists the fake demo accounts with their passwords.
 
-Screens whose data the backend does not have yet (Plan next term, per-group degree progress, risk
-labels, this term's courses, the assigned advisor's name) show their "not available yet" state in real
+Screens whose data the backend does not have yet (per-group degree progress, risk labels, this term's
+courses, the assigned advisor's name) show their "not available yet" state in real
 mode; their design samples appear only in mock mode (`src/data/unavailable.ts`).
 
 ## Sample accounts (mock mode)
@@ -93,9 +93,10 @@ Components import only from `src/api`; they never know which mode is on.
 
 Not in the backend yet; mock-only in mock mode, "not available" in real mode (`src/data/unavailable.ts`):
 
-1. **Plan next term**: per-course eligibility and a plan check from the Planning Engine.
-2. **Degree progress by requirement group.**
-3. **Risk / standing label** with its reason (the SIS paste has no standing).
-4. **This term's courses** (manual entry).
-5. **Assigned advisor name** before any reply exists.
-6. **Conversation rename** (no endpoint yet, so not shown).
+1. **Degree progress by requirement group.**
+2. **Risk / standing label** with its reason (the SIS paste has no standing).
+3. **This term's courses** (manual entry).
+4. **Assigned advisor name** before any reply exists.
+5. **Conversation rename** (no endpoint yet, so not shown).
+
+Plan next term is real: `GET /student/plan/options` and `POST /student/plan/check`.

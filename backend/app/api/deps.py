@@ -47,8 +47,15 @@ from app.repositories.review_case_store import (
 from app.services.review_case_service import ReviewCaseService
 from app.sis_import.errors import RecordStoreUnavailableError
 from app.sis_import.service import AcademicDataCatalog, SisImportService
+from app.services.student_plan_service import StudentPlanService
 from app.services.student_summary_service import StudentSummaryService
+from app.planning.repositories.adapters.semester_load_policy_adapter import (
+    AcademicLoadRuleSource,
+    SemesterLoadPolicyAdapter,
+)
 from app.tools.degree_audit import DegreeAuditTool
+from app.tools.eligibility import CheckCourseEligibilityTool
+from app.tools.semester_basket import CheckSemesterBasketTool
 from app.services.rag_service import RAGService
 
 DbSession = Annotated[Session, Depends(get_db)]
@@ -253,6 +260,30 @@ def get_sis_import_service(
 
 
 SisImportServiceDependency = Annotated[SisImportService, Depends(get_sis_import_service)]
+
+
+def get_student_plan_service(
+    static_dependencies: AdvisorStaticDependenciesDependency,
+) -> StudentPlanService:
+    academic_data = static_dependencies.academic_data
+    common = {
+        "student_repository": static_dependencies.student_repository,
+        "academic_data": academic_data,
+        "planning_service": static_dependencies.planning_service,
+    }
+    return StudentPlanService(
+        student_repository=static_dependencies.student_repository,
+        academic_data=academic_data,
+        eligibility_tool=CheckCourseEligibilityTool(**common),
+        basket_tool=(
+            CheckSemesterBasketTool(**common, load_policy=SemesterLoadPolicyAdapter(academic_data))
+            if isinstance(academic_data, AcademicLoadRuleSource)
+            else None
+        ),
+    )
+
+
+StudentPlanServiceDependency = Annotated[StudentPlanService, Depends(get_student_plan_service)]
 ExpectedUniversityIdDependency = Annotated[str | None, Depends(get_expected_university_id)]
 
 StudentSummaryServiceDependency = Annotated[

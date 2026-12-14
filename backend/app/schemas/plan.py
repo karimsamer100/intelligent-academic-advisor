@@ -1,0 +1,43 @@
+"""Contracts for the next-term plan board (``/student/plan/*``)."""
+
+from __future__ import annotations
+
+from typing import Any, Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+
+
+class PlanCourse(BaseModel):
+    code: str
+    name: str | None
+    credit_hours: int | float | None
+    # Eligibility status from the Planning Engine, e.g. ELIGIBLE, NOT_ELIGIBLE,
+    # HUMAN_REVIEW_REQUIRED. Decided by deterministic rules, never by the LLM.
+    status: str
+    requires_human_review: bool
+    # Course codes still missing (prerequisites not passed), if any.
+    missing: list[str]
+
+
+class PlanOptionsResponse(BaseModel):
+    regulation: str
+    program: str
+    max_courses: int
+    authoritative: Literal[False]
+    notice: str
+    courses: list[PlanCourse]
+
+
+class PlanCheckRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    course_codes: list[str] = Field(min_length=1, max_length=8)
+
+
+class PlanCheckResponse(BaseModel):
+    status: str
+    authoritative: Literal[False]
+    requires_human_review: bool
+    load: dict[str, Any]
+    courses: list[PlanCourse]
+    reasons: list[str]
+    notice: str
