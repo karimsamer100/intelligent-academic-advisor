@@ -24,7 +24,8 @@ def _turn(i: int) -> StoredTurn:
     )
 
 
-def test_postgres_persistence_cascade_and_isolation() -> None:
+def test_postgres_persistence_cascade_and_isolation(db_engine) -> None:
+    # db_engine: skip (or fail under REQUIRE_DB_TESTS=1) when PostgreSQL is unreachable.
     student, other = f"it-{uuid.uuid4()}", f"it-{uuid.uuid4()}"
     first = PostgresSessionStore(get_session_factory(), idle_seconds=600)
     session = first.create(student, regulation="R23", program="CAIE")

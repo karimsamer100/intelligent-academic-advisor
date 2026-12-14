@@ -116,8 +116,7 @@ Unassigned students and cases return the same 404 as missing ones. No route retu
 ## 6. Known limits
 
 - `ASUx11`, `ASUx12` and `ASUx48` are not in the academic course data yet. A paste containing them gets `UNKNOWN_CODE` and the import is `PARTIAL`. The planning engine then treats pass status as unknown (summary shows no passed courses, `requires_human_review: true`). This is being fixed in the academic data task. 99P0002/99P0003 are COMPLETE and work end to end.
-- Migrations 0004 and 0005 were tested on SQLite (up/down, models match) and their Postgres SQL was generated, but they have not yet run against a real Postgres. Your `alembic upgrade head` is the first real run, so report any error.
-- Pre-existing failing test `tests/test_rag_persistence.py::test_alembic_reaches_integrated_rag_head` (it hard-codes revision 0002). It fails on `main` too and is unrelated.
+- Migrations 0001 to 0005 run up, down and up on real PostgreSQL + pgvector in CI (`.github/workflows/ci.yml`), with the full backend suite and evals.
 - No push notification when an advisor replies: poll `GET /cases/mine`.
 - Sign-out is stateless: a token stays valid until its 8h expiry. No sign-in rate limiting (demo only).
 - Chat sessions expire after 30 idle minutes. Flagging an answer from an expired session returns 404.
