@@ -237,6 +237,7 @@ export const en = {
   'chat.src.doc': 'From official documents',
   'chat.src.adv': 'Needs your advisor',
   'chat.revText': 'Part of this needs a person. Your advisor can give you an official answer.',
+  'chat.askAny': 'Ask my advisor about this',
   'chat.revCta': 'Ask my advisor to review',
   'chat.failTitle': 'I couldn’t finish this answer.',
   'chat.failText': 'Nothing was saved. Try again in a moment.',

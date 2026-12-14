@@ -57,3 +57,16 @@ def test_rag_search_validation_error_uses_the_standard_format(client):
     assert isinstance(error["details"], list) and error["details"]
     # Submitted input is never echoed back.
     assert all("input" not in item for item in error["details"])
+
+
+class BrokenRetriever:
+    def search(self, request: RAGRequest):
+        raise OSError("model cache unreadable")
+
+
+def test_rag_search_outage_is_a_clean_503(app, client):
+    app.dependency_overrides[get_rag_service] = lambda: RAGService(retriever=BrokenRetriever())
+    response = client.post("/api/v1/rag/search", json={"query": "credit load"})
+    assert response.status_code == 503
+    assert response.json()["error"]["code"] == "RAG_UNAVAILABLE"
+    assert "model cache" not in response.text  # the cause is logged, never returned

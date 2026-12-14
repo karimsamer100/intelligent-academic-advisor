@@ -225,6 +225,7 @@ export const ar: Messages = {
   'chat.src.doc': 'من اللائحة الرسمية',
   'chat.src.adv': 'محتاجة مرشدك',
   'chat.revText': 'جزء من ده محتاج حد يراجعه. مرشدك يقدر يديك رد رسمي.',
+  'chat.askAny': 'اسأل مرشدي عن ده',
   'chat.revCta': 'اطلب مراجعة مرشدي',
   'chat.failTitle': 'معرفتش أكمّل الإجابة دي.',
   'chat.failText': 'محصلش أي حفظ. جرّب تاني كمان شوية.',

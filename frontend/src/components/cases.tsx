@@ -17,8 +17,8 @@ export interface AskAdvisorState {
 }
 
 /**
- * The "needs a person" banner under an answer. Its button opens the one send
- * path: the full "Ask my advisor" screen at /cases/new.
+ * The "needs a person" banner under an answer (or, with `quiet`, a small link
+ * under any other answer). Both open the one send path: /cases/new.
  */
 export function AskAdvisorReview({
   sessionId,
@@ -28,7 +28,9 @@ export function AskAdvisorReview({
   language,
   verdicts = [],
   citations,
+  quiet = false,
 }: {
+  quiet?: boolean;
   sessionId: string;
   turnIndex: number;
   question: string;
@@ -41,6 +43,16 @@ export function AskAdvisorReview({
   const navigate = useNavigate();
   const ml = messageLocale(language, locale);
   const state: AskAdvisorState = { session_id: sessionId, turn_index: turnIndex, question, answer, language, verdicts, citations };
+  if (quiet)
+    // Any answer can go to the advisor; only the ones that need a person get the banner.
+    return (
+      <div className="o2-askq" dir={ml === 'ar' ? 'rtl' : 'ltr'} lang={ml}>
+        <button type="button" className="o2-link" onClick={() => navigate('/cases/new', { state })}>
+          <Icon name="flag" size={15} />
+          <span>{tIn(ml, 'chat.askAny')}</span>
+        </button>
+      </div>
+    );
   return (
     <div className="o2-rev">
       <span style={{ color: '#A86200', display: 'inline-flex' }}>

@@ -227,8 +227,8 @@ export function ChatPage() {
                       onRetry={() => send(item.question)}
                       retryDisabled={busy || locked}
                       footer={
-                        r.turn_status === 'completed' && r.requires_human_review ? (
-                          <AskAdvisorReview sessionId={r.session_id} turnIndex={r.turn_index} question={item.question} answer={r.answer} language={r.language} verdicts={r.verdicts} citations={citations} />
+                        r.turn_status === 'completed' ? (
+                          <AskAdvisorReview quiet={!r.requires_human_review} sessionId={r.session_id} turnIndex={r.turn_index} question={item.question} answer={r.answer} language={r.language} verdicts={r.verdicts} citations={citations} />
                         ) : null
                       }
                     />
@@ -246,8 +246,8 @@ export function ChatPage() {
                     requiresReview={h.requires_human_review}
                     citations={citations}
                     footer={
-                      h.requires_human_review ? (
-                        <AskAdvisorReview sessionId={sessionId ?? ''} turnIndex={h.turn_index} question={h.user_message} answer={h.assistant_answer} language={null} citations={citations} />
+                      sessionId ? (
+                        <AskAdvisorReview quiet={!h.requires_human_review} sessionId={sessionId} turnIndex={h.turn_index} question={h.user_message} answer={h.assistant_answer} language={null} citations={citations} />
                       ) : null
                     }
                   />

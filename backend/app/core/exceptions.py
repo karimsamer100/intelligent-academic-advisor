@@ -52,6 +52,12 @@ class RAGNotConfiguredError(AppError):
     message = "No RAG retriever is configured yet"
 
 
+class RAGUnavailableError(AppError):
+    status_code = 503
+    code = "RAG_UNAVAILABLE"
+    message = "Document search is unavailable right now"
+
+
 _HTTP_STATUS_CODES = {
     400: "BAD_REQUEST",
     401: "UNAUTHORIZED",

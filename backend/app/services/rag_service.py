@@ -1,6 +1,6 @@
 import logging
 
-from app.core.exceptions import RAGNotConfiguredError
+from app.core.exceptions import AppError, RAGNotConfiguredError, RAGUnavailableError
 from app.rag.interface import Retriever
 from app.schemas.rag import RAGRequest, RAGResponse
 
@@ -22,7 +22,14 @@ class RAGService:
             raise RAGNotConfiguredError()
 
         # Enforce the caller's top_k here so every retriever behaves the same.
-        results = list(self._retriever.search(request))[: request.top_k]
+        try:
+            results = list(self._retriever.search(request))[: request.top_k]
+        except AppError:
+            raise
+        except Exception:
+            # Embedding model or vector store failure: an outage, logged with its cause.
+            logger.exception("rag search failed")
+            raise RAGUnavailableError() from None
         logger.info(
             "rag search completed",
             extra={"result_count": len(results), "top_k": request.top_k, "query_length": len(request.query)},
