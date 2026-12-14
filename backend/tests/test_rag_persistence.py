@@ -178,13 +178,27 @@ def _stored_chunks(
     return chunks
 
 
+def _alembic_head() -> str:
+    from pathlib import Path
+
+    from alembic.config import Config
+    from alembic.script import ScriptDirectory
+
+    backend_root = Path(__file__).resolve().parents[1]
+    config = Config(str(backend_root / "alembic.ini"))
+    config.set_main_option("script_location", str(backend_root / "alembic"))
+    return ScriptDirectory.from_config(config).get_current_head()
+
+
 def test_alembic_reaches_integrated_rag_head(db_engine) -> None:
     with db_engine.connect() as connection:
         revision = connection.execute(
             text("SELECT version_num FROM alembic_version")
         ).scalar_one()
 
-    assert revision == "0002"
+    # The RAG tables arrive in 0002; later migrations add chat, records and
+    # cases. The database must sit at the single current head, whatever it is.
+    assert revision == _alembic_head()
 
 
 def test_rag_tables_have_expected_columns_and_vector_contract(db_engine) -> None:
