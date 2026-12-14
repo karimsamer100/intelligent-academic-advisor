@@ -78,6 +78,55 @@ class AcademicDataCatalog:
             if c.identity.course_code != "-"
         }
 
+    def academic_warning_rule(self, regulation: Regulation, program_code: str) -> tuple[str, float] | None:
+        """``(rule_id, gpa)``: a main term ending with cumulative GPA below it is a warning."""
+
+        lister = getattr(self._data, "list_academic_rules", None)
+        if lister is None:
+            return None
+        try:
+            rules = lister(regulation=regulation, rule_type="ACADEMIC_WARNING")
+        except Exception:  # noqa: BLE001
+            return None
+        for scope in (program_code, "ALL_FOE"):
+            found = {
+                (r.rule_id, dict(r.conditions).get("cumulative_gpa_lt"))
+                for r in rules
+                if r.program == scope
+            }
+            if not found:
+                continue
+            if len(found) == 1:
+                rule_id, value = next(iter(found))
+                if isinstance(value, (int, float)) and not isinstance(value, bool):
+                    return rule_id, float(value)
+            return None  # conflicting or malformed: no verdict
+        return None
+
+    def technical_electives(self, regulation: Regulation, program_code: str) -> tuple[frozenset[str], int | None, bool] | None:
+        """``(course codes, required count, approved)`` of the program's technical-elective pool."""
+
+        try:
+            program = Program(program_code)
+        except ValueError:
+            return None
+        try:
+            pools = self._data.list_elective_pools(regulation=regulation, program=program)
+        except Exception:  # noqa: BLE001
+            logger.exception("academic data unavailable while reading elective pools")
+            raise AcademicDataUnavailableError() from None
+        for pool in pools:
+            if pool.pool_type.value == "PROGRAM_TECHNICAL_ELECTIVES":
+                codes = frozenset(c.course_code for c in pool.allowed_courses) | frozenset(
+                    pool.allowed_external_codes
+                )
+                return codes, pool.required_course_count, pool.approval_status.value in {
+                    "APPROVED",
+                    "ACADEMICALLY_REVIEWED",
+                    "SOURCE_VERIFIED",
+                }
+        return None
+
     def required_training_weeks(self, regulation: Regulation, program_code: str) -> int | None:
         lister = getattr(self._data, "list_academic_rules", None)
         if lister is None:
@@ -424,13 +473,15 @@ class SisImportService:
             if weeks_done is not None and weeks_required is not None and weeks_done >= weeks_required
             else None
         )
+        standing, standing_reason = self._standing(record, terms)
         return {
             "display_name": name,
             "first_name": name.split()[0] if name else "",
             "university_id": profile.get("university_id") or "",
             "level": latest["level"] if latest else None,
             "gpa": latest["cumulative_gpa"] if latest else None,
-            "academic_standing": None,
+            "academic_standing": standing,
+            "standing_reason": standing_reason,
             "credits_in_progress": None,
             "field_training": {
                 "status": status,
@@ -438,6 +489,113 @@ class SisImportService:
                 "weeks_completed": weeks_done,
                 "weeks_required": weeks_required,
             },
+        }
+
+    def _standing(
+        self, record: dict[str, Any], terms: list[dict[str, Any]]
+    ) -> tuple[str | None, dict[str, Any] | None]:
+        """Academic warning from the bylaw rule and the latest main-term cumulative GPA.
+
+        ``None`` when the rule or the GPA is unknown: never guessed.
+        """
+
+        rule_lookup = getattr(self._catalog, "academic_warning_rule", None)
+        rule = rule_lookup(Regulation(record["regulation"]), record["program"]) if rule_lookup else None
+        main_terms = [
+            t for t in terms
+            if t["term"].split()[0] in {"Fall", "Spring"} and t.get("cumulative_gpa") is not None
+        ]
+        if rule is None or not main_terms:
+            return None, None
+        latest = max(main_terms, key=lambda t: term_sort_key(t["term"], t["study_year"]))
+        rule_id, threshold = rule
+        gpa = float(latest["cumulative_gpa"])
+        reason = {"rule_id": rule_id, "cumulative_gpa": gpa, "threshold": threshold, "term": latest["term"]}
+        return ("WARNING" if gpa < threshold else "GOOD"), reason
+
+    def degree_progress(self, student_id: str) -> dict[str, Any]:
+        """Per-group progress from the imported record and the program catalog (no LLM)."""
+
+        record = self._record(student_id)
+        regulation = Regulation(record["regulation"])
+        catalog = self._catalog.courses_for(regulation, record["program"])
+        pool_lookup = getattr(self._catalog, "technical_electives", None)
+        pool = pool_lookup(regulation, record["program"]) if pool_lookup else None
+        elective_codes, elective_count, elective_ok = pool if pool else (frozenset(), None, False)
+
+        taken = {c["code"]: c for c in record.get("courses", [])}
+
+        def row(code: str, name: str, credits: float | None) -> dict[str, Any]:
+            course = taken.get(code)
+            return {
+                "code": code,
+                "name": name,
+                "credits": _num(credits),
+                "status": "passed" if course else "not_taken",
+                "grade": course.get("grade") if course else None,
+            }
+
+        required = [
+            row(code, name, hours)
+            for code, (name, hours) in sorted(catalog.items())
+            if code not in elective_codes
+        ]
+        electives = [
+            row(code, catalog.get(code, (taken[code].get("name") or code, None))[0], taken[code].get("hours"))
+            for code in sorted(taken)
+            if code in elective_codes
+        ]
+        other = [
+            row(code, taken[code].get("name") or code, taken[code].get("hours"))
+            for code in sorted(taken)
+            if code not in catalog and code not in elective_codes
+        ]
+
+        def credits(rows: list[dict[str, Any]], status: str | None = None) -> int | float:
+            return _num(sum(
+                float(r["credits"] or 0) for r in rows if status is None or r["status"] == status
+            )) or 0
+
+        groups = [
+            {
+                "id": "required",
+                "unit": "credits",
+                "required": credits(required),
+                "earned": credits(required, "passed"),
+                "in_progress": 0,
+                "requires_review": False,
+                "courses": required,
+            },
+            {
+                "id": "technical_electives",
+                "unit": "courses",
+                "required": elective_count,
+                "earned": len(electives),
+                "in_progress": 0,
+                "requires_review": not elective_ok or elective_count is None,
+                "courses": electives,
+            },
+        ]
+        if other:
+            groups.append(
+                {
+                    "id": "other",
+                    "unit": "credits",
+                    "required": None,
+                    "earned": credits(other),
+                    "in_progress": 0,
+                    "requires_review": True,
+                    "courses": other,
+                }
+            )
+        return {
+            "regulation": regulation.value,
+            "program": record["program"],
+            "groups": groups,
+            "history_coverage": record.get("history_coverage"),
+            "authoritative": False,
+            "requires_human_review": any(g["requires_review"] for g in groups)
+            or record.get("history_coverage") != "COMPLETE",
         }
 
     def course_history(self, student_id: str) -> list[dict[str, Any]]:

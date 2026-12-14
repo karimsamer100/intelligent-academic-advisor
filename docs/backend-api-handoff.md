@@ -87,6 +87,13 @@ Existing `/chat`, `/chat/sessions*` and `/student/summary` use the token identit
 | GET | `/student/plan/options` | | `{regulation, program, max_courses, authoritative: false, notice, courses: PlanCourse[]}`. Every program course the student has not passed, with its deterministic eligibility `status` (`ELIGIBLE`, `NOT_ELIGIBLE`, `HUMAN_REVIEW_REQUIRED`, ...) and `missing` prerequisite codes. Eligible first |
 | POST | `/student/plan/check` | `{course_codes}` (1..8) | `{status, authoritative: false, requires_human_review, load, courses, reasons, notice}` from the semester-basket validator. 422 `PLAN_COURSES_INVALID` for unknown, repeated or malformed codes. Never a registration approval (offering and timetable are not modeled) |
 
+### Degree progress and advisor (role=student, no LLM)
+
+| Method | Path | Body | Returns |
+|---|---|---|---|
+| GET | `/student/degree-progress` | | `{regulation, program, groups, history_coverage, authoritative: false, requires_human_review}`. Groups from the confirmed import + program catalog: `required` (non-elective program courses, in credit hours, every course listed), `technical_electives` (passed courses from the technical-elective pool, counted in courses against the pool's required count; `requires_review` while the pool is not approved), `other` (passed courses outside the catalog, e.g. ASU requirements; no target). 404 without an import |
+| GET | `/student/advisor` | | `{display_name}` of the advisor whose `assigned_student_ids` holds the student. 404 `ADVISOR_NOT_ASSIGNED`; 404 `AUTH_DISABLED` when `AUTH_MODE=off` |
+
 ### Review cases: student side (role=student)
 | Method | Path | Request | Response / errors |
 |---|---|---|---|
@@ -113,7 +120,7 @@ Unassigned students and cases return the same 404 as missing ones. No route retu
 3. `ImportPreview` adds `profile` (`name, name_ar, university_id, plan{bylaw, program, regulation, program_code}, level, cumulative_gpa, cumulative_gpa_hours, training_weeks_approved`), `terms[]` (`term, study_year, level, term_gpa, term_hours, cumulative_gpa, passed_hours`) and `history_coverage` (`COMPLETE | PARTIAL`). Rows add `grade`, `attempts_count` and `severity` (`info | warning | error | null`).
 4. `ImportIssue` values: `UNKNOWN_CODE`, `DUPLICATE`, `BYLAW_MISMATCH`, `MALFORMED_ROW`, `ORPHAN_ATTEMPT`, `UNKNOWN_GRADE`, `MISSING_GRADE` (info only, not counted in `issues_count`; the row is still imported).
 5. Course grades: `grade` is a letter (`A … F`), `P`, or `null` (no grade sub-table pasted). `status` is `PASSED | FAILED`. History courses add `attempts[]` (`{term, grade, status}`, earlier attempts). `name_ar` is `""` (the SIS has none, so fall back to `name_en`). `term_id` looks like `fall-2024`. Term GPA comes from the SIS and is never recomputed.
-6. `academic_standing` and `credits_in_progress` are always `null`. The SIS paste has neither.
+6. `academic_standing` is computed from the bylaw's `ACADEMIC_WARNING` rule (R23-035: cumulative GPA under 2.00 after a main term) and the latest Fall/Spring cumulative GPA: `WARNING`, `GOOD`, or `null` when the rule or the GPA is unknown. `standing_reason` carries `{rule_id, cumulative_gpa, threshold, term}` on the profile and the advisor's student snapshot. `PROBATION` is never produced. `credits_in_progress` is always `null` (the SIS paste has no current term).
 7. `CreateReviewCaseRequest = { session_id, turn_index, student_note }`. The server builds the case from the stored chat turn, so take `session_id` and `turn_index` from the chat response. 409 if that answer was already flagged.
 8. `ReviewCase.review_reasons` are the uncertainty lines of the flagged answer's verdicts, copied verbatim (sentences in the answer's language), so the UI shows them as they come.
 9. The advisor list, reviewed and reply endpoints return `AdvisorCaseDetail` (a superset of `ReviewCase`, adds `private_note`).

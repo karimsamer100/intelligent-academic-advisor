@@ -14,6 +14,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.orchestration.verdicts import RenderedCitation, RenderedVerdictKind
+from app.schemas.student_record import StandingReason
 
 ReviewCaseStatus = Literal["SENT", "IN_REVIEW", "REVIEWED"]
 AcademicStanding = Literal["NEW", "GOOD", "WARNING", "PROBATION"]
@@ -48,6 +49,7 @@ class CaseStudentSnapshot(BaseModel):
     level: str | None
     gpa: float | None
     academic_standing: AcademicStanding | None
+    standing_reason: StandingReason | None = None
     credits_completed: int | float | None
     credits_required: int | float | None
     credits_in_progress: int | float | None

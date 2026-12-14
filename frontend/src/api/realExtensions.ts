@@ -11,6 +11,8 @@ import type {
   CreateReviewCaseRequest,
   ImportPreview,
   PlanCheckResult,
+  DegreeProgress,
+  AssignedAdvisor,
   PlanOptions,
   ReviewCase,
   SignInRequest,
@@ -75,6 +77,8 @@ export const realExtensions = {
   confirmImport: (text: string) => request<void>('/student/record/confirm', { method: 'POST', body: { text } }),
 
   getPlanOptions: () => request<PlanOptions>('/student/plan/options'),
+  getDegreeProgress: () => request<DegreeProgress>('/student/degree-progress'),
+  getAssignedAdvisor: () => request<AssignedAdvisor>('/student/advisor'),
   checkPlan: (courseCodes: string[]) =>
     request<PlanCheckResult>('/student/plan/check', { method: 'POST', body: { course_codes: courseCodes } }),
 

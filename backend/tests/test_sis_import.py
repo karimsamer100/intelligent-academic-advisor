@@ -364,7 +364,10 @@ def test_profile_and_course_history(demo: Harness) -> None:
     assert profile["display_name"] == "Test Student Alpha" and profile["first_name"] == "Test"
     assert profile["university_id"] == "99P0001" and profile["level"] == "Sophomore"
     assert profile["gpa"] == 2.95
-    assert profile["academic_standing"] is None and profile["credits_in_progress"] is None
+    assert profile["academic_standing"] == "GOOD" and profile["credits_in_progress"] is None
+    reason = profile["standing_reason"]
+    assert reason["rule_id"] == "R23-035" and reason["threshold"] == 2.0
+    assert reason["cumulative_gpa"] == 2.95
     ft = profile["field_training"]
     assert ft["weeks_completed"] == 4 and ft["opens_at_credits"] is None
     assert ft["weeks_required"] in (None, 8) and ft["status"] in (None, "DONE")

@@ -43,7 +43,8 @@ function WhyChip({ c }: { c: ReviewCase }) {
 export function AdvisorCasesPage() {
   const { t, locale, fmtNumber } = useI18n();
   const { cases, casesError, reloadCases } = useAdvisorData();
-  const risk = useRisk();
+  const snapshots = useMemo(() => cases?.map((c) => c.student), [cases]);
+  const risk = useRisk(snapshots);
   const desktop = useIsDesktop();
   const [params] = useSearchParams();
   const tab = (['waiting', 'replied', 'all'].includes(params.get('tab') ?? '') ? params.get('tab') : 'waiting') as Tab;
@@ -161,7 +162,7 @@ type Filter = 'all' | 'risk' | 'case';
 export function AdvisorStudentsPage() {
   const { t, locale, fmtNumber } = useI18n();
   const students = useAdvisorStudents();
-  const risk = useRisk();
+  const risk = useRisk(students.data);
   const desktop = useIsDesktop();
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<Filter>('all');

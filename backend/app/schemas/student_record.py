@@ -85,6 +85,15 @@ class FieldTrainingProgress(BaseModel):
     weeks_required: int | None
 
 
+class StandingReason(BaseModel):
+    """Why ``academic_standing`` is what it is: the bylaw rule and the GPA it read."""
+
+    rule_id: str
+    cumulative_gpa: float
+    threshold: float
+    term: str
+
+
 class StudentProfileExtras(BaseModel):
     display_name: str
     first_name: str
@@ -92,6 +101,7 @@ class StudentProfileExtras(BaseModel):
     level: str | None
     gpa: float | None
     academic_standing: Literal["NEW", "GOOD", "WARNING", "PROBATION"] | None
+    standing_reason: StandingReason | None = None
     credits_in_progress: int | float | None
     field_training: FieldTrainingProgress
 
@@ -118,3 +128,34 @@ class CourseHistoryTerm(BaseModel):
     label_ar: str
     term_gpa: float | None
     courses: list[CourseAttempt]
+
+
+class DegreeCourse(BaseModel):
+    code: str
+    name: str
+    credits: int | float | None
+    status: Literal["passed", "not_taken"]
+    grade: str | None
+
+
+class DegreeGroup(BaseModel):
+    id: Literal["required", "technical_electives", "other"]
+    unit: Literal["credits", "courses"]
+    required: int | float | None
+    earned: int | float
+    in_progress: int | float
+    requires_review: bool
+    courses: list[DegreeCourse]
+
+
+class DegreeProgress(BaseModel):
+    regulation: str
+    program: str
+    groups: list[DegreeGroup]
+    history_coverage: str | None
+    authoritative: Literal[False]
+    requires_human_review: bool
+
+
+class AssignedAdvisor(BaseModel):
+    display_name: str

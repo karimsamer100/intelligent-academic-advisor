@@ -5,6 +5,7 @@ from typing import Any
 from fastapi import APIRouter, Response
 
 from app.api.deps import (
+    AuthServiceDependency,
     CurrentStudentIdDependency,
     ExpectedUniversityIdDependency,
     SisImportServiceDependency,
@@ -14,8 +15,11 @@ from app.api.deps import (
 from app.schemas.plan import PlanCheckRequest, PlanCheckResponse, PlanOptionsResponse
 from app.schemas.common import ErrorResponse
 from app.schemas.student import StudentSummaryResponse
+from app.core.exceptions import AppError
 from app.schemas.student_record import (
+    AssignedAdvisor,
     CourseHistoryTerm,
+    DegreeProgress,
     ImportPreview,
     SisPasteRequest,
     StudentProfileExtras,
@@ -105,6 +109,44 @@ def student_course_history(
 ) -> Any:
     return service.course_history(student_id)
 
+
+
+@router.get(
+    "/student/degree-progress",
+    response_model=DegreeProgress,
+    summary="Progress per requirement group from the confirmed SIS import (no LLM)",
+    responses={
+        404: {"model": ErrorResponse, "description": "No confirmed import"},
+        503: {"model": ErrorResponse, "description": "Academic data unavailable"},
+    },
+)
+def student_degree_progress(
+    student_id: CurrentStudentIdDependency,
+    service: SisImportServiceDependency,
+) -> Any:
+    return service.degree_progress(student_id)
+
+
+class AdvisorNotAssignedError(AppError):
+    status_code = 404
+    code = "ADVISOR_NOT_ASSIGNED"
+    message = "No advisor is assigned to this student yet."
+
+
+@router.get(
+    "/student/advisor",
+    response_model=AssignedAdvisor,
+    summary="The advisor assigned to the signed-in student (demo mode)",
+    responses={404: {"model": ErrorResponse, "description": "No advisor assigned, or AUTH_MODE is off"}},
+)
+def student_advisor(
+    student_id: CurrentStudentIdDependency,
+    auth: AuthServiceDependency,
+) -> Any:
+    advisor = auth.advisor_for(student_id)
+    if advisor is None:
+        raise AdvisorNotAssignedError()
+    return {"display_name": advisor.display_name}
 
 _PLAN_ERRORS: dict[int | str, dict[str, Any]] = {
     401: {"model": ErrorResponse, "description": "Missing or invalid token (demo mode)"},

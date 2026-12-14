@@ -94,6 +94,7 @@ class ReviewCaseService:
             "level": profile.get("level"),
             "gpa": profile.get("gpa"),
             "academic_standing": profile.get("academic_standing"),
+            "standing_reason": profile.get("standing_reason"),
             "credits_completed": credits.get("completed"),
             "credits_required": credits.get("required"),
             "credits_in_progress": profile.get("credits_in_progress"),

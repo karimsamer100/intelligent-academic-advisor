@@ -55,7 +55,7 @@ export function OverviewHome({ onAsk, busy }: { onAsk: (q: string) => void; busy
   const { summary, summaryError, reloadSummary, extras } = useStudentData();
   const cases = useMyCases();
   const history = useCourseHistory();
-  const warning = useOverviewWarning(locale);
+  const warning = useOverviewWarning(locale, extras?.standing_reason);
 
   const hour = new Date().getHours();
   const hello = hour < 12 ? 'home.hello.morning' : hour < 18 ? 'home.hello.afternoon' : 'home.hello.evening';

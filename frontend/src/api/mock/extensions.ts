@@ -6,6 +6,8 @@ import { ApiError } from '../client';
 import type {
   AdvisorCaseDetail,
   AdvisorStudentItem,
+  AssignedAdvisor,
+  DegreeProgress,
   AuthAccount,
   CourseHistoryTerm,
   CreateReviewCaseRequest,
@@ -318,4 +320,18 @@ export async function checkPlan(courseCodes: string[]): Promise<PlanCheckResult>
     reasons: [],
     notice: PLAN_NOTICE,
   };
+}
+
+// Mock mode shows the design samples in src/data/mock for these two screens,
+// so the calls below exist only to keep the mock and real APIs the same shape.
+export async function getDegreeProgress(): Promise<DegreeProgress> {
+  await delay(200);
+  requireRole('student');
+  throw new ApiError(404, 'STUDENT_RECORD_NOT_FOUND', 'Mock mode uses the design sample');
+}
+
+export async function getAssignedAdvisor(): Promise<AssignedAdvisor> {
+  await delay(150);
+  requireRole('student');
+  return { display_name: MOCK_ADVISOR.display_name };
 }

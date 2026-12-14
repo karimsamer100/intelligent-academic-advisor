@@ -67,7 +67,7 @@ export function ProgressPage() {
   const side = (
     <>
       <h2 className="k-sec">{t('dp.nextT')}</h2>
-      {req.data ? (
+      {req.loading ? null : req.data ? (
         <ul className="g-next">
           {req.data.nextSteps.map((n, i) => (
             <li key={n.title}>
@@ -135,22 +135,39 @@ export function ProgressPage() {
           <span className="sp" />
           <small>{t('dp.reqHint', { reg })}</small>
         </div>
-        {req.data ? (
+        {req.loading ? (
+          <div role="status" aria-label={t('dp.loading')}>
+            {['60%', '45%', '70%'].map((w) => (
+              <div key={w} className="g-grp">
+                <span className="k-sk aa-skel" style={{ width: w, height: 14 }} />
+                <span className="k-sk aa-skel" style={{ width: 60, height: 14 }} />
+                <span className="k-sk aa-skel bar" style={{ height: 6 }} />
+              </div>
+            ))}
+          </div>
+        ) : req.data ? (
           req.data.groups.map((g) => (
             <div key={g.id} className="g-grp">
               <span className="nm">{g.name}</span>
               <span className="ct">
-                <strong style={{ fontWeight: 600 }}>{fmtNumber(g.earned)}</strong> <span className="k-muted">{t('common.of', { a: '', b: fmtNumber(g.required) }).trim()}</span>
+                <strong style={{ fontWeight: 600 }}>{fmtNumber(g.earned)}</strong>{' '}
+                <span className="k-muted">
+                  {g.required !== null ? t('common.of', { a: '', b: fmtNumber(g.required) }).trim() : ''}
+                  {g.unit ? ` ${t(g.unit === 'courses' ? 'dp.unit.courses' : 'dp.unit.credits')}` : ''}
+                </span>
               </span>
-              <div
-                className="k-bar thin bar"
-                role="img"
-                aria-label={`${t('dp.lEarned', { n: fmtNumber(g.earned) })}, ${t('dp.lTerm', { n: fmtNumber(g.inProgress) })}, ${fmtNumber(g.required)}`}
-              >
-                <i className="e" style={{ width: `${g.required ? (g.earned / g.required) * 100 : 0}%` }} />
-                <i className="p" style={{ width: `${g.required ? (g.inProgress / g.required) * 100 : 0}%` }} />
-              </div>
+              {g.required !== null && (
+                <div
+                  className="k-bar thin bar"
+                  role="img"
+                  aria-label={`${t('dp.lEarned', { n: fmtNumber(g.earned) })}, ${t('dp.lTerm', { n: fmtNumber(g.inProgress) })}, ${fmtNumber(g.required)}`}
+                >
+                  <i className="e" style={{ width: `${g.required ? Math.min(100, (g.earned / g.required) * 100) : 0}%` }} />
+                  <i className="p" style={{ width: `${g.required ? Math.min(100, (g.inProgress / g.required) * 100) : 0}%` }} />
+                </div>
+              )}
               <p className="note">{g.note}</p>
+              {g.courses.length > 0 && (
               <details>
                 <summary>
                   <span className="chev k-flip inline-flex"><Glyph d={SCREEN_ICONS.chev} size={14} stroke={2.4} /></span>
@@ -169,6 +186,7 @@ export function ProgressPage() {
                   ))}
                 </ul>
               </details>
+              )}
             </div>
           ))
         ) : (
