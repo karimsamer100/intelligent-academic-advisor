@@ -1,6 +1,6 @@
 /**
- * Mock implementation of everything in ../extensions.ts.
- * TODO(backend): every function here stands in for an endpoint that does not exist yet.
+ * Mock implementation of everything in ../extensions.ts (VITE_USE_MOCK=true).
+ * Same shapes as the real endpoints in ../realExtensions.ts.
  */
 import { ApiError } from '../client';
 import type {
@@ -16,7 +16,7 @@ import type {
   StudentProfileExtras,
 } from '../extensions';
 import { MOCK_ADVISOR, MOCK_ADVISOR_STUDENTS, MOCK_STUDENTS } from './data';
-import { currentMockStudent, delay, mockState, setAccount } from './state';
+import { currentMockStudent, delay, mockState, sessionsOfCurrentStudent, setAccount } from './state';
 
 function requireRole(role: 'student' | 'advisor'): AuthAccount {
   const account = mockState.account;
@@ -118,10 +118,30 @@ export async function previewImport(text: string): Promise<ImportPreview> {
     });
   });
   if (!rows.length) throw new ApiError(422, 'IMPORT_NOTHING_FOUND', 'No course codes were found in the pasted text');
-  return { rows, terms_found: terms.size, issues_count: rows.filter((r) => r.issue).length };
+  for (const r of rows) r.severity = r.issue === 'MISSING_GRADE' ? 'info' : r.issue ? 'warning' : null;
+  const s = currentMockStudent();
+  return {
+    rows,
+    terms_found: terms.size,
+    issues_count: rows.filter((r) => r.issue && r.issue !== 'MISSING_GRADE').length,
+    history_coverage: rows.some((r) => r.issue === 'UNKNOWN_CODE') ? 'PARTIAL' : 'COMPLETE',
+    profile: {
+      name: s.extras.display_name,
+      name_ar: null,
+      university_id: s.extras.university_id,
+      plan: { bylaw: s.summary.regulation ?? '', program: s.summary.program ?? '', regulation: s.summary.regulation ?? '', program_code: s.summary.program ?? '' },
+      level: s.extras.level,
+      cumulative_gpa: s.extras.gpa,
+      cumulative_gpa_hours: null,
+      training_weeks_approved: null,
+    },
+    terms: [],
+  };
 }
 
-export async function confirmImport(preview: ImportPreview): Promise<void> {
+/** Like the backend, confirm re-reads the same text instead of trusting the preview. */
+export async function confirmImport(text: string): Promise<void> {
+  const preview = await previewImport(text);
   await delay(600);
   const account = requireRole('student');
   const student = MOCK_STUDENTS[account.account_id];
@@ -143,6 +163,16 @@ export async function createReviewCase(req: CreateReviewCaseRequest): Promise<Re
   await delay(900);
   requireRole('student');
   const s = currentMockStudent();
+  // Like the backend: the case is copied from the stored turn, never from client text.
+  const turn = sessionsOfCurrentStudent()
+    .find((x) => x.session_id === req.session_id)
+    ?.turns.find((t) => t.turn_index === req.turn_index);
+  if (!turn) throw new ApiError(404, 'CHAT_SESSION_NOT_FOUND', 'Chat session not found');
+  const key = `${req.session_id}:${req.turn_index}`;
+  if (mockState.cases.some((c) => (c as AdvisorCaseDetail & { source?: string }).source === key)) {
+    throw new ApiError(409, 'REVIEW_CASE_ALREADY_EXISTS', 'This answer was already sent');
+  }
+  const live = mockState.responses.get(key);
   const created: AdvisorCaseDetail = {
     case_id: `C-${String(mockState.nextCaseNumber++).padStart(4, '0')}`,
     status: 'SENT',
@@ -163,17 +193,17 @@ export async function createReviewCase(req: CreateReviewCaseRequest): Promise<Re
       credits_required: s.summary.credits.required,
       credits_in_progress: s.extras.credits_in_progress,
     },
-    issue: req.issue,
-    review_reasons: req.review_reasons,
-    assistant_answer: req.assistant_answer,
-    answer_language: req.answer_language,
-    results: req.results,
-    citations: req.citations,
+    issue: turn.user_message,
+    review_reasons: live ? [...new Set(live.verdicts.flatMap((v) => v.uncertainty))] : [],
+    assistant_answer: turn.assistant_answer,
+    answer_language: live?.language ?? null,
+    results: live ? live.verdicts.map((v) => ({ kind: v.kind, headline: v.headline })) : [],
+    citations: live ? live.verdicts.flatMap((v) => v.citations) : [],
     student_note: req.student_note,
     advisor_reply: null,
     private_note: '',
   };
-  mockState.cases.unshift(created);
+  mockState.cases.unshift(Object.assign(created, { source: key }));
   return stripPrivate(created);
 }
 
@@ -185,10 +215,10 @@ export async function listMyReviewCases(): Promise<ReviewCase[]> {
 
 // ------------------------------------------------------------- advisor
 
-export async function listAdvisorCases(): Promise<ReviewCase[]> {
+export async function listAdvisorCases(): Promise<AdvisorCaseDetail[]> {
   await delay(250);
   requireRole('advisor');
-  return mockState.cases.map(stripPrivate);
+  return mockState.cases.map((c) => structuredClone(c));
 }
 
 export async function getAdvisorCase(caseId: string): Promise<AdvisorCaseDetail> {
@@ -235,9 +265,9 @@ export async function listAdvisorStudents(): Promise<AdvisorStudentItem[]> {
   }));
 }
 
-export async function getAdvisorStudent(studentId: string): Promise<{ student: AdvisorStudentItem; cases: ReviewCase[] }> {
+export async function getAdvisorStudent(studentId: string): Promise<{ student: AdvisorStudentItem; cases: AdvisorCaseDetail[] }> {
   const all = await listAdvisorStudents();
   const student = all.find((s) => s.student_id === studentId);
   if (!student) throw new ApiError(404, 'STUDENT_NOT_FOUND', 'Student record not found.');
-  return { student, cases: mockState.cases.filter((c) => c.student.student_id === studentId).map(stripPrivate) };
+  return { student, cases: mockState.cases.filter((c) => c.student.student_id === studentId).map((c) => structuredClone(c)) };
 }

@@ -153,7 +153,7 @@ export function SignInPage() {
         </Button>
       </form>
 
-      {/* TODO(backend): remove once real authentication exists. */}
+      {/* Demo accounts (fake). Remove with university sign-in. */}
       <section className="mt-8 rounded-xl border border-dashed border-ink/25 p-4" aria-labelledby="samples-h">
         <h2 id="samples-h" className="flex items-center gap-2 text-sm font-semibold"><span aria-hidden="true" className="inline-block h-2 w-2 bg-plum" />{t('signin.samples')}</h2>
         <p className="text-[13px] text-muted">{t('signin.samplesNote')}</p>
@@ -170,7 +170,7 @@ export function SignInPage() {
                 onClick={() => {
                   setRole(a.role);
                   setAccountId(a.account_id);
-                  setPassword('demo');
+                  setPassword(a.password);
                   setError(null);
                 }}
               >

@@ -57,7 +57,6 @@ export function AdvisorLayout() {
   const { t, locale } = useI18n();
   const { account, signOut } = useAuth();
   const navigate = useNavigate();
-  // TODO(backend): advisor review cases.
   const cases = useAdvisorCases();
   const open = cases.data?.filter((c) => c.status !== 'REVIEWED').length ?? 0;
   const leave = async () => {

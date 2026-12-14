@@ -6,6 +6,9 @@ import { Icon } from './ui';
 
 /** What the chat hands to the "Ask my advisor" screen through router state. */
 export interface AskAdvisorState {
+  /** Which stored answer to flag: the server copies the case from this turn. */
+  session_id: string;
+  turn_index: number;
   question: string;
   answer: string;
   language: ChatLanguage | null;
@@ -18,12 +21,16 @@ export interface AskAdvisorState {
  * path: the full "Ask my advisor" screen at /cases/new.
  */
 export function AskAdvisorReview({
+  sessionId,
+  turnIndex,
   question,
   answer,
   language,
   verdicts = [],
   citations,
 }: {
+  sessionId: string;
+  turnIndex: number;
   question: string;
   answer: string;
   language: ChatLanguage | null;
@@ -33,7 +40,7 @@ export function AskAdvisorReview({
   const { tIn, locale } = useI18n();
   const navigate = useNavigate();
   const ml = messageLocale(language, locale);
-  const state: AskAdvisorState = { question, answer, language, verdicts, citations };
+  const state: AskAdvisorState = { session_id: sessionId, turn_index: turnIndex, question, answer, language, verdicts, citations };
   return (
     <div className="o2-rev">
       <span style={{ color: '#A86200', display: 'inline-flex' }}>

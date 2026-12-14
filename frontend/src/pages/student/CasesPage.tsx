@@ -7,7 +7,7 @@ import { ErrorBlock } from '../../components/ui';
 import { useAssignedAdvisor, useMyCases } from '../../data';
 import { useI18n } from '../../i18n/I18nProvider';
 import { sourceName, uniqueCitations } from '../../lib/answer';
-import { num } from '../../lib/format';
+import { caseLabel, num } from '../../lib/format';
 
 type CaseState = 'replied' | 'waiting' | 'closed';
 
@@ -80,7 +80,7 @@ function CaseDetail({ kase }: { kase: ReviewCase }) {
         <div className="m">
           <StateChip state={st} />
           <span>
-            <span dir="ltr">{kase.case_id}</span> · {t('mc.sent', { date: fmtDate(kase.created_at) })}
+            <span dir="ltr">{caseLabel(kase.case_id)}</span> · {t('mc.sent', { date: fmtDate(kase.created_at) })}
           </span>
         </div>
       </header>

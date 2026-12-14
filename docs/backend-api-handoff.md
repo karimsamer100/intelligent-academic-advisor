@@ -108,7 +108,7 @@ Unassigned students and cases return the same 404 as missing ones. No route retu
 5. Course grades: `grade` is a letter (`A … F`), `P`, or `null` (no grade sub-table pasted). `status` is `PASSED | FAILED`. History courses add `attempts[]` (`{term, grade, status}`, earlier attempts). `name_ar` is `""` (the SIS has none, so fall back to `name_en`). `term_id` looks like `fall-2024`. Term GPA comes from the SIS and is never recomputed.
 6. `academic_standing` and `credits_in_progress` are always `null`. The SIS paste has neither.
 7. `CreateReviewCaseRequest = { session_id, turn_index, student_note }`. The server builds the case from the stored chat turn, so take `session_id` and `turn_index` from the chat response. 409 if that answer was already flagged.
-8. `ReviewCase.review_reasons` are codes (e.g. `ELIGIBILITY_UNRESOLVED`), not sentences. Map them to text in the UI.
+8. `ReviewCase.review_reasons` are the uncertainty lines of the flagged answer's verdicts, copied verbatim (sentences in the answer's language), so the UI shows them as they come.
 9. The advisor list, reviewed and reply endpoints return `AdvisorCaseDetail` (a superset of `ReviewCase`, adds `private_note`).
 10. Advisor student detail is `{ student, cases }`.
 11. New 422 `SIS_IDENTITY_MISMATCH`: the pasted page belongs to another student.
@@ -122,14 +122,15 @@ Unassigned students and cases return the same 404 as missing ones. No route retu
 - Chat sessions expire after 30 idle minutes. Flagging an answer from an expired session returns 404.
 - The 100 KB paste limit is checked on the `text` field after the body is read. Put a proxy body limit in front for real deployments.
 
-## 7. Integration checklist
+## 7. Integration checklist (done on `feat/frontend-integration`, 2026-12-14)
 
-- [ ] Check out `feat/backend-frontend-api`, set up `.env` as in section 2, run migrations and the seed, open `/docs`.
-- [ ] Sign in through `/auth/sign-in`, store the token, attach it to every request, and handle 401/403.
-- [ ] Route by `account.role`. Use `first_sign_in` to send a new student to the import screen.
-- [ ] Import screen: paste -> `preview` (show `profile`, `terms`, rows with `severity`) -> `confirm` with the same `{text}`.
-- [ ] Profile and course history pages read `/student/profile` and `/student/course-history` (grades, attempts, FAILED status).
-- [ ] Chat: keep `session_id` and `turn_index` from each answer, and wire "flag for review" to `POST /cases`. Show `/cases/mine` with the advisor reply.
-- [ ] Advisor workspace: `/advisor/cases`, case detail, reply, mark reviewed, private note, students list and detail.
-- [ ] Move the types from `extensions.ts` into `types.ts` with the changes in section 5.
-- [ ] Happy path end to end: 99P0004 import -> chat -> flag -> sign in as ST-0342 -> reply -> student sees the reply.
+- [x] Set up `.env` as in section 2, run migrations and the seed, open `/docs`.
+- [x] Sign in through `/auth/sign-in`, store the token, attach it to every request, and handle 401/403.
+- [x] Route by `account.role`. Use `first_sign_in` to send a new student to the import screen.
+- [x] Import screen: paste -> `preview` -> `confirm` with the same `{text}`. (The preview screen shows terms and course counts; `profile`, per-term GPA and row `severity` are typed but not displayed yet.)
+- [x] Profile and course history pages read `/student/profile` and `/student/course-history` (grades, attempts, FAILED status).
+- [x] Chat: keep `session_id` and `turn_index` from each answer, and wire "flag for review" to `POST /cases`. Show `/cases/mine` with the advisor reply.
+- [x] Advisor workspace: `/advisor/cases`, case detail, reply, mark reviewed, private note, students list and detail.
+- [x] Apply the section 5 contract changes (the types stay in `extensions.ts`, served by `realExtensions.ts` or the mock).
+- [x] Happy path end to end on real Postgres: 99P0004 import, flag a stored answer, ST-0342 replies, adds a private note and marks reviewed, the student sees the reply and not the note.
+- [ ] The same path starting from a live Gemini chat answer (needs an LLM; run on a laptop with `GEMINI_API_KEY`, synthetic students only).

@@ -23,11 +23,11 @@ function ProblemBox({ title, text }: { title: string; text: string }) {
   );
 }
 
-// TODO(backend): record import. Preview and save are mock-only today.
+// SIS record import: preview, then confirm with the same pasted text.
 export function ImportPage() {
   const { t, locale, fmtNumber } = useI18n();
   const { refresh } = useAuth();
-  const { summary, extras } = useStudentData();
+  const { summary, extras, reloadRecord } = useStudentData();
   const identity = useImportIdentityCheck();
   const navigate = useNavigate();
   const fieldId = useId();
@@ -57,8 +57,9 @@ export function ImportPage() {
     if (!preview) return;
     setBusy('save');
     try {
-      await confirmImport(preview);
+      await confirmImport(text);
       refresh();
+      reloadRecord();
       navigate('/', { replace: true, state: { fresh: Date.now() } });
     } catch {
       setProblem({ kind: 'generic' });

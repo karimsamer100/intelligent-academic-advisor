@@ -54,8 +54,14 @@ export function latinDigits(text: string): string {
 }
 
 /** "3 days" / "5 hours" since an ISO time. Display only. */
+/** Short display form of a case id: the backend's are UUIDs, so show their first 8 characters. */
+export function caseLabel(caseId: string): string {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(caseId) ? caseId.slice(0, 8).toUpperCase() : caseId;
+}
+
 export function waitingAge(iso: string, locale: 'en' | 'ar', now = Date.now()): string {
-  const hours = Math.max(1, Math.floor((now - new Date(iso).getTime()) / 3_600_000));
-  const [n, unit] = hours >= 24 ? [Math.floor(hours / 24), 'day'] : [hours, 'hour'];
+  const minutes = Math.max(1, Math.floor((now - new Date(iso).getTime()) / 60_000));
+  const hours = Math.floor(minutes / 60);
+  const [n, unit] = hours >= 24 ? [Math.floor(hours / 24), 'day'] : hours >= 1 ? [hours, 'hour'] : [minutes, 'minute'];
   return new Intl.NumberFormat(locale === 'ar' ? 'ar-u-nu-latn' : 'en', { style: 'unit', unit, unitDisplay: 'long' }).format(n);
 }

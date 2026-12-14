@@ -3,8 +3,8 @@
  * (backend/app/schemas/chat.py, student.py, common.py and
  * backend/app/orchestration/verdicts.py) and FRONTEND_API_HANDOFF.md.
  *
- * Do not add fields here that the backend does not return. Data the backend
- * does not have yet lives in ./extensions.ts, marked TODO(backend).
+ * Do not add fields here that the backend does not return. Auth, import,
+ * profile, history and review-case contracts live in ./extensions.ts.
  */
 
 // ---------------------------------------------------------------- chat
