@@ -1,11 +1,30 @@
 # Project Status
 
 **Project:** Local Intelligent Academic Advisor
-**Status date:** 2026-10-13
+**Status date:** 2026-12-14
 **Repository:** `karimsamer100/intelligent-academic-advisor`
-**Integration branch:** `feat/orchestration-grounded-advisor`
-**Current verified code HEAD:** `a326bbed827e296725fc5893bb64002e6e6f6d1b`
-**Latest verified code commit:** `feat: harden offline advisor grounding and evaluation`
+**Integration branch:** `main` (all feature work is merged there through pull requests; CI runs on every PR)
+
+---
+
+## 0. Current state (2026-12-14)
+
+```text
+Academic Data Foundation      DONE / open items being fixed (missing ASUx11/12/48, open conflicts)
+Backend + Planning + RAG      DONE
+Orchestration + responses     DONE (Gemini, composed mode; human review REV-01..12 passed)
+Chat API / Persistence        DONE (Postgres; history kept CHAT_HISTORY_RETENTION_DAYS, default 180)
+Sign-in, roles, SIS import    DONE (demo accounts, Bearer token, failed sign-in throttling)
+Advisor review cases          DONE (queue with search/sort, reply thread, private notes)
+Semester plan board           DONE (GET /student/plan/options, POST /student/plan/check)
+Frontend                      DONE (redesign merged, wired to the real API, EN + AR/RTL)
+CI                            DONE (.github/workflows/ci.yml: Postgres migrations, backend, evals, frontend build)
+Deployment guide              docs/deployment.md
+Final end-to-end test         PENDING (incl. live Gemini chat -> ask advisor -> reply)
+Evaluation report / defense   DEFERRED
+```
+
+Sections 1 onwards are the historical record up to 2026-11-29 and are kept as written.
 
 ---
 

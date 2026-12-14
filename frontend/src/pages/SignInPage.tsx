@@ -62,7 +62,7 @@ export function SignInPage() {
   const [role, setRole] = useState<Role>('student');
   const [accountId, setAccountId] = useState('');
   const [password, setPassword] = useState('');
-  const [error, setError] = useState<'empty' | 'invalid' | 'other' | null>(null);
+  const [error, setError] = useState<'empty' | 'invalid' | 'limited' | 'other' | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   if (account) return <Navigate to={homePathFor(account)} replace />;
@@ -79,7 +79,7 @@ export function SignInPage() {
       const signedIn = await signIn({ role, account_id: accountId, password });
       navigate(homePathFor(signedIn), { replace: true });
     } catch (err) {
-      setError(isApiError(err) && err.status === 401 ? 'invalid' : 'other');
+      setError(isApiError(err) && err.status === 401 ? 'invalid' : isApiError(err) && err.status === 429 ? 'limited' : 'other');
     } finally {
       setSubmitting(false);
     }
@@ -145,7 +145,7 @@ export function SignInPage() {
         {error && (
           <p role="alert" className="flex items-center gap-2 text-sm text-danger">
             <Icon name="alert" size={16} />
-            {t(error === 'empty' ? 'signin.errorEmpty' : error === 'invalid' ? 'signin.errorInvalid' : 'err.generic')}
+            {t(error === 'empty' ? 'signin.errorEmpty' : error === 'invalid' ? 'signin.errorInvalid' : error === 'limited' ? 'signin.errorLimited' : 'err.generic')}
           </p>
         )}
         <Button type="submit" disabled={submitting} className="w-full">

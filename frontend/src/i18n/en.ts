@@ -30,6 +30,7 @@ export const en = {
   'signin.submit': 'Sign in',
   'signin.submitting': 'Signing in…',
   'signin.errorEmpty': 'Enter your ID and password.',
+  'signin.errorLimited': 'Too many failed attempts. Wait a few minutes and try again.',
   'signin.errorInvalid': 'That ID and password don’t match an account.',
   'signin.samples': 'Sample accounts for this prototype',
   'signin.samplesNote': 'Fake test accounts. Use fills in the ID and password.',

@@ -36,7 +36,7 @@ The `memory` stores lose all data on restart. Use `postgres` for anything you wa
 ```
 docker compose up -d postgres
 cd backend
-alembic upgrade head                                   # applies 0004 + 0005
+alembic upgrade head                                   # applies 0001 to 0006
 python -m app.cli.seed_demo_students --dry-run         # shows what it would import
 python -m app.cli.seed_demo_students --apply           # needs STUDENT_RECORD_STORE_BACKEND=postgres
 uvicorn app.main:app --reload
@@ -123,10 +123,11 @@ Unassigned students and cases return the same 404 as missing ones. No route retu
 ## 6. Known limits
 
 - `ASUx11`, `ASUx12` and `ASUx48` are not in the academic course data yet. A paste containing them gets `UNKNOWN_CODE` and the import is `PARTIAL`. The planning engine then treats pass status as unknown (summary shows no passed courses, `requires_human_review: true`). This is being fixed in the academic data task. 99P0002/99P0003 are COMPLETE and work end to end.
-- Migrations 0001 to 0005 run up, down and up on real PostgreSQL + pgvector in CI (`.github/workflows/ci.yml`), with the full backend suite and evals.
+- Migrations 0001 to 0006 run up, down and up on real PostgreSQL + pgvector in CI (`.github/workflows/ci.yml`), with the full backend suite and evals.
 - No push notification when an advisor replies: poll `GET /cases/mine`.
-- Sign-out is stateless: a token stays valid until its 8h expiry. No sign-in rate limiting (demo only).
-- Chat sessions expire after 30 idle minutes. Flagging an answer from an expired session returns 404.
+- Sign-out is stateless: a token stays valid until its 8h expiry. Failed sign-ins are throttled per account and per client address (`SIGN_IN_MAX_FAILURES`, `SIGN_IN_WINDOW_SECONDS`, 429 `SIGN_IN_RATE_LIMITED`); the counter is in-process, so run one API worker.
+- With `CHAT_SESSION_STORE_BACKEND=postgres`, chat history is kept `CHAT_HISTORY_RETENTION_DAYS` (default 180) after the last message. The memory store still expires after 30 idle minutes.
+- Advisor replies form a thread (`advisor_replies`, oldest first, max 20); `advisor_reply` is the latest one.
 - The 100 KB paste limit is checked on the `text` field after the body is read. Put a proxy body limit in front for real deployments.
 
 ## 7. Integration checklist (done on `feat/frontend-integration`, 2026-12-14)

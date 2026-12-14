@@ -144,6 +144,10 @@ class Settings(BaseSettings):
     auth_mode: Literal["off", "demo"] = "off"
     auth_secret: SecretStr | None = None
     demo_accounts_path: Path = _REPO_ROOT / "data" / "students" / "demo_accounts.json"
+    # Failed sign-ins allowed per account and per client address inside the
+    # window before /auth/sign-in answers 429.  In-process: one API worker.
+    sign_in_max_failures: int = Field(default=5, gt=0)
+    sign_in_window_seconds: float = Field(default=900.0, gt=0)
 
     # --- optional B8 advisor policy ---------------------------------------
     # All values are unset by default so current application behavior is

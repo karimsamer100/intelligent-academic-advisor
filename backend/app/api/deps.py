@@ -6,6 +6,7 @@ from fastapi import Depends, Request
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
+from app.core.rate_limit import SignInLimiter
 from app.db.session import get_db
 from app.llm.context_budget import ContextBudgetPolicy
 from app.llm.interface import LLMProvider
@@ -171,6 +172,20 @@ def get_auth_service(request: Request) -> AuthService:
 
 
 AuthServiceDependency = Annotated[AuthService, Depends(get_auth_service)]
+
+
+def get_sign_in_limiter(request: Request) -> SignInLimiter:
+    """One failed-sign-in limiter per app (in-process)."""
+
+    limiter = getattr(request.app.state, "sign_in_limiter", None)
+    if limiter is None:
+        settings = get_settings()
+        limiter = SignInLimiter(
+            max_failures=settings.sign_in_max_failures,
+            window_seconds=settings.sign_in_window_seconds,
+        )
+        request.app.state.sign_in_limiter = limiter
+    return limiter
 
 
 def _bearer_token(request: Request) -> str:
