@@ -78,7 +78,10 @@ class ReviewCase(BaseModel):
     results: list[CaseResultItem]
     citations: list[RenderedCitation]
     student_note: str | None
+    # Latest reply (kept for older clients).
     advisor_reply: AdvisorReply | None
+    # Every advisor reply, oldest first.
+    advisor_replies: list[AdvisorReply] = []
 
 
 class AdvisorCaseDetail(ReviewCase):

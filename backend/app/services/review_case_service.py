@@ -27,6 +27,16 @@ logger = logging.getLogger(__name__)
 OPEN_STATUSES = frozenset({"SENT", "IN_REVIEW"})
 
 
+# A case is one question; a long back-and-forth belongs in a meeting.
+MAX_ADVISOR_REPLIES = 20
+
+
+class ReviewCaseReplyLimitError(AppError):
+    status_code = 409
+    code = "REVIEW_CASE_REPLY_LIMIT"
+    message = "This case already has the maximum number of replies."
+
+
 class ReviewCaseNotFoundError(AppError):
     status_code = 404
     code = "CASE_NOT_FOUND"
@@ -173,13 +183,14 @@ class ReviewCaseService:
     def reply(self, advisor: DemoAccount, case_id: str, text: str) -> dict[str, Any]:
         record = self._case_for(advisor, case_id)
         now = self._clock()
+        reply = {"text": text, "sent_at": now.isoformat(), "advisor_name": advisor.display_name}
+        if len(record.advisor_replies) >= MAX_ADVISOR_REPLIES:
+            raise ReviewCaseReplyLimitError()
+        # A new reply adds to the thread; the earlier ones stay visible.
         record = replace(
             record,
-            advisor_reply={
-                "text": text,
-                "sent_at": now.isoformat(),
-                "advisor_name": advisor.display_name,
-            },
+            advisor_reply=reply,
+            advisor_replies=[*record.advisor_replies, reply],
             status="IN_REVIEW" if record.status == "SENT" else record.status,
             opened_at=record.opened_at or now,
         )
@@ -265,6 +276,7 @@ def _public(record: CaseRecord) -> dict[str, Any]:
         "citations": record.citations,
         "student_note": record.student_note,
         "advisor_reply": record.advisor_reply,
+        "advisor_replies": record.advisor_replies,
     }
 
 

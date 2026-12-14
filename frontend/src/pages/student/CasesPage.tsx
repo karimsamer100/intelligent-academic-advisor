@@ -7,7 +7,7 @@ import { ErrorBlock } from '../../components/ui';
 import { useAssignedAdvisor, useMyCases } from '../../data';
 import { useI18n } from '../../i18n/I18nProvider';
 import { sourceName, uniqueCitations } from '../../lib/answer';
-import { caseLabel, num } from '../../lib/format';
+import { caseLabel, num, repliesOf } from '../../lib/format';
 
 type CaseState = 'replied' | 'waiting' | 'closed';
 
@@ -124,15 +124,19 @@ function CaseDetail({ kase }: { kase: ReviewCase }) {
         </ul>
       </div>
       <div className="c-step">
-        {kase.advisor_reply ? (
-          <>
-            <div className="who">
-              <span className="k-av" style={{ width: 28, height: 28, fontSize: 11.5, background: '#5A3B66' }} aria-hidden="true">{initialsOf(kase.advisor_reply.advisor_name)}</span>
-              <span>{t('mc.adv', { name: kase.advisor_reply.advisor_name })}</span>
-              <small>{fmtDate(kase.advisor_reply.sent_at)}</small>
-            </div>
-            <div className="c-reply"><p dir="auto" className="text-start">{kase.advisor_reply.text}</p></div>
-          </>
+        {repliesOf(kase).length > 0 ? (
+          <div className="flex flex-col gap-3">
+            {repliesOf(kase).map((r, i) => (
+              <div key={`${r.sent_at}-${i}`}>
+                <div className="who">
+                  <span className="k-av" style={{ width: 28, height: 28, fontSize: 11.5, background: '#5A3B66' }} aria-hidden="true">{initialsOf(r.advisor_name)}</span>
+                  <span>{t('mc.adv', { name: r.advisor_name })}</span>
+                  <small>{fmtDate(r.sent_at)}</small>
+                </div>
+                <div className="c-reply"><p dir="auto" className="text-start">{r.text}</p></div>
+              </div>
+            ))}
+          </div>
         ) : (
           <div className="c-wait">
             <span style={{ display: 'inline-flex', color: '#A86200', marginTop: 2 }}><Glyph d={SCREEN_ICONS.clock} size={16} stroke={2} /></span>

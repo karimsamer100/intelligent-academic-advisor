@@ -41,7 +41,9 @@ class ReviewCaseRow(Base):
     results: Mapped[list[Any]] = mapped_column(JSONType, nullable=False)
     citations: Mapped[list[Any]] = mapped_column(JSONType, nullable=False)
     student_note: Mapped[str | None] = mapped_column(Text)
+    # Latest reply (kept for older clients); the whole thread is advisor_replies.
     advisor_reply: Mapped[dict[str, Any] | None] = mapped_column(JSONType)
+    advisor_replies: Mapped[list[Any]] = mapped_column(JSONType, nullable=False, server_default="[]", default=list)
     private_note: Mapped[str] = mapped_column(Text, nullable=False, server_default="")
     # Where the copy came from (never returned by the API).
     source_session_id: Mapped[str] = mapped_column(String(36), nullable=False)

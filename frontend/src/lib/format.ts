@@ -1,4 +1,4 @@
-import { isApiError } from '../api';
+import { isApiError, type AdvisorReply } from '../api';
 import type { MessageKey } from '../i18n/en';
 
 export const DASH = '—';
@@ -31,7 +31,11 @@ const KNOWN_ERRORS = new Set([
   'CHAT_STORAGE_UNAVAILABLE',
   'CHAT_IDENTITY_UNAVAILABLE',
   'VALIDATION_ERROR',
+  'STUDENT_DATA_UNAVAILABLE',
+  'ACADEMIC_DATA_UNAVAILABLE',
+  'PLAN_DATA_UNAVAILABLE',
   'STUDENT_NOT_FOUND',
+  'REVIEW_CASE_REPLY_LIMIT',
 ]);
 
 /** Which translated message explains an error. */
@@ -64,4 +68,10 @@ export function waitingAge(iso: string, locale: 'en' | 'ar', now = Date.now()): 
   const hours = Math.floor(minutes / 60);
   const [n, unit] = hours >= 24 ? [Math.floor(hours / 24), 'day'] : hours >= 1 ? [hours, 'hour'] : [minutes, 'minute'];
   return new Intl.NumberFormat(locale === 'ar' ? 'ar-u-nu-latn' : 'en', { style: 'unit', unit, unitDisplay: 'long' }).format(n);
+}
+
+/** The reply thread of a case, oldest first, falling back to the single reply. */
+export function repliesOf(c: { advisor_reply: AdvisorReply | null; advisor_replies?: AdvisorReply[] }): AdvisorReply[] {
+  if (c.advisor_replies && c.advisor_replies.length) return c.advisor_replies;
+  return c.advisor_reply ? [c.advisor_reply] : [];
 }

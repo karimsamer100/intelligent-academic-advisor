@@ -119,3 +119,19 @@ def register_exception_handlers(app: FastAPI) -> None:
     app.add_exception_handler(RequestValidationError, _handle_validation_error)
     app.add_exception_handler(StarletteHTTPException, _handle_http_exception)
     app.add_exception_handler(Exception, _handle_unexpected_error)
+
+
+class StudentDataUnavailableError(AppError):
+    """The student record store failed (database or data file), not a missing student."""
+
+    status_code = 503
+    code = "STUDENT_DATA_UNAVAILABLE"
+    message = "Student records are temporarily unavailable. Please try again later."
+
+
+class AcademicDataUnavailableError(AppError):
+    """The academic data could not be read (infrastructure), not an unsupported program."""
+
+    status_code = 503
+    code = "ACADEMIC_DATA_UNAVAILABLE"
+    message = "The academic data is temporarily unavailable. Please try again later."

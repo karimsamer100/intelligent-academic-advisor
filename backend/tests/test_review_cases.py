@@ -208,7 +208,7 @@ def test_no_route_returns_the_full_chat(demo: Harness) -> None:
     assert set(detail) == {
         "case_id", "status", "created_at", "opened_at", "reviewed_at", "student", "issue",
         "review_reasons", "assistant_answer", "answer_language", "results", "citations",
-        "student_note", "advisor_reply", "private_note",
+        "student_note", "advisor_reply", "advisor_replies", "private_note",
     }
 
 
@@ -297,6 +297,22 @@ def test_reply_is_visible_to_the_student_and_moves_a_new_case_in_review(one_case
     assert body["advisor_reply"]["sent_at"]
     mine = demo.client.get(MINE, headers=s1).json()[0]
     assert mine["advisor_reply"]["text"] == "Please see me on Sunday."
+
+
+def test_replies_form_a_thread_and_never_overwrite(one_case, monkeypatch) -> None:
+    import app.services.review_case_service as rcs
+
+    demo, s1, _, case = one_case
+    adv = auth(demo, "advisor", "ST-0217")
+    url = f"{ADV_CASES}/{case['case_id']}/reply"
+    for text in ("First answer.", "Second answer."):
+        assert demo.client.post(url, json={"text": text}, headers=adv).status_code == 200
+    mine = demo.client.get(MINE, headers=s1).json()[0]
+    assert [r["text"] for r in mine["advisor_replies"]] == ["First answer.", "Second answer."]
+    assert mine["advisor_reply"]["text"] == "Second answer."  # latest, for older clients
+    monkeypatch.setattr(rcs, "MAX_ADVISOR_REPLIES", 2)
+    r = demo.client.post(url, json={"text": "Third."}, headers=adv)
+    assert r.status_code == 409 and r.json()["error"]["code"] == "REVIEW_CASE_REPLY_LIMIT"
 
 
 def test_reply_and_note_validation(one_case) -> None:
@@ -434,7 +450,7 @@ def _load_migration(pattern: str):
     return module
 
 
-def test_migration_0005_up_down_and_models_match() -> None:
+def test_migrations_0005_0006_up_down_and_models_match() -> None:
     from alembic.autogenerate import compare_metadata
     from alembic.migration import MigrationContext
     from alembic.operations import Operations
@@ -445,10 +461,13 @@ def test_migration_0005_up_down_and_models_match() -> None:
 
     mig = _load_migration("*0005*.py")
     assert (mig.revision, mig.down_revision) == ("0005", "0004")
+    mig6 = _load_migration("*0006*.py")
+    assert (mig6.revision, mig6.down_revision) == ("0006", "0005")
     engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
     with engine.begin() as conn:
         with Operations.context(MigrationContext.configure(conn)):
             mig.upgrade()
+            mig6.upgrade()
         assert "review_cases" in inspect(conn).get_table_names()
         diff = compare_metadata(MigrationContext.configure(conn), Base.metadata)
         assert [d for d in diff if "review_cases" in repr(d)] == []
@@ -457,15 +476,18 @@ def test_migration_0005_up_down_and_models_match() -> None:
             "case_id", "student_id", "advisor_id", "status", "created_at", "opened_at",
             "reviewed_at", "snapshot", "issue", "assistant_answer", "answer_language",
             "review_reasons", "results", "citations", "student_note", "advisor_reply",
-            "private_note", "source_session_id", "source_turn_index",
+            "advisor_replies", "private_note", "source_session_id", "source_turn_index",
         }
         assert not cols["status"]["nullable"] and cols["advisor_reply"]["nullable"]
+        assert not cols["advisor_replies"]["nullable"]
         with Operations.context(MigrationContext.configure(conn)):
+            mig6.downgrade()
+            assert "advisor_replies" not in {c["name"] for c in inspect(conn).get_columns("review_cases")}
             mig.downgrade()
         assert "review_cases" not in inspect(conn).get_table_names()
 
 
-def test_alembic_head_is_0005_and_single() -> None:
+def test_alembic_head_is_0006_and_single() -> None:
     versions = Path(__file__).resolve().parents[1] / "alembic" / "versions"
     revs: dict[str, str | None] = {}
     for path in versions.glob("*.py"):
@@ -473,4 +495,4 @@ def test_alembic_head_is_0005_and_single() -> None:
         rev = re.search(r'^revision[^=]*=\s*"(\w+)"', text, re.M).group(1)
         down = re.search(r'^down_revision[^=]*=\s*(?:"(\w+)"|None)', text, re.M).group(1)
         revs[rev] = down
-    assert set(revs) - {d for d in revs.values() if d} == {"0005"} and revs["0005"] == "0004"
+    assert set(revs) - {d for d in revs.values() if d} == {"0006"} and revs["0006"] == "0005"

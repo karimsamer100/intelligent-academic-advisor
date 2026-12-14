@@ -179,8 +179,14 @@ export interface ReviewCase {
   results: CaseResultItem[];
   citations: RenderedCitation[];
   student_note: string | null;
-  advisor_reply: { text: string; sent_at: string; advisor_name: string } | null;
+  /** The latest advisor reply (kept for older clients). */
+  advisor_reply: AdvisorReply | null;
+  /** Every advisor reply, oldest first. Older servers may omit it. */
+  advisor_replies?: AdvisorReply[];
 }
+
+export interface AdvisorReply { text: string; sent_at: string; advisor_name: string }
+
 
 /**
  * What the student sends: which answer to flag and an optional note. The server

@@ -6,9 +6,11 @@ loaded academic data; eligibility is never decided here.
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
 from typing import Any, Protocol
 
+from app.core.exceptions import AcademicDataUnavailableError
 from app.planning.domain.course import Program, Regulation
 from app.sis_import.errors import (
     SisIdentityMismatchError,
@@ -44,6 +46,8 @@ PROGRAM_NAME_TO_CODE: dict[str, str] = {
 _ARABIC_SEASONS = {"Fall": "خريف", "Winter": "شتاء", "Spring": "ربيع", "Summer": "صيف"}
 
 
+logger = logging.getLogger(__name__)
+
 class CourseCatalog(Protocol):
     def courses_for(self, regulation: Regulation, program_code: str) -> dict[str, tuple[str, float]]:
         """``{course_code: (name, credit_hours)}`` for one regulation + program."""
@@ -60,9 +64,14 @@ class AcademicDataCatalog:
 
     def courses_for(self, regulation: Regulation, program_code: str) -> dict[str, tuple[str, float]]:
         try:
-            courses = self._data.list_courses(regulation=regulation, program=Program(program_code))
-        except Exception:  # noqa: BLE001 - unavailable data -> no courses -> fail closed
-            return {}
+            program = Program(program_code)
+        except ValueError:
+            return {}  # a program we do not model: unsupported, not an outage
+        try:
+            courses = self._data.list_courses(regulation=regulation, program=program)
+        except Exception:  # noqa: BLE001 - an outage must not look like "unsupported program"
+            logger.exception("academic data unavailable while reading the course catalog")
+            raise AcademicDataUnavailableError() from None
         return {
             c.identity.course_code: (c.course_name, float(c.credit_hours))
             for c in courses

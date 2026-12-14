@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import copy
 import threading
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, Protocol
 
@@ -48,6 +48,8 @@ class CaseRecord:
     opened_at: datetime | None = None
     reviewed_at: datetime | None = None
     advisor_reply: dict[str, Any] | None = None
+    # Every reply, oldest first. advisor_reply is always the last one.
+    advisor_replies: list[dict[str, Any]] = field(default_factory=list)
     private_note: str = ""
 
 
@@ -124,6 +126,7 @@ def _to_record(row: ReviewCaseRow) -> CaseRecord:
         citations=list(row.citations),
         student_note=row.student_note,
         advisor_reply=dict(row.advisor_reply) if row.advisor_reply else None,
+        advisor_replies=[dict(r) for r in (row.advisor_replies or [])],
         private_note=row.private_note or "",
         source_session_id=row.source_session_id,
         source_turn_index=row.source_turn_index,
@@ -155,6 +158,7 @@ class SqlReviewCaseStore:
                         citations=record.citations,
                         student_note=record.student_note,
                         advisor_reply=record.advisor_reply,
+                        advisor_replies=record.advisor_replies,
                         private_note=record.private_note,
                         source_session_id=record.source_session_id,
                         source_turn_index=record.source_turn_index,
@@ -184,6 +188,7 @@ class SqlReviewCaseStore:
                 row.opened_at = record.opened_at
                 row.reviewed_at = record.reviewed_at
                 row.advisor_reply = record.advisor_reply
+                row.advisor_replies = list(record.advisor_replies)
                 row.private_note = record.private_note
                 db.commit()
         except SQLAlchemyError:

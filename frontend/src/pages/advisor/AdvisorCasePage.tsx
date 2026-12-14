@@ -11,7 +11,7 @@ import { ErrorBlock } from '../../components/ui';
 import { replyToCase, reviewReasonText, savePrivateNote, setCaseReviewed, useAdvisorCase } from '../../data';
 import { useI18n } from '../../i18n/I18nProvider';
 import { kindLabelKey, kindTone, sourceName, uniqueCitations } from '../../lib/answer';
-import { caseLabel, waitingAge } from '../../lib/format';
+import { caseLabel, repliesOf, waitingAge } from '../../lib/format';
 
 export function AdvisorCasePage() {
   const { t, locale, fmtDate } = useI18n();
@@ -140,20 +140,24 @@ export function AdvisorCasePage() {
               </div>
             </article>
 
-            {kase.advisor_reply && (
-              <section className="k-card k-pad flex flex-col gap-3">
-                <div className="flex items-center gap-2.5">
-                  <span className="k-av" style={{ width: 28, height: 28, fontSize: 11.5, background: '#5A3B66' }} aria-hidden="true">{initialsOf(kase.advisor_reply.advisor_name)}</span>
-                  <strong style={{ fontSize: 14.5 }}>{t('av.youReplied')}</strong>
-                  <span className="k-muted k-small">{fmtDate(kase.advisor_reply.sent_at)}</span>
-                </div>
-                <div dir="auto" className="whitespace-pre-wrap text-start" style={{ background: '#F5EFF4', border: '1px solid #E3D3E0', borderRadius: 12, padding: '14px 16px', fontSize: 15 }}>{kase.advisor_reply.text}</div>
+            {repliesOf(kase).length > 0 && (
+              <section className="k-card k-pad flex flex-col gap-4">
+                {repliesOf(kase).map((r, i) => (
+                  <div key={`${r.sent_at}-${i}`} className="flex flex-col gap-2">
+                    <div className="flex items-center gap-2.5">
+                      <span className="k-av" style={{ width: 28, height: 28, fontSize: 11.5, background: '#5A3B66' }} aria-hidden="true">{initialsOf(r.advisor_name)}</span>
+                      <strong style={{ fontSize: 14.5 }}>{r.advisor_name}</strong>
+                      <span className="k-muted k-small">{fmtDate(r.sent_at)}</span>
+                    </div>
+                    <div dir="auto" className="whitespace-pre-wrap text-start" style={{ background: '#F5EFF4', border: '1px solid #E3D3E0', borderRadius: 12, padding: '14px 16px', fontSize: 15 }}>{r.text}</div>
+                  </div>
+                ))}
               </section>
             )}
 
             <section className="k-card k-pad flex flex-col gap-4" aria-labelledby="v-r">
               <h2 className="k-sec" id="v-r">{t('av.replyT')}</h2>
-              {!done && !kase.advisor_reply && (
+              {!done && (
                 <div className="k-field">
                   <label htmlFor={replyId}>{t('av.replyL', { name: kase.student.first_name })}</label>
                   <small id={`${replyId}-h`}>{t('av.replyH')}</small>
@@ -168,7 +172,7 @@ export function AdvisorCasePage() {
               </div>
               {actionError && <div role="alert" className="i-match" style={{ color: '#A62D24', background: '#FBEDEB', borderColor: '#E9BDB7' }}>{t('err.generic')}</div>}
               <div className="flex flex-wrap items-center gap-2.5">
-                {!done && !kase.advisor_reply && (
+                {!done && (
                   <button
                     type="button"
                     className="k-btn"

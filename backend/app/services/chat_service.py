@@ -521,9 +521,11 @@ class ChatService:
             from app.db.session import get_session_factory
             from app.repositories.chat_session_store import PostgresSessionStore
 
+            # Persistent history: kept for the retention period after the last
+            # message, not deleted after a short idle time.
             store = PostgresSessionStore(
                 get_session_factory(),
-                idle_seconds=settings.chat_session_idle_seconds,
+                idle_seconds=settings.chat_history_retention_days * 86_400,
             )
         else:
             store = InMemorySessionStore(
