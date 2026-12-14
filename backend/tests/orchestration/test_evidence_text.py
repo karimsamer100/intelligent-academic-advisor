@@ -168,3 +168,15 @@ def test_bullet_label_has_no_trailing_underscores(lang: str) -> None:
     facts.official_documents[0].results[0].file_name = "Training_Handbook_.pdf"
     text = render_advisor_response(facts, question=QUESTIONS[lang]).text
     assert "• Training Handbook" in text and "Handbook_" not in text
+
+
+def test_lost_ft_ligature_is_fixed_only_for_known_words() -> None:
+    text = (
+        "Aber the add/drop period, a student may withdraw from a course aber "
+        "paying the fee. The abernoon section uses lab sobware. Herbert stays."
+    )
+    cleaned = clean_evidence_excerpt(text)
+    assert "After the add/drop period" in cleaned
+    assert "from a course after paying" in cleaned
+    assert "afternoon section uses lab software" in cleaned
+    assert "Herbert" in cleaned
