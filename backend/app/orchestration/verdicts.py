@@ -765,9 +765,9 @@ def _render_eligibility(
         details.append(
             _localized(
                 language,
-                "The result records this course as already completed; it does not grant a new registration permission.",
-                "النتيجة تسجل أن المقرر مكتمل بالفعل؛ ولا تمنح إذن تسجيل جديد.",
-                "النتيجة بتسجل إن المقرر مخلص بالفعل؛ وده مش معناه إذن تسجيل جديد.",
+                "You do not need to register it again. To retake it for a better grade, ask your advisor.",
+                "لا تحتاج إلى تسجيله مرة أخرى. لإعادته لتحسين الدرجة، اسأل مرشدك.",
+                "مش محتاج تسجله تاني. لو عايز تعيده عشان تحسّن الدرجة، اسأل مرشدك.",
             )
         )
     elif fact.status == "CURRENTLY_REGISTERED":
@@ -827,7 +827,11 @@ def _render_eligibility(
         course_name=course_name,
         academic_decision=fact.decision,
         academic_status=fact.status,
-        headline=_eligibility_headline(kind, course_label, language),
+        headline=(
+            _completed_headline(course_label, language)
+            if fact.status == "ALREADY_COMPLETED"
+            else _eligibility_headline(kind, course_label, language)
+        ),
         details=_deduplicate(details),
         source_basis="PLANNING",
         source_label="Planning eligibility result",
@@ -1868,6 +1872,18 @@ def _eligibility_kind_values(
     if decision == "UNSUPPORTED" or status == "UNSUPPORTED":
         return RenderedVerdictKind.UNSUPPORTED
     return RenderedVerdictKind.INDETERMINATE
+
+
+def _completed_headline(course_label: str | None, language: ResponseLanguage) -> str:
+    label = course_label or _localized(
+        language, "this course", "هذا المقرر", "المقرر ده"
+    )
+    return _localized(
+        language,
+        f"Your record shows you already passed {label}.",
+        f"سجلك يوضح أنك نجحت بالفعل في {label}.",
+        f"سجلك بيقول إنك نجحت في {label} خلاص.",
+    )
 
 
 def _eligibility_headline(

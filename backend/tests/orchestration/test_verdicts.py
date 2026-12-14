@@ -241,6 +241,25 @@ def test_all_planning_eligibility_decisions_keep_their_rendering_category(
     assert rendered.verdicts[0].course_code == "CSE362"
 
 
+def test_completed_course_says_already_passed_not_ineligible() -> None:
+    facts = build_advisor_academic_facts(
+        [
+            _execution(
+                "check_course_eligibility",
+                "eligibility-1",
+                _eligibility_payload(
+                    decision="INELIGIBLE", status="ALREADY_COMPLETED", eligible=False
+                ),
+            )
+        ]
+    )
+    verdict = render_advisor_response(facts, question="Can I take CSE362?").verdicts[0]
+
+    assert verdict.headline == "Your record shows you already passed CSE362."
+    assert "not eligible" not in verdict.headline
+    assert any("register it again" in line for line in verdict.details)
+
+
 def test_course_information_preserves_nested_and_or_not_and_unknown_corequisites() -> (
     None
 ):
