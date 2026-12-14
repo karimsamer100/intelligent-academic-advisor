@@ -11,6 +11,8 @@ import { useI18n } from '../../i18n/I18nProvider';
 import { caseLabel, levelLabel, num, regulationYear, waitingAge } from '../../lib/format';
 
 type Tab = 'waiting' | 'replied' | 'all';
+type Sort = 'oldest' | 'newest' | 'name' | 'gpa';
+const SORTS: Sort[] = ['oldest', 'newest', 'name', 'gpa'];
 const isDone = (c: ReviewCase) => c.status === 'REVIEWED';
 const isReplied = (c: ReviewCase) => c.advisor_reply !== null;
 const isWaiting = (c: ReviewCase) => !isReplied(c) && !isDone(c);
@@ -45,7 +47,27 @@ export function AdvisorCasesPage() {
   const desktop = useIsDesktop();
   const [params] = useSearchParams();
   const tab = (['waiting', 'replied', 'all'].includes(params.get('tab') ?? '') ? params.get('tab') : 'waiting') as Tab;
-  const sorted = useMemo(() => [...(cases ?? [])].sort((a, b) => a.created_at.localeCompare(b.created_at)), [cases]);
+  const [query, setQuery] = useState('');
+  const [sort, setSort] = useState<Sort>('oldest');
+  const q = query.trim().toLowerCase();
+  // Search matches the student's name or ID, or the question itself.
+  const matched = useMemo(
+    () =>
+      (cases ?? []).filter(
+        (c) => !q || c.student.display_name.toLowerCase().includes(q) || c.student.university_id.toLowerCase().includes(q) || c.issue.toLowerCase().includes(q),
+      ),
+    [cases, q],
+  );
+  const sorted = useMemo(() => {
+    const byDate = (a: ReviewCase, b: ReviewCase) => a.created_at.localeCompare(b.created_at);
+    return [...matched].sort((a, b) => {
+      if (sort === 'newest') return -byDate(a, b);
+      if (sort === 'name') return a.student.display_name.localeCompare(b.student.display_name, locale) || byDate(a, b);
+      // Lowest GPA first; students without a GPA go last.
+      if (sort === 'gpa') return (a.student.gpa ?? Infinity) - (b.student.gpa ?? Infinity) || byDate(a, b);
+      return byDate(a, b);
+    });
+  }, [matched, sort, locale]);
   const counts = { waiting: sorted.filter(isWaiting).length, replied: sorted.filter(isReplied).length, all: sorted.length };
   const shown = sorted.filter((c) => (tab === 'all' ? true : tab === 'waiting' ? isWaiting(c) : isReplied(c)));
   const meta = (c: ReviewCase) => t('aq.meta2', { level: c.student.level ? levelLabel(c.student.level, locale) : '—', reg: regulationYear(c.student.regulation) });
@@ -61,9 +83,26 @@ export function AdvisorCasesPage() {
           </Link>
         ))}
       </nav>
+      <div className="flex flex-wrap items-center gap-3">
+        <label className="k-field relative min-w-[240px] flex-1" style={{ flexDirection: 'row', alignItems: 'center', gap: 0 }}>
+          <span className="sr-only">{t('aq.search')}</span>
+          <input className="k-input w-full" type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t('aq.ph')} />
+        </label>
+        <label className="flex items-center gap-2">
+          <span className="k-muted k-small">{t('aq.sort')}</span>
+          <select className="k-input" style={{ minHeight: 40, width: 'auto' }} value={sort} onChange={(e) => setSort(e.target.value as Sort)}>
+            {SORTS.map((s) => (
+              <option key={s} value={s}>{t(`aq.s.${s}` as 'aq.s.oldest')}</option>
+            ))}
+          </select>
+        </label>
+      </div>
       {casesError != null && <ErrorBlock error={casesError} onRetry={reloadCases} />}
       {!cases && !casesError && <div role="status" aria-label={t('common.loading')} className="k-card k-pad"><span className="k-sk aa-skel" style={{ width: '50%', height: 14 }} /></div>}
-      {cases && shown.length === 0 && (
+      {cases && shown.length === 0 && q && (
+        <EmptyCard glyph={SCREEN_ICONS.doc} title={t('aq.noMatchT')} text={t('aq.noMatchP')} cta={t('aq.clear')} onClick={() => setQuery('')} />
+      )}
+      {cases && shown.length === 0 && !q && (
         <EmptyCard glyph={SCREEN_ICONS.check} title={t('aq.emptyT')} text={t('aq.emptyP')} cta={t('aq.emptyCta')} to="/advisor/students" />
       )}
       {cases && shown.length > 0 && desktop && (
