@@ -12,7 +12,8 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from app.core.exceptions import AppError
+from app.core.exceptions import AppError, StudentDataUnavailableError
+from app.planning.repositories.student_repository import StudentRepositoryError
 from app.services.student_summary_service import StudentNotFoundError
 from app.tools.context import ToolExecutionContext
 from app.tools.eligibility import CheckCourseEligibilityTool
@@ -58,7 +59,10 @@ class StudentPlanService:
         self._basket = basket_tool
 
     def _state(self, student_id: str) -> Any:
-        state = self._students.get_student_state(student_id)
+        try:
+            state = self._students.get_student_state(student_id)
+        except StudentRepositoryError:
+            raise StudentDataUnavailableError() from None
         if state is None:
             raise StudentNotFoundError()
         return state

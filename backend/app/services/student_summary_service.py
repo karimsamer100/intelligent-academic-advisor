@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from app.core.exceptions import AppError
+from app.core.exceptions import AppError, StudentDataUnavailableError
+from app.planning.repositories.student_repository import StudentRepositoryError
 from app.tools.context import ToolExecutionContext
 from app.tools.degree_audit import DegreeAuditTool
 
@@ -28,8 +29,9 @@ class StudentSummaryService:
     def summarize(self, student_id: str) -> dict[str, Any]:
         try:
             state = self._students.get_student_state(student_id)
-        except Exception:  # noqa: BLE001 - never leak repository internals
-            state = None
+        except StudentRepositoryError:
+            # The store failed (database or data file): an outage, not a missing student.
+            raise StudentDataUnavailableError() from None
         if state is None:
             raise StudentNotFoundError()
 

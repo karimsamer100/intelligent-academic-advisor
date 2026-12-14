@@ -249,7 +249,10 @@ export async function replyToCase(caseId: string, text: string): Promise<Advisor
   const advisor = requireRole('advisor');
   if (!text.trim()) throw new ApiError(422, 'VALIDATION_ERROR', 'Reply is empty');
   const c = findCase(caseId);
-  c.advisor_reply = { text: text.trim(), sent_at: new Date().toISOString(), advisor_name: advisor.display_name };
+  const r = { text: text.trim(), sent_at: new Date().toISOString(), advisor_name: advisor.display_name };
+  if ((c.advisor_replies?.length ?? 0) >= 20) throw new ApiError(409, 'REVIEW_CASE_REPLY_LIMIT', 'Too many replies');
+  c.advisor_replies = [...(c.advisor_replies ?? (c.advisor_reply ? [c.advisor_reply] : [])), r];
+  c.advisor_reply = r;
   return structuredClone(c);
 }
 

@@ -180,6 +180,10 @@ export type KnownErrorCode =
   | 'VALIDATION_ERROR' // 422
   | 'CHAT_STORAGE_UNAVAILABLE' // 503
   | 'STUDENT_NOT_FOUND' // 404 (GET /student/summary)
+  | 'STUDENT_DATA_UNAVAILABLE' // 503: the record store failed, not a missing student
+  | 'ACADEMIC_DATA_UNAVAILABLE' // 503
+  | 'PLAN_DATA_UNAVAILABLE' // 503
+  | 'REVIEW_CASE_REPLY_LIMIT' // 409
   | 'DATABASE_UNAVAILABLE' // 503
   | 'INTERNAL_SERVER_ERROR'; // 500
 

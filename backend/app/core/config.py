@@ -111,7 +111,12 @@ class Settings(BaseSettings):
     # honoured only when APP_ENV is development or test; otherwise /chat fails
     # closed.  Never accepted from the request body.
     dev_student_id: str | None = None
+    # In-memory store only: sessions vanish after this idle time (and on restart).
     chat_session_idle_seconds: float = Field(default=1800.0, gt=0)
+    # PostgreSQL store: how long a conversation is kept after its last message.
+    # Like a chat app, history stays and can be continued; the student can
+    # delete a conversation at any time (DELETE /chat/sessions/{id}).
+    chat_history_retention_days: float = Field(default=180.0, gt=0)
     chat_max_sessions: int = Field(default=1000, gt=0)
     chat_max_turns_per_session: int = Field(default=50, gt=0)
     # History window, identical for every LLM provider.
