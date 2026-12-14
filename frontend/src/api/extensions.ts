@@ -200,3 +200,47 @@ export interface AdvisorCaseDetail extends ReviewCase {
   /** Visible to the advisor only. */
   private_note: string;
 }
+
+// ------------------------------------------------------------- next-term plan board
+// GET /student/plan/options and POST /student/plan/check. Eligibility is decided by
+// the backend's deterministic Planning Engine; the UI only shows it.
+
+/** e.g. ELIGIBLE, NOT_ELIGIBLE, HUMAN_REVIEW_REQUIRED, CONDITIONAL, UNSUPPORTED. */
+export type PlanCourseStatus = string;
+
+export interface PlanCourse {
+  code: string;
+  name: string | null;
+  credit_hours: number | null;
+  status: PlanCourseStatus;
+  requires_human_review: boolean;
+  /** Course codes still missing (prerequisites not passed). */
+  missing: string[];
+}
+
+export interface PlanOptions {
+  regulation: string;
+  program: string;
+  /** Most courses one check accepts. */
+  max_courses: number;
+  authoritative: false;
+  notice: string;
+  courses: PlanCourse[];
+}
+
+export interface PlanCheckResult {
+  /** e.g. VALID, INVALID, HUMAN_REVIEW_REQUIRED. */
+  status: string;
+  authoritative: false;
+  requires_human_review: boolean;
+  load: {
+    status: string;
+    total_credit_hours: number | null;
+    course_count: number;
+    max_credit_hours: number | null;
+    max_course_count: number | null;
+  };
+  courses: PlanCourse[];
+  reasons: string[];
+  notice: string;
+}

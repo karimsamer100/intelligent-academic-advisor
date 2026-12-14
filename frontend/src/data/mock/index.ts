@@ -7,7 +7,6 @@ import type {
   DegreeRequirements,
   ImportIdentityCheck,
   PlanAttachment,
-  PlanNextTerm,
   ThisTermCourse,
 } from '../unavailable';
 
@@ -15,10 +14,8 @@ import type {
 export const isMock: boolean = String(import.meta.env.VITE_USE_MOCK ?? 'true').toLowerCase() !== 'false';
 
 import { degreeSample } from './degree';
-import { planSample } from './plan';
 
 export const mockData: {
-  plan?: Record<'en' | 'ar', PlanNextTerm>;
   degree?: Record<'en' | 'ar', DegreeRequirements>;
   risk?: Record<'en' | 'ar', Record<string, AdvisorRisk>>;
   warning?: Record<'en' | 'ar', { reason: string }>;
@@ -28,7 +25,6 @@ export const mockData: {
   identity?: ImportIdentityCheck;
 } = {
   degree: degreeSample,
-  plan: planSample,
   risk: {
     en: {
       'SYN-R23-WARN-002': { level: 'high', reason: 'GPA under 2.00' },

@@ -11,6 +11,9 @@ import type {
   CreateReviewCaseRequest,
   ImportPreview,
   ImportPreviewRow,
+  PlanCheckResult,
+  PlanCourse,
+  PlanOptions,
   ReviewCase,
   SignInRequest,
   StudentProfileExtras,
@@ -270,4 +273,46 @@ export async function getAdvisorStudent(studentId: string): Promise<{ student: A
   const student = all.find((s) => s.student_id === studentId);
   if (!student) throw new ApiError(404, 'STUDENT_NOT_FOUND', 'Student record not found.');
   return { student, cases: mockState.cases.filter((c) => c.student.student_id === studentId).map((c) => structuredClone(c)) };
+}
+
+// ------------------------------------------------------------- plan board
+
+const PLAN_NOTICE = 'These results come from the modeled academic data. They are not a registration approval. Please confirm your plan with your academic advisor.';
+const MOCK_PLAN: PlanCourse[] = [
+  { code: 'CSE241', name: 'Data Structures', credit_hours: 3, status: 'ELIGIBLE', requires_human_review: false, missing: [] },
+  { code: 'CSE231', name: 'Computer Organization', credit_hours: 3, status: 'ELIGIBLE', requires_human_review: false, missing: [] },
+  { code: 'PHM113', name: 'Differential Equations', credit_hours: 3, status: 'ELIGIBLE', requires_human_review: false, missing: [] },
+  { code: 'ECE111', name: 'Electric Circuits', credit_hours: 3, status: 'ELIGIBLE', requires_human_review: false, missing: [] },
+  { code: 'HUM211', name: 'Engineering Economics', credit_hours: 2, status: 'ELIGIBLE', requires_human_review: false, missing: [] },
+  { code: 'CSE261', name: 'Probability and Statistics', credit_hours: 3, status: 'HUMAN_REVIEW_REQUIRED', requires_human_review: true, missing: [] },
+  { code: 'CSE341', name: 'Operating Systems', credit_hours: 3, status: 'NOT_ELIGIBLE', requires_human_review: false, missing: ['CSE241'] },
+  { code: 'CSE342', name: 'Database Systems', credit_hours: 3, status: 'NOT_ELIGIBLE', requires_human_review: false, missing: ['CSE241', 'CSE231'] },
+];
+
+export async function getPlanOptions(): Promise<PlanOptions> {
+  await delay(300);
+  requireRole('student');
+  return { regulation: 'R23', program: 'CAIE', max_courses: 8, authoritative: false, notice: PLAN_NOTICE, courses: structuredClone(MOCK_PLAN) };
+}
+
+export async function checkPlan(courseCodes: string[]): Promise<PlanCheckResult> {
+  await delay(500);
+  requireRole('student');
+  const courses = courseCodes.map((code) => MOCK_PLAN.find((c) => c.code === code));
+  if (!courseCodes.length || courses.some((c) => !c) || new Set(courseCodes).size !== courseCodes.length) {
+    throw new ApiError(422, 'PLAN_COURSES_INVALID', 'Unknown or repeated course');
+  }
+  const list = courses as PlanCourse[];
+  const hours = list.reduce((a, c) => a + (c.credit_hours ?? 0), 0);
+  const blocked = list.some((c) => c.status === 'NOT_ELIGIBLE');
+  const review = list.some((c) => c.requires_human_review) || hours > 21;
+  return {
+    status: blocked ? 'INVALID' : review ? 'HUMAN_REVIEW_REQUIRED' : 'VALID',
+    authoritative: false,
+    requires_human_review: review,
+    load: { status: hours > 21 ? 'HUMAN_REVIEW_REQUIRED' : 'VALID', total_credit_hours: hours, course_count: list.length, max_credit_hours: 21, max_course_count: null },
+    courses: structuredClone(list),
+    reasons: [],
+    notice: PLAN_NOTICE,
+  };
 }

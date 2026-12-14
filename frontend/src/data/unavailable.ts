@@ -15,37 +15,6 @@ function gated<T>(sample: T | undefined): Unavailable<T> {
   return isMock && sample !== undefined ? { data: sample, unavailable: false } : { data: undefined, unavailable: true };
 }
 
-export interface PlanOpenCourse {
-  code: string;
-  name: string;
-  credits: number;
-  /** Plain reason it is open, e.g. "Logic Design (CSE131) passed, B." */
-  why: string;
-  /** True when it opens only if a current-term course is passed. */
-  conditional: boolean;
-}
-export interface PlanBlockedCourse {
-  code: string;
-  name: string;
-  credits: number;
-  /** What is missing, e.g. "Data Structures (CSE241). Earliest: Fall 2027." */
-  missing: string;
-}
-export interface PlanPassedCourse {
-  code: string;
-  name: string;
-  credits: number;
-  grade: string;
-}
-/** Eligibility is decided by the backend (Planning Engine). The frontend only lists it and adds up the hours. */
-export interface PlanNextTerm {
-  term: string;
-  registrationOpens: string | null;
-  open: PlanOpenCourse[];
-  blocked: PlanBlockedCourse[];
-  passed: PlanPassedCourse[];
-}
-
 export interface DegreeCourse {
   code: string;
   name: string;
@@ -97,8 +66,6 @@ export interface ImportIdentityCheck {
   matches: boolean;
 }
 
-// TODO(backend): per-course eligibility (eligible / blocked / passed) for the next term, from the Planning Engine.
-export const usePlanNextTerm = (locale: 'en' | 'ar'): Unavailable<PlanNextTerm> => gated(mockData.plan?.[locale]);
 
 // TODO(backend): requirement groups with missing courses, plus next-step lines.
 export const useDegreeRequirements = (locale: 'en' | 'ar'): Unavailable<DegreeRequirements> => gated(mockData.degree?.[locale]);

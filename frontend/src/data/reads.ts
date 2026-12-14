@@ -16,6 +16,8 @@ export const getSession = (sessionId: string) => api.getSession(sessionId);
 
 export const useCourseHistory = () => useAsync(() => ext.getCourseHistory());
 
+export const usePlanOptions = () => useAsync(() => ext.getPlanOptions());
+
 export const useMyCases = () => useAsync(() => ext.listMyReviewCases());
 
 export const useAdvisorCases = () => useAsync(() => ext.listAdvisorCases());
