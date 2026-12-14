@@ -6,6 +6,17 @@ import re
 import unicodedata
 
 _OCR_TI_RE = re.compile(r"(?<=[a-z])[5^](?=[a-z])")
+# Lost "ft" ligature: the PDF extractor turns it into "b" ("after" -> "aber").
+# Only whole words that are not English are fixed.
+_OCR_FT_WORDS = {
+    "aber": "after",
+    "Aber": "After",
+    "sobware": "software",
+    "Sobware": "Software",
+    "oben": "often",
+    "abernoon": "afternoon",
+}
+_OCR_FT_RE = re.compile(r"\b(" + "|".join(_OCR_FT_WORDS) + r")\b")
 _NUMERIC_TOKEN_RE = re.compile(r"[\d.,%*/\-\u2013\u2014]+")
 _SENTENCE_END_RE = re.compile(r"[.!?\u061f\u061b\u06d4](?=\s|$)")
 # Repeated PDF running headers carry no clause content.
@@ -80,6 +91,7 @@ def clean_evidence_text(text: str) -> str | None:
         return None
     value = unicodedata.normalize("NFKC", text)  # ligatures such as "ﬀ", "ﬁ"
     value = _OCR_TI_RE.sub("ti", value)  # "Educa5on" -> "Education"
+    value = _OCR_FT_RE.sub(lambda m: _OCR_FT_WORDS[m.group(1)], value)
     for header in _RUNNING_HEADER_RES:
         value = header.sub(" ", value)
     lines = value.splitlines()

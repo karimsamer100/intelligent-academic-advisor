@@ -43,6 +43,7 @@ from app.tools.errors import ToolCompositionError
 from app.tools.factory import build_academic_tool_registry
 from app.tools.registry import ToolRegistry
 
+from app.orchestration.course_names import build_course_hint_provider
 from app.orchestration.composer import ResponseCompositionPolicy
 from app.orchestration.doc_summary import RagSummaryPolicy
 from app.orchestration.orchestrator import (
@@ -201,6 +202,9 @@ def build_advisor_application(
         context_observer=context_observer,
         composition_policy=composition_policy,
         rag_summary_policy=rag_summary_policy,
+        course_hint_provider=build_course_hint_provider(
+            student_repository=student_repository, academic_data=academic_data
+        ),
     )
     return AdvisorApplication(
         llm_service=llm_service,

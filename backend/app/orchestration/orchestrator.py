@@ -299,6 +299,7 @@ class AdvisorOrchestrator:
         context_observer: Callable[[ContextBudgetDecision], None] | None = None,
         composition_policy: ResponseCompositionPolicy | None = None,
         rag_summary_policy: RagSummaryPolicy | None = None,
+        course_hint_provider: Callable[[str, str], str | None] | None = None,
     ) -> None:
         if not isinstance(llm_service, LLMService):
             raise TypeError("llm_service must be an LLMService")
@@ -331,6 +332,9 @@ class AdvisorOrchestrator:
         if clock is not None and not callable(clock):
             raise TypeError("clock must be callable")
         self._clock = clock or time.monotonic
+        if course_hint_provider is not None and not callable(course_hint_provider):
+            raise TypeError("course_hint_provider must be callable")
+        self._course_hint_provider = course_hint_provider
 
     def respond(self, request: AdvisorRequest) -> AdvisorResponse:
         """Return a direct answer or a bounded sequence of grounded rounds."""
@@ -342,7 +346,13 @@ class AdvisorOrchestrator:
         # [SYSTEM prompt] + history + [USER current_message].  History is never
         # sent as SYSTEM; assistant history entries are backend-written notes.
         # With no history this is exactly the original single-turn payload.
-        messages = [LLMMessage(role=MessageRole.SYSTEM, content=self._system_prompt)]
+        system_prompt = self._system_prompt
+        if self._course_hint_provider is not None:
+            # Course names -> catalog codes, so "graduation project" reaches the tools.
+            hint = self._course_hint_provider(request.student_id, request.user_message)
+            if hint:
+                system_prompt = f"{system_prompt}\n\n{hint}"
+        messages = [LLMMessage(role=MessageRole.SYSTEM, content=system_prompt)]
         for turn in request.history:
             messages.append(LLMMessage(role=MessageRole.USER, content=turn.user_message))
             messages.append(
