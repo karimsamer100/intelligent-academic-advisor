@@ -360,6 +360,10 @@ textarea::placeholder,input::placeholder{color:#5A657D;opacity:1}
 .o2-srcs ol{margin:8px 0 0;padding-inline-start:22px;font-size:13.5px;color:#353B49;display:flex;flex-direction:column;gap:4px}
 .o2-rev{display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:12px 14px;border-radius:12px;background:#FBF1E1;border:1px solid #E7CB9D}
 .o2-rev p{flex:1;min-width:220px;margin:0;font-size:14px;color:#353B49}
+.o2-askq{display:flex}
+.o2-link{display:inline-flex;align-items:center;gap:6px;padding:4px 2px;border:0;background:none;color:#5A3B66;font:inherit;font-size:13.5px;font-weight:500;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+.o2-link:hover{color:#3F2848}
+.o2-link:focus-visible{outline:2px solid #5A3B66;outline-offset:2px;border-radius:4px}
 .o2-fail{display:flex;flex-direction:column;gap:10px;align-items:flex-start;padding:14px 16px;border-radius:12px;background:#FFFFFF;border:1px solid #E9BDB7}
 .o2-fail p{margin:0;font-size:14.5px}
 .o2-full{display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:14px 16px;border-radius:12px;background:#FFFFFF;border:1px dashed #A7B1C9}
