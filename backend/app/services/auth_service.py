@@ -116,6 +116,15 @@ class AuthService:
         token = issue_token(self._secret, account_id=account.account_id, role=account.role)
         return token, self.to_public(account)
 
+    def advisor_for(self, student_id: str) -> DemoAccount | None:
+        """The advisor assigned to a student (first by account id), if any."""
+
+        advisors = sorted(
+            (a for (role, _), a in self._accounts.items() if role == "advisor"),
+            key=lambda a: a.account_id,
+        )
+        return next((a for a in advisors if student_id in a.assigned_student_ids), None)
+
     def authenticate(self, token: str) -> DemoAccount:
         try:
             claims = verify_token(self._secret, token)

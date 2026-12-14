@@ -42,6 +42,14 @@ export interface FieldTrainingProgress {
   weeks_required: number | null;
 }
 
+/** Why academic_standing is what it is: the bylaw rule and the GPA it read. */
+export interface StandingReason {
+  rule_id: string;
+  cumulative_gpa: number;
+  threshold: number;
+  term: string;
+}
+
 export interface StudentProfileExtras {
   display_name: string;
   first_name: string;
@@ -50,8 +58,44 @@ export interface StudentProfileExtras {
   level: string | null;
   gpa: number | null;
   academic_standing: AcademicStanding | null;
+  standing_reason?: StandingReason | null;
   credits_in_progress: number | null;
   field_training: FieldTrainingProgress;
+}
+
+// ------------------------------------------------------------- degree progress
+// GET /student/degree-progress (from the confirmed import, no LLM).
+
+export interface DegreeProgressCourse {
+  code: string;
+  name: string;
+  credits: number | null;
+  status: 'passed' | 'not_taken';
+  grade: string | null;
+}
+
+export interface DegreeProgressGroup {
+  id: 'required' | 'technical_electives' | 'other';
+  unit: 'credits' | 'courses';
+  required: number | null;
+  earned: number;
+  in_progress: number;
+  requires_review: boolean;
+  courses: DegreeProgressCourse[];
+}
+
+export interface DegreeProgress {
+  regulation: string;
+  program: string;
+  groups: DegreeProgressGroup[];
+  history_coverage: string | null;
+  authoritative: false;
+  requires_human_review: boolean;
+}
+
+/** GET /student/advisor. */
+export interface AssignedAdvisor {
+  display_name: string;
 }
 
 // ------------------------------------------------------------- course history
@@ -151,6 +195,7 @@ export interface CaseStudentSnapshot {
   level: string | null;
   gpa: number | null;
   academic_standing: AcademicStanding | null;
+  standing_reason?: StandingReason | null;
   credits_completed: number | null;
   credits_required: number | null;
   credits_in_progress: number | null;

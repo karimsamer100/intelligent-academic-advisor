@@ -13,9 +13,9 @@ export const TONE = {
   neutral: { fg: '#353B49', bg: '#ECEEF3', line: '#D2D7E3', icon: '#5A657D' },
 };
 
-export function useRisk() {
+export function useRisk(students?: CaseStudentSnapshot[]) {
   const { locale } = useI18n();
-  return useAdvisorRisk(locale);
+  return useAdvisorRisk(locale, students);
 }
 
 const RISK: Record<RiskLevel, { key: 'aq.high' | 'aq.watch' | 'aq.none'; fg: string; icon: string; d: string }> = {
@@ -24,7 +24,7 @@ const RISK: Record<RiskLevel, { key: 'aq.high' | 'aq.watch' | 'aq.none'; fg: str
   low: { key: 'aq.none', fg: '#5A657D', icon: '#5A657D', d: SCREEN_ICONS.check },
 };
 
-/** Risk label with icon. Real mode has no risk data, so it shows a dash. */
+/** Risk label with icon. A dash when the standing is unknown. */
 export function RiskBadge({ studentId, showWhy = false, risks }: { studentId: string; showWhy?: boolean; risks: Record<string, { level: RiskLevel; reason: string }> | undefined }) {
   const { t } = useI18n();
   const r = risks?.[studentId];

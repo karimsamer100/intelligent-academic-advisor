@@ -114,7 +114,9 @@ def test_snapshot_uses_the_import_when_there_is_one(demo: Harness) -> None:
     snap = case["student"]
     assert snap["university_id"] == "99P0001"
     assert snap["gpa"] == 2.95 and snap["level"] == "Sophomore"
-    assert snap["academic_standing"] is None and snap["credits_in_progress"] is None
+    # GPA 2.95 is above the bylaw's academic-warning line (R23-035: < 2.0).
+    assert snap["academic_standing"] == "GOOD" and snap["credits_in_progress"] is None
+    assert snap["standing_reason"]["rule_id"] == "R23-035"
     assert snap["regulation"] == "R23"
 
 

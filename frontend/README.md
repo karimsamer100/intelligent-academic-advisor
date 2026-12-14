@@ -33,9 +33,9 @@ Everything then uses the real API: sign-in returns a bearer token (kept in `sess
 every request, dropped on any 401), SIS import, profile, course history, chat, review cases and the
 advisor workspace. The sign-in screen lists the fake demo accounts with their passwords.
 
-Screens whose data the backend does not have yet (per-group degree progress, risk labels, this term's
-courses, the assigned advisor's name) show their "not available yet" state in real
-mode; their design samples appear only in mock mode (`src/data/unavailable.ts`).
+Degree progress per group, the academic-warning card and risk labels (from the bylaw rule and the
+imported GPA) and the assigned advisor's name come from the backend in real mode. Their design samples
+appear only in mock mode (`src/data/unavailable.ts`).
 
 ## Sample accounts (mock mode)
 
