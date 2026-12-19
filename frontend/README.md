@@ -12,6 +12,7 @@ npm run dev                 # http://localhost:5173
 ```
 
 ```bash
+npm test                    # unit tests (Vitest)
 npm run build               # type check + production build
 npm run typecheck           # type check only
 ```
@@ -53,30 +54,35 @@ In mock mode, put one of these in a chat message to see a state: `#fail` (failed
 
 ## Screens
 
-- **Sign in** `/sign-in` → student home, first-time welcome `/welcome` → import `/import`, or advisor home.
-- **Student:** home + chat `/` and `/c/:sessionId` (conversation list in the sidebar),
-  degree progress `/progress`, academic history `/history`, profile with review requests `/profile`.
-  “Ask my advisor to review” appears on answers marked *Needs advisor review*.
-- **Advisor:** home `/advisor`, students `/advisor/students`, student `/advisor/students/:id`,
-  cases `/advisor/cases`, case view `/advisor/cases/:caseId`. Advisors see case summaries only,
-  never a student's conversation.
+- **Sign in** `/sign-in` → student Overview, or first-time welcome `/welcome` → import `/import`, or advisor queue.
+- **Student:** Overview + chat `/` and `/c/:sessionId` (conversations in the sidebar), Plan next term `/plan`
+  (slot board, each course checked by the backend), Degree progress `/progress`, Record `/record`
+  (with "Import again"), My cases `/cases`, Ask my advisor `/cases/new` (from any answer).
+  Import is reached from welcome and the Record page, not the main menu.
+- **Advisor:** queue `/advisor` (search, sort, tabs), students `/advisor/students`, student
+  `/advisor/students/:id`, case view `/advisor/cases/:caseId` (reply thread, private note).
+  Advisors see case summaries and the student's note, never a student's conversation.
 
 ## Code layout
 
 ```
-src/api/          all backend calls
+src/api/          all backend calls (frozen layer)
   types.ts        backend contract types (match the FastAPI schemas)
-  client.ts       fetch wrapper: base URL, 60 s chat timeout, one error shape (ApiError)
-  backend.ts      the six real endpoints
-  extensions.ts   types for data the backend doesn't have yet — TODO(backend)
+  client.ts       fetch wrapper: base URL, 60 s chat timeout, bearer token, one error shape (ApiError)
+  backend.ts      chat, history, summary, health
+  extensions.ts   types for auth, profile, import, cases, plan, degree progress
+  realExtensions.ts  the real calls for those
   mock/           mock backend + mock extensions (same types and error codes)
-  index.ts        `api` (real or mock, by VITE_USE_MOCK) and `ext` (always mock for now)
+  index.ts        `api` and `ext`: real or mock, by VITE_USE_MOCK
+src/data/         hooks the pages use (reads, mutations); mock-only design samples in unavailable.ts
 src/i18n/         en.ts, ar.ts and the locale/RTL provider
-src/components/   UI, chat, case summary, layouts
+src/lib/          formatting and answer helpers
+src/components/   UI, chat, layouts
 src/pages/        student, advisor, sign-in and import pages
+src/__tests__/    unit tests (translations, helpers)
 ```
 
-Components import only from `src/api`; they never know which mode is on.
+Pages import data only through `src/data`; they never know which mode is on.
 
 ## Rules kept from the backend handoff
 
@@ -89,14 +95,8 @@ Components import only from `src/api`; they never know which mode is on.
 - Errors: 404 `CHAT_SESSION_NOT_FOUND` → new chat with the message kept; 409 `CHAT_SESSION_BUSY` / `CHAT_SESSION_TURN_LIMIT`;
   503 `CHAT_STORAGE_UNAVAILABLE`; 403 `CHAT_IDENTITY_UNAVAILABLE`; 422 `VALIDATION_ERROR`; plus timeout and network errors.
 
-## TODO(backend)
+## Not built yet
 
-Not in the backend yet; mock-only in mock mode, "not available" in real mode (`src/data/unavailable.ts`):
-
-1. **Degree progress by requirement group.**
-2. **Risk / standing label** with its reason (the SIS paste has no standing).
-3. **This term's courses** (manual entry).
-4. **Assigned advisor name** before any reply exists.
-5. **Conversation rename** (no endpoint yet, so not shown).
-
-Plan next term is real: `GET /student/plan/options` and `POST /student/plan/check`.
+- **This term's courses**: the SIS paste has no current term, so the screens leave that part out.
+- **Conversation rename** (no endpoint).
+- Push notifications: advisor replies show up on the next page load.

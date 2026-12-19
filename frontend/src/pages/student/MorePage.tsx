@@ -11,7 +11,6 @@ const ITEMS: Array<{ to: string; key: MessageKey; glyph: keyof typeof GLYPH }> =
   { to: '/conversations', key: 'nav.conversations', glyph: 'ask' },
   { to: '/record', key: 'nav.record', glyph: 'record' },
   { to: '/cases', key: 'nav.cases', glyph: 'cases' },
-  { to: '/import', key: 'nav.import', glyph: 'import' },
 ];
 
 /** Phone-only "More" screen. On desktop the sidebar already holds everything, so go home. */

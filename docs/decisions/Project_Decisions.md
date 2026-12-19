@@ -3,7 +3,7 @@
 > Canonical project-wide decisions.  
 > Any developer or AI working on the project should follow these decisions unless the team explicitly changes them.
 
-**Last updated:** 2026-10-07
+**Last updated:** 2026-12-19
 
 ## 1. Product
 
@@ -110,6 +110,10 @@ qwen3.5:9b-q4_K_M
 
 The 4B model is validated for development but has **not** permanently replaced 9B.
 
+Gemini (decided 2026-12-11): a `GeminiProvider` sits behind the same `LLMService` boundary. It is used
+for development and testing with **synthetic students only**. Real student data goes to a local model
+unless the faculty approves otherwise (see `docs/deployment.md`, Data and privacy).
+
 Final model choice should consider:
 
 - grounded final-answer quality
@@ -146,15 +150,20 @@ No LangChain/LangGraph or agent framework is required.
 
 ## 7. Initial Tool Set
 
-Frozen initial set:
+Current set (5 tools):
 
 ```text
 check_course_eligibility
+check_semester_basket
 degree_audit
+get_course_information
 search_official_documents
 ```
 
-Do not expand the tool set automatically before the first full orchestration flow is proven.
+Before the model runs, the backend adds a catalog lookup note when the question names a course
+instead of a code (e.g. "مشروع التخرج" → CSE392/CSE493/CSE494). It only names codes; it never decides.
+
+Do not add tools without a product need.
 
 Current trust rule:
 
@@ -163,11 +172,13 @@ Current trust rule:
 
 ## 8. Student Data
 
-Current JSON-backed student repository is development support, not the final persistence architecture.
+Students import their own record by pasting the SIS "My Profile" page (decided 2026-12-11). The parser
+keeps whitelisted academic fields only, refuses another student's record and never stores the raw text.
+Imported records live in PostgreSQL behind the `StudentRepository` boundary
+(`ImportedRecordStudentRepository`); the JSON repository stays for tests and development.
 
-Keep the `StudentRepository` boundary so a later DB/SIS implementation can replace it without changing academic logic.
-
-Do not expand student persistence prematurely.
+Chats, imported records and review cases use PostgreSQL in any shared deployment
+(`*_STORE_BACKEND=postgres`).
 
 ## 9. Planning
 
@@ -200,21 +211,17 @@ Do not add Planning generality/features merely because they are possible. New Pl
 
 ## 10. Current Development Order
 
-Current order supersedes older roadmap text:
+Done by 2026-12-19: grounded advisor flow, chat API and persistence, React frontend (EN/AR) wired to the
+real API, SIS import, advisor review cases with reply threads, Semester Plan board, per-group degree
+progress, CI (backend on PostgreSQL, frontend tests and build).
+
+Next, in order:
 
 ```text
-1. Orchestration / first grounded advisor flow
-2. End-to-end final-response evaluation
-3. Chat API and persistence required by the product flow
-4. Frontend integration
-5. Selected enhancements after the core flow is proven
-6. Advisor workflow later
+1. Academic data approval (rule coverage, conflicts, credit-load rules, missing courses)
+2. Planning features that depend on approved data (candidates, ranking, multi-term, what-if)
+3. Evaluation report and defense material
 ```
-
-Parallel work currently includes:
-
-- frontend design
-- CI workflow automation
 
 ## 11. Evaluation
 
@@ -280,4 +287,4 @@ Do not guess these:
 - exact additional/current zero-credit requirements where not verified
 - UEL exceptional progression rules
 - final model choice between the validated 4B path and stronger 9B target
-- final authentication implementation
+- final authentication implementation (today: demo accounts with signed tokens; university SSO later)
