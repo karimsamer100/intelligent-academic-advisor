@@ -30,6 +30,10 @@ _RUNNING_HEADER_RES = (
 # Table-of-contents entries: a dot/ellipsis leader followed by a page number.
 _TOC_LINE_RE = re.compile(r"(?:\.{4,}|…{2,}|(?:\.\s){4,})\s*\d+\s*$")
 _TOC_CHUNK_SHARE = 0.3
+# Long enough for a whole short rule list (e.g. the credit-load tiers by GPA).
+_EXCERPT_CHARS = 500
+# PDF bullets and list markers flattened into text: "• o o •", ":)".
+_JUNK_TOKEN_RE = re.compile(r"^(?:[•●▪◦·▫■□►➢✓]+|:\)|[()\-–—:;]+)$")
 _MIN_MEANINGFUL_CHARS = 40
 _MIN_PROSE_LINE_TOKENS = 8
 
@@ -119,13 +123,41 @@ def clean_evidence_text(text: str) -> str | None:
         if len(tokens) == 1 and _is_numeric(tokens[0]):
             continue  # single table cell
         kept.append(" ".join(tokens))
-    cleaned = re.sub(r"\s+", " ", " ".join(kept)).strip()
+    cleaned = _drop_junk_tokens(re.sub(r"\s+", " ", " ".join(kept)).strip())
     if len(cleaned) < _MIN_MEANINGFUL_CHARS or sum(c.isalpha() for c in cleaned) < _MIN_MEANINGFUL_CHARS // 2:
         return None
     return cleaned
 
 
-def trim_excerpt(cleaned: str, max_chars: int = 350) -> str:
+def _drop_junk_tokens(text: str) -> str:
+    """Remove bullet glyphs and runs of list-marker noise ("• o o •", ":)")."""
+
+    tokens = text.split(" ")
+    junk = [bool(_JUNK_TOKEN_RE.match(t)) or t in {"•", "●"} for t in tokens]
+    # A lone "o" is a hollow bullet when it sits next to other marker noise.
+    for i, token in enumerate(tokens):
+        if token == "o" and (
+            (i > 0 and junk[i - 1]) or (i + 1 < len(tokens) and (junk[i + 1] or tokens[i + 1] == "o"))
+        ):
+            junk[i] = True
+    keep: list[str] = []
+    i = 0
+    while i < len(tokens):
+        if not junk[i]:
+            keep.append(tokens[i])
+            i += 1
+            continue
+        j = i
+        while j < len(tokens) and junk[j]:
+            j += 1
+        bullet = any(any(c in tokens[k] for c in "•●▪◦▫■□►➢✓") or tokens[k] in {"o", ":)"} for k in range(i, j))
+        if j - i == 1 and not bullet:
+            keep.append(tokens[i])  # a single dash or colon in prose stays
+        i = j
+    return " ".join(keep).strip()
+
+
+def trim_excerpt(cleaned: str, max_chars: int = _EXCERPT_CHARS) -> str:
     """Trim at the last sentence end before ``max_chars`` (else a word) with "…"."""
 
     if len(cleaned) <= max_chars:
@@ -138,7 +170,7 @@ def trim_excerpt(cleaned: str, max_chars: int = 350) -> str:
     return (window[:space] if space > 0 else window).rstrip(" ,;:-") + "…"
 
 
-def clean_evidence_excerpt(text: str, max_chars: int = 350) -> str | None:
+def clean_evidence_excerpt(text: str, max_chars: int = _EXCERPT_CHARS) -> str | None:
     """Return a readable excerpt, or ``None`` when nothing meaningful remains."""
 
     cleaned = clean_evidence_text(text)

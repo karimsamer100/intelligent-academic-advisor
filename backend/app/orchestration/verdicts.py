@@ -799,6 +799,8 @@ def _render_eligibility(
         )
     # Cautions (rule still under review) follow the actual reasons for the result.
     for reason in sorted(fact.reasons, key=_reason_is_provisional_caution):
+        if reason == "ALREADY_COMPLETED" and fact.status == "ALREADY_COMPLETED":
+            continue  # the headline already says it, in plain words
         details.append(_reason_or_caution_detail(reason, language))
     for warning in fact.warnings:
         details.append(_warning_detail(warning, language))
@@ -1408,6 +1410,15 @@ def _render_document_facts(
                 "No official-document evidence was returned; this does not prove that a policy or requirement is absent.",
                 "لم تُرجع الوثائق الرسمية دليلًا؛ وهذا لا يثبت غياب سياسة أو متطلب.",
                 "مفيش دليل اتُرجع من الوثائق الرسمية؛ وده مش معناه إن السياسة أو المتطلب مش موجود.",
+            )
+        )
+    if fact.evidence_available and shown:
+        details.append(
+            _localized(
+                language,
+                "Confirm with your academic advisor before you act on it.",
+                "تأكد من مرشدك الأكاديمي قبل أن تتصرف بناءً عليه.",
+                "اتأكد من مرشدك الأكاديمي قبل ما تعمل أي حاجة على أساسه.",
             )
         )
     if fact.invalid_evidence_count:

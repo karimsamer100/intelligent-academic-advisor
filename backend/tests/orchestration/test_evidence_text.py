@@ -180,3 +180,12 @@ def test_lost_ft_ligature_is_fixed_only_for_known_words() -> None:
     assert "from a course after paying" in cleaned
     assert "afternoon section uses lab software" in cleaned
     assert "Herbert" in cleaned
+
+
+def test_flattened_bullet_noise_is_removed() -> None:
+    cleaned = clean_evidence_excerpt(
+        "Up to 14 Credit Hours or 5 courses for a student with a Cumulative GPA < 2.0 :) • o o • o"
+    )
+    assert cleaned.endswith("GPA < 2.0")
+    kept = clean_evidence_excerpt("Rule 5 – the limit applies to every student in the first item o list.")
+    assert "–" in kept and " o " in kept

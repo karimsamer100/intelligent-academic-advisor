@@ -282,6 +282,26 @@ def eligibility_polarity(kind: RenderedVerdictKind) -> str:
     return UNCERTAIN
 
 
+def _completed_variants(reg: str, code: str) -> dict[str, str]:
+    """Decision sentence for a course the record already shows as passed."""
+
+    return _v(
+        reg,
+        (
+            f"Your record shows you already passed {code}.",
+            f"According to your record, you have already passed {code}.",
+        ),
+        (
+            f"سجلك يوضح أنك نجحت بالفعل في {code}.",
+            f"وفقًا لسجلك، نجحت بالفعل في {code}.",
+        ),
+        (
+            f"سجلك بيقول إنك نجحت في {code} خلاص.",
+            f"حسب سجلك، إنت نجحت في {code} خلاص.",
+        ),
+    )
+
+
 def _decision_variants(
     reg: str, kind: RenderedVerdictKind, code: str
 ) -> dict[str, str]:
@@ -469,16 +489,16 @@ def _status_variants(reg: str, status: str) -> dict[str, str] | None:
         return _v(
             reg,
             (
-                "The result records this course as already completed; it does not grant a new registration permission.",
-                "This course is already recorded as completed, which is not a new registration permission.",
+                "You do not need to register it again. To retake it for a better grade, ask your advisor.",
+                "There is no need to register it again; to retake it for a better grade, ask your advisor.",
             ),
             (
-                "النتيجة تسجل أن المقرر مكتمل بالفعل؛ ولا تمنح إذن تسجيل جديد.",
-                "المقرر مسجل كمكتمل بالفعل، وهذا لا يعني إذن تسجيل جديد.",
+                "لا تحتاج إلى تسجيله مرة أخرى. لإعادته لتحسين الدرجة، اسأل مرشدك.",
+                "لا داعي لتسجيله مرة أخرى؛ ولإعادته لتحسين الدرجة اسأل مرشدك.",
             ),
             (
-                "النتيجة بتسجل إن المقرر مخلص بالفعل؛ وده مش معناه إذن تسجيل جديد.",
-                "المقرر متسجل إنه مخلص بالفعل، وده مش إذن تسجيل جديد.",
+                "مش محتاج تسجله تاني. لو عايز تعيده عشان تحسّن الدرجة، اسأل مرشدك.",
+                "مفيش داعي تسجله تاني، ولو عايز تعيده تحسين اسأل مرشدك.",
             ),
         )
     if status == "CURRENTLY_REGISTERED":
@@ -611,7 +631,9 @@ def _eligibility_atoms(
             f"{base}.decision",
             f"{path}.decision",
             f"decision:{eligibility_polarity(kind)}",
-            _decision_variants(reg, kind, code),
+            _completed_variants(reg, code)
+            if fact.status == "ALREADY_COMPLETED"
+            else _decision_variants(reg, kind, code),
             {"code": code},
         )
     ]
@@ -643,6 +665,8 @@ def _eligibility_atoms(
             )
         )
     for i, reason in enumerate(fact.reasons):
+        if reason == "ALREADY_COMPLETED" and fact.status == "ALREADY_COMPLETED":
+            continue  # the decision sentence already says it
         atoms.append(
             _atom(
                 f"{base}.reason.{i}",

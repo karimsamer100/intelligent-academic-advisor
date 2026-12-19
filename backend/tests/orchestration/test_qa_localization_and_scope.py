@@ -249,7 +249,8 @@ def test_english_rendering_is_unchanged() -> None:
     ).text
 
     assert "Note: the rule behind this result is still under formal review, so treat it as provisional." in text
-    assert "Planning reason: Already completed." in text
+    assert "Your record shows you already passed CSE221." in text
+    assert "Planning reason: Already completed." not in text
     assert "Modeled credits: completed 12, required 144, remaining 132." in text
     assert "Modeled requirements: 1 of 10 satisfied, 1 not satisfied, 1 needs advisor review." in text
     assert "REQ23-" not in text
@@ -396,3 +397,17 @@ def test_orchestrator_preserves_fc_002_refusal_without_tools() -> None:
     assert "another student's records" in response.text
     assert "SYN-R23-PROGRESS-001" not in response.text
     assert response.requires_human_review is False
+
+
+def test_composed_atoms_say_already_passed_not_ineligible() -> None:
+    from app.orchestration.atoms import build_atoms
+
+    for register, passed in (
+        ("ENGLISH", "already passed CSE221"),
+        ("EGYPTIAN_ARABIC", "نجحت في CSE221"),
+    ):
+        atoms = build_atoms(AdvisorAcademicFacts(eligibility=[_eligibility_fact()]), register)
+        texts = " ".join(" ".join(a.variants.values()) for a in atoms)
+        assert passed in texts
+        assert "not eligible" not in texts
+        assert "Already completed" not in texts
