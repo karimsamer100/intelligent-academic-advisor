@@ -86,6 +86,12 @@ export function AdvisorCasePage() {
                   <span className="k-muted k-small">{t('av.sent', { date: fmtDate(kase.created_at) })}</span>
                 </div>
                 <h1 id="v-t" dir="auto" className="m-0 text-start text-2xl font-semibold leading-tight">{kase.issue}</h1>
+                {kase.student_note && (
+                  <div className="flex flex-col gap-1.5">
+                    <p className="k-lab">{t('av.noteFromStudent')}</p>
+                    <p dir="auto" className="m-0 whitespace-pre-wrap text-start" style={{ fontSize: 14.5 }}>{kase.student_note}</p>
+                  </div>
+                )}
                 {kase.review_reasons.length > 0 && (
                   <div className="flex flex-col gap-1.5">
                     <p className="k-lab">{t('av.reasonsT')}</p>

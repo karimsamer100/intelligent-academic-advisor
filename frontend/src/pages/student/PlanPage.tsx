@@ -19,6 +19,10 @@ const DEFAULT_SLOTS = 6;
 type Tr = ReturnType<typeof useI18n>['t'];
 type Group = 'ok' | 'review' | 'no';
 
+function hoursLabel(t: Tr, fmtNumber: (v: number) => string, n: number): string {
+  return n === 1 ? t('pl.hour1') : t('pl.hours', { n: fmtNumber(n) });
+}
+
 function groupOf(status: string): Group {
   if (status === 'ELIGIBLE') return 'ok';
   if (status === 'NOT_ELIGIBLE' || status === 'UNSUPPORTED') return 'no';
@@ -93,6 +97,8 @@ export function PlanPage() {
     );
   }
 
+  const hoursText = (n: number) => hoursLabel(t, fmtNumber, n);
+  const coursesText = (n: number) => (n === 1 ? t('pl.course1') : t('pl.courses', { n: fmtNumber(n) }));
   const codes = chosen.map((c) => c.code).join(', ');
   const askState = { fresh: Date.now(), ask: chosen.length ? t('pb.askQ', { codes }) : t('pb.askQNone') };
 
@@ -101,7 +107,7 @@ export function PlanPage() {
       <h2 className="k-sec">{t('pl.yourPlan')}</h2>
       <div className="p2-big">
         <strong className="p2-n">{fmtNumber(hours)}</strong>
-        <span>{t('pb.hoursIn', { c: fmtNumber(chosen.length) })}</span>
+        <span>{t('pb.hoursIn', { c: coursesText(chosen.length) })}</span>
       </div>
       <button type="button" className="k-btn" onClick={runCheck} disabled={!chosen.length || checking}>
         {checking ? t('pb.checking') : t('pb.check')}
@@ -118,7 +124,7 @@ export function PlanPage() {
   const bar = (
     <div className="p2-bar">
       <div className="tx">
-        <strong className="p2-ml">{t('pl.mline', { n: fmtNumber(hours), c: fmtNumber(chosen.length) })}</strong>
+        <strong className="p2-ml">{t('pl.mline', { h: hoursText(hours), c: coursesText(chosen.length) })}</strong>
       </div>
       <button type="button" className="k-btn" onClick={runCheck} disabled={!chosen.length || checking} style={{ padding: '0 14px' }}>{t('pl.checkShort')}</button>
     </div>
@@ -129,7 +135,7 @@ export function PlanPage() {
       <section className="pb-col" aria-labelledby="pb-term">
         <header className="pb-head">
           <h2 id="pb-term">{t('pb.term')}</h2>
-          <span className="pb-hrs">{t('pl.mline', { n: fmtNumber(hours), c: fmtNumber(chosen.length) })}</span>
+          <span className="pb-hrs">{t('pl.mline', { h: hoursText(hours), c: coursesText(chosen.length) })}</span>
           <span className="sp" />
           {chosen.length > 0 && (
             <button type="button" className="pb-reset" onClick={() => update(Array(DEFAULT_SLOTS).fill(null))}>
@@ -155,7 +161,7 @@ export function PlanPage() {
                       <span className="pb-nm" dir="auto">{c.name}</span>
                       <span className="pb-meta">
                         <StatusChip status={(flag ?? c).status} t={t} />
-                        {c.credit_hours != null && <span>{t('pl.hours', { n: fmtNumber(c.credit_hours) })}</span>}
+                        {c.credit_hours != null && <span>{hoursText(c.credit_hours)}</span>}
                       </span>
                     </div>
                   ) : (
@@ -273,7 +279,7 @@ function CoursePicker({
                         <span dir="auto">{c.name}</span>
                       </span>
                       <span className="pb-opt-side">
-                        {inPlan ? t('pb.inPlan') : g === 'no' && c.missing.length ? t('pb.needs', { codes: c.missing.join(', ') }) : c.credit_hours != null ? t('pl.hours', { n: fmtNumber(c.credit_hours) }) : ''}
+                        {inPlan ? t('pb.inPlan') : g === 'no' && c.missing.length ? t('pb.needs', { codes: c.missing.join(', ') }) : c.credit_hours != null ? hoursLabel(t, fmtNumber, c.credit_hours) : ''}
                       </span>
                     </button>
                   );

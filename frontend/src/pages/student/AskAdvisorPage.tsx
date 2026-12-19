@@ -102,6 +102,7 @@ export function AskAdvisorPage() {
       </section>
       <section className="k-card k-pad flex flex-col gap-3" aria-labelledby="a-f">
         <h2 className="k-sec" id="a-f">{t('ask.fT')}</h2>
+        {verdicts.length === 0 && sources.length === 0 && <p className="m-0 k-muted">{t('ask.fNone')}</p>}
         {verdicts.length > 0 && (
           <ul className="a-chk">
             {verdicts.map((v, i) => {

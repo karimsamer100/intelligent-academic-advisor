@@ -76,7 +76,14 @@ export function OverviewHome({ onAsk, busy }: { onAsk: (q: string) => void; busy
   const level = extras?.level ? levelLabel(extras.level, locale) : null;
   const meta = summary && level ? t('home.meta', { program: programName(summary.program, locale), level }) : null;
 
-  const legend = [t('home.earned', { n: num(earned, fmtNumber) }), t('home.inProg', { n: num(inProg, fmtNumber) }), t('home.total', { n: num(required, fmtNumber) })].join(' · ');
+  const legend = [
+    t('home.earned', { n: num(earned, fmtNumber) }),
+    // The SIS record has no current-term courses: leave the part out rather than show a dash.
+    inProg !== null ? t('home.inProg', { n: fmtNumber(inProg) }) : null,
+    t('home.total', { n: num(required, fmtNumber) }),
+  ]
+    .filter(Boolean)
+    .join(' · ');
   const trainingText = trainingCaption(t, fmtNumber, training, earned);
   const weeksDone = training?.weeks_completed ?? null;
   const weeksTotal = training?.weeks_required ?? null;

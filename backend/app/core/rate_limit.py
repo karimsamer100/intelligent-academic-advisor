@@ -1,7 +1,9 @@
 """Failed sign-in throttling (in-process, deterministic, no external store).
 
 Counts failed sign-ins per account and per client address in a sliding
-window.  Once either key reaches the limit, sign-in answers 429 until the
+window.  The address limit is higher than the account limit, because many
+students can share one address (a campus network): one student's typos must
+not lock out everyone behind it.  Once either key reaches its limit, sign-in answers 429 until the
 oldest failure leaves the window, even with the right password, so guessing
 is slow.  A successful sign-in clears the account's failures.
 
@@ -38,9 +40,11 @@ class SignInLimiter:
         *,
         max_failures: int,
         window_seconds: float,
+        address_max_failures: int | None = None,
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
         self._max = max_failures
+        self._address_max = address_max_failures or max_failures
         self._window = window_seconds
         self._clock = clock
         self._failures: dict[str, deque[float]] = {}
@@ -64,7 +68,8 @@ class SignInLimiter:
             wait = 0.0
             for key in keys:
                 hits = self._prune(key, now)
-                if len(hits) >= self._max:
+                limit = self._address_max if key.startswith("ip:") else self._max
+                if len(hits) >= limit:
                     wait = max(wait, self._window - (now - hits[0]))
             if wait > 0:
                 raise SignInRateLimitedError(max(1, math.ceil(wait)))

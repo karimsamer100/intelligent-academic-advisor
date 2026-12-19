@@ -91,6 +91,9 @@ function CaseDetail({ kase }: { kase: ReviewCase }) {
           <small>{fmtDate(kase.created_at)}</small>
         </div>
         <p dir="auto" className="c-bub text-start">{kase.issue}</p>
+        {kase.student_note && (
+          <p dir="auto" className="k-small k-muted m-0 whitespace-pre-wrap text-start">{t('mc.yourNote', { note: kase.student_note })}</p>
+        )}
       </div>
       <div className="c-step">
         <div className="who">
