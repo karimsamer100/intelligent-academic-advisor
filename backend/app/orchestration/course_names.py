@@ -85,8 +85,8 @@ def course_hint(question: str, catalog: dict[str, str]) -> str | None:
     return (
         "Backend course lookup (catalog names only, not an eligibility or "
         f"policy result): the student's question names {listed}. Use these "
-        "codes when you call tools. If several codes match, check each one or "
-        "ask which one the student means."
+        "codes when you call tools. If several codes match, check every one of "
+        "them (one tool call per code) unless the student named a single one."
     )
 
 

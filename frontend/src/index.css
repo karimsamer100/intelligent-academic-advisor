@@ -464,6 +464,9 @@ textarea::placeholder,input::placeholder{color:#5A657D;opacity:1}
 .q-st>small{font-size:12.5px;color:#5A657D;font-variant-numeric:tabular-nums}
 .q-q{color:#162139;text-decoration:none;font-weight:500}
 .q-q:hover{text-decoration:underline}
+/* The whole queue row opens the case (the question link stretches over it). */
+.k-tbl tbody tr:has(.q-q){position:relative;cursor:pointer}
+.q-q::after{content:'';position:absolute;inset:0}
 .q-risk{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;white-space:nowrap}
 .v-grid{display:grid;grid-template-columns:400px 1fr;gap:18px;align-items:start}
 .v-crumb{display:flex;align-items:center;gap:8px;font-size:13.5px;color:#5A657D}

@@ -39,7 +39,8 @@ Optional, defaults shown:
 
 ```
 CHAT_HISTORY_RETENTION_DAYS=180     # chat history kept after the last message
-SIGN_IN_MAX_FAILURES=5              # failed sign-ins per account and per client address...
+SIGN_IN_MAX_FAILURES=5              # failed sign-ins per account...
+SIGN_IN_MAX_FAILURES_PER_ADDRESS=50 # ...and per client address (shared campus networks)...
 SIGN_IN_WINDOW_SECONDS=900          # ...inside this window, then 429 with Retry-After
 ```
 

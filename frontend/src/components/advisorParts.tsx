@@ -46,7 +46,7 @@ export function levelText(level: string | null, locale: 'en' | 'ar', t: (k: 'as.
 }
 
 /** Student record side card, shared by the case view and the student page. */
-export function RecordAside({ student: s, footer, currentTermNote = true }: { student: CaseStudentSnapshot; footer?: React.ReactNode; currentTermNote?: boolean }) {
+export function RecordAside({ student: s, footer, currentTermNote = false }: { student: CaseStudentSnapshot; footer?: React.ReactNode; currentTermNote?: boolean }) {
   const { t, locale, fmtNumber } = useI18n();
   const kv: Array<{ l: string; v: string; w: string }> = [
     { l: t('av.gpa'), v: num(s.gpa, (v) => fmtNumber(v, 2)), w: '' },

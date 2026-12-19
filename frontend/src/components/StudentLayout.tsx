@@ -31,6 +31,11 @@ export function useStudentData(): StudentData {
   return ctx;
 }
 
+/**
+ * Shown only when the API can't be reached. /health is a liveness check, not
+ * proof that the model, document search and database all work, so a green
+ * "online" would promise too much.
+ */
 function ServiceStatus() {
   const { t } = useI18n();
   const [ok, setOk] = useState<boolean | null>(null);
@@ -43,11 +48,11 @@ function ServiceStatus() {
       alive = false;
     };
   }, []);
-  if (ok === null) return null;
+  if (ok !== false) return null;
   return (
-    <p className="flex items-center gap-1.5 text-[12px] text-[#97A3BF]">
-      <span className={`h-2 w-2 rounded-full ${ok ? 'bg-[#5FBF8B]' : 'bg-[#E8756C]'}`} aria-hidden />
-      {t(ok ? 'nav.backend.ok' : 'nav.backend.down')}
+    <p role="status" className="flex items-center gap-1.5 text-[12px] text-[#97A3BF]">
+      <span className="h-2 w-2 rounded-full bg-[#E8756C]" aria-hidden />
+      {t('nav.backend.down')}
     </p>
   );
 }
@@ -133,7 +138,6 @@ const ITEMS: Array<{ to: string; key: MessageKey; glyph: keyof typeof GLYPH; end
   { to: '/progress', key: 'nav.progress', glyph: 'progress' },
   { to: '/record', key: 'nav.record', glyph: 'record' },
   { to: '/cases', key: 'nav.cases', glyph: 'cases' },
-  { to: '/import', key: 'nav.import', glyph: 'import' },
 ];
 
 /** Page title for the phone header, by route. */

@@ -346,7 +346,8 @@ def test_mode_on_serves_the_validated_summary_then_numbered_excerpts() -> None:
     response, provider = _run("on", GenerationResponse(content=SUMMARY_JSON))
     assert response.rag_summary.status == "SERVED"
     lines = response.text.splitlines()
-    assert "[1]" in lines[3] and lines[-2].strip().startswith("• [1]") and lines[-1].strip().startswith("• [2]")
+    assert "[1]" in lines[3] and lines[-3].strip().startswith("• [1]") and lines[-2].strip().startswith("• [2]")
+    assert "اتأكد من مرشدك" in lines[-1]
     assert response.grounding.status == "GROUNDED" and len(provider.requests) == 2
 
 

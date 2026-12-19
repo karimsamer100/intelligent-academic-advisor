@@ -147,6 +147,7 @@ class Settings(BaseSettings):
     # Failed sign-ins allowed per account and per client address inside the
     # window before /auth/sign-in answers 429.  In-process: one API worker.
     sign_in_max_failures: int = Field(default=5, gt=0)
+    sign_in_max_failures_per_address: int = Field(default=50, gt=0)
     sign_in_window_seconds: float = Field(default=900.0, gt=0)
 
     # --- optional B8 advisor policy ---------------------------------------

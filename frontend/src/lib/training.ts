@@ -20,5 +20,8 @@ export function trainingCaption(
   if (training?.status === 'IN_PROGRESS')
     return t('progress.trainingProgress', { done: num(training.weeks_completed, fmtNumber), total: num(training.weeks_required, fmtNumber) });
   if (training?.status === 'DONE') return t('progress.trainingDone');
+  // The SIS paste gives approved weeks even when no status is known.
+  if (training && training.weeks_completed !== null && training.weeks_required !== null)
+    return t('progress.trainingProgress', { done: fmtNumber(training.weeks_completed), total: fmtNumber(training.weeks_required) });
   return t('common.unavailable');
 }

@@ -122,7 +122,7 @@ export function ProgressPage() {
           </div>
           <div className="k-leg">
             <span><i style={{ background: '#5A3B66' }} />{t('dp.lEarned', { n: num(earned, fmtNumber) })}</span>
-            <span><i style={{ background: '#D6C7DD' }} />{t('dp.lTerm', { n: num(inProg, fmtNumber) })}</span>
+            {inProg !== null && <span><i style={{ background: '#D6C7DD' }} />{t('dp.lTerm', { n: fmtNumber(inProg) })}</span>}
             <span><i style={{ background: '#E3E6EE', boxShadow: 'inset 0 0 0 1px #D2D7E3' }} />{t('dp.lLeft', { n: num(notStarted, fmtNumber) })}</span>
           </div>
           <p className="k-why">{t('progress.calcNote')}</p>

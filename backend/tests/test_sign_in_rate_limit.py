@@ -17,6 +17,7 @@ def demo(monkeypatch: pytest.MonkeyPatch) -> Harness:
         auth_secret=SECRET,
         dev_student_id=None,
         sign_in_max_failures=3,
+        sign_in_max_failures_per_address=5,
         sign_in_window_seconds=60,
     )
 
@@ -36,11 +37,18 @@ def test_success_clears_account_failures(demo: Harness) -> None:
     assert sign_in(demo, "student", "99P0001").status_code == 200
     # The account counter restarted; the address still holds 2 failures.
     assert sign_in(demo, "student", "99P0001", "wrong-password").status_code == 401
-    assert sign_in(demo, "student", "99P0001").status_code == 429  # address hit 3
+    assert sign_in(demo, "student", "99P0001").status_code == 200
+
+
+def test_one_accounts_failures_do_not_lock_others_on_the_same_address(demo: Harness) -> None:
+    for _ in range(4):
+        sign_in(demo, "student", "99P0001", "wrong-password")
+    assert sign_in(demo, "student", "99P0001").status_code == 429
+    assert sign_in(demo, "student", "99P0002").status_code == 200
 
 
 def test_address_limit_covers_many_accounts(demo: Harness) -> None:
-    for account in ("X1", "X2", "X3"):
+    for account in ("X1", "X2", "X3", "X4", "X5"):
         assert sign_in(demo, "student", account, "nope").status_code == 401
     assert sign_in(demo, "advisor", "ADV-001", "nope").status_code == 429
 

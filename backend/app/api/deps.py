@@ -183,6 +183,7 @@ def get_sign_in_limiter(request: Request) -> SignInLimiter:
         limiter = SignInLimiter(
             max_failures=settings.sign_in_max_failures,
             window_seconds=settings.sign_in_window_seconds,
+            address_max_failures=settings.sign_in_max_failures_per_address,
         )
         request.app.state.sign_in_limiter = limiter
     return limiter
