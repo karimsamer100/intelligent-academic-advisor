@@ -48,10 +48,19 @@ def test_fault_injection_cases_are_never_presented_as_live_executable() -> None:
 def test_data_limited_cases_are_not_relaxed_and_carry_their_real_blocker() -> None:
     text = _rendered()
 
-    assert "`LIVE_REVIEW_LIMITED`" in _row(text, "B10-001")[6]
-    assert "UNKNOWN" in _row(text, "B10-001")[8]
-    assert "CF-2023-002" in _row(text, "B10-004")[8]
+    assert "`LIVE_REVIEW_LIMITED`" in _row(text, "B10-017")[6]
+    assert "`LIVE_REVIEW_LIMITED`" in _row(text, "B10-008")[6]
     assert "student history coverage is PARTIAL" in _row(text, "B10-018")[8]
+
+
+def test_cases_unblocked_by_reviewed_sources_are_definitive() -> None:
+    text = _rendered()
+
+    assert "`LIVE_DEFINITIVE`" in _row(text, "B10-001")[6]
+    assert "COMPLETE_NO_RULES" in _row(text, "B10-001")[4]
+    assert "`LIVE_DEFINITIVE`" in _row(text, "B10-004")[6]
+    assert "`LIVE_DEFINITIVE`" in _row(text, "B10-038")[6]  # CSE486, CF-2023-019 resolved
+    assert "`LIVE_DEFINITIVE`" in _row(text, "B10-012")[6]  # R18 CSE131, no prerequisite
 
 
 def test_proposed_cases_are_computed_by_the_real_engine_and_not_added_to_the_contract() -> None:

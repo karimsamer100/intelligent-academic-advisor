@@ -156,29 +156,31 @@
       "metric": "COMPLETED_PROGRAM_REQUIREMENTS_PERCENT"
     },
     "result": {
-      "progression_step_percent": 20.0
+      "progression_step_percent": 20.0,
+      "document_equivalent_credit_hours": 34
     },
     "source_text": {
       "condition": "Completed program requirements",
       "threshold_or_value": 20,
       "unit": "percent",
-      "effect": "Student transfers to a higher study level whenever 20% of graduation requirements is completed."
+      "effect": "Student transfers to a higher study level whenever 20% of graduation requirements (170 CH) is completed, i.e. every 34 CH: level 0 below 34 CH, 1 from 34, 2 from 68, 3 from 102, 4 from 136."
     },
     "source_id": "SRC-CESS_NEW_BYLAW_2018_PDF",
     "source_file": "CESS New Bylaw 2018.pdf",
     "source_page": 4,
     "section_if_known": null,
     "extraction_method": "CURATED_RULE_STRUCTURING",
-    "verification_status": "NEEDS_VERIFICATION",
-    "approval_status": "BLOCKED",
+    "verification_status": "SOURCE_VERIFIED",
+    "approval_status": "SOURCE_VERIFIED",
     "approved_by": null,
     "approved_at": null,
     "critical_for_planner": true,
     "planner_usable": false,
-    "conflict_ids": [
+    "conflict_ids": [],
+    "notes": "The p.4 level table prints ranges such as \"0 CH to less than 34 CH\" / \"35 CH to less than 68 CH\", leaving exact 34/68/102/136 unassigned; the governing p.4 text (20% steps of 170 CH = 34 CH) places each boundary at the start of the higher level (CF-2018-001).",
+    "resolved_conflict_ids": [
       "CF-2018-001"
-    ],
-    "notes": "The displayed level table has boundary gaps at exact 34/68/102/136 CH; do not infer missing boundaries."
+    ]
   },
   {
     "rule_id": "R18-007",
@@ -468,7 +470,8 @@
     "program": "CESS",
     "rule_type": "GLOBAL_COURSE_PREREQUISITE",
     "conditions": {
-      "course_scope": "FACULTY_REQUIREMENTS"
+      "course_scope": "FACULTY_REQUIREMENTS",
+      "course_codes": "PHM011,ENG111,PHM012,PHM013,PHM021,PHM022,PHM031,PHM032,PHM041,PHM111,MDP081,MDP011,CEP011,CSE031,ENG011,MDP151,EPM211,CES151,MDP231,ARC471,ARC463,UPL271,UPL471,EPM119,CEI261,CES171,MDP232,ARC371,EPM411,CSE441,CES271"
     },
     "result": {
       "required_course_code": "ASU011"
@@ -491,7 +494,7 @@
     "critical_for_planner": true,
     "planner_usable": false,
     "conflict_ids": [],
-    "notes": null
+    "notes": "Faculty requirement courses as listed in CESS Bylaw 2018 pp.5-6 (Basic Science, Basic Engineering and their elective pools). Students who pass the English placement test are exempt from ASU011; exemption is not in the student record, so only these courses need human review for this rule."
   },
   {
     "rule_id": "R18-017",
@@ -826,13 +829,14 @@
     "section_if_known": null,
     "extraction_method": "CURATED_RULE_STRUCTURING",
     "verification_status": "SOURCE_VERIFIED",
-    "approval_status": "SOURCE_VERIFIED",
-    "approved_by": null,
-    "approved_at": null,
+    "approval_status": "APPROVED",
+    "approved_by": "karim (project owner review)",
+    "approved_at": "2026-12-21",
     "critical_for_planner": true,
-    "planner_usable": false,
+    "planner_usable": true,
     "conflict_ids": [],
-    "notes": null
+    "notes": null,
+    "approval_note": "Registration load limits (Bylaw 2023 Brief-ICHEP p.12, Article 22) approved by the project owner for planning use; R18 limits adopted from the FoE 2023 rule (owner decision 2026-12-21). Answers stay non-authoritative and require academic-advisor approval."
   },
   {
     "rule_id": "R23-007",
@@ -862,13 +866,14 @@
     "section_if_known": null,
     "extraction_method": "CURATED_RULE_STRUCTURING",
     "verification_status": "SOURCE_VERIFIED",
-    "approval_status": "SOURCE_VERIFIED",
-    "approved_by": null,
-    "approved_at": null,
+    "approval_status": "APPROVED",
+    "approved_by": "karim (project owner review)",
+    "approved_at": "2026-12-21",
     "critical_for_planner": true,
-    "planner_usable": false,
+    "planner_usable": true,
     "conflict_ids": [],
-    "notes": null
+    "notes": null,
+    "approval_note": "Registration load limits (Bylaw 2023 Brief-ICHEP p.12, Article 22) approved by the project owner for planning use; R18 limits adopted from the FoE 2023 rule (owner decision 2026-12-21). Answers stay non-authoritative and require academic-advisor approval."
   },
   {
     "rule_id": "R23-008",
@@ -897,13 +902,14 @@
     "section_if_known": null,
     "extraction_method": "CURATED_RULE_STRUCTURING",
     "verification_status": "SOURCE_VERIFIED",
-    "approval_status": "SOURCE_VERIFIED",
-    "approved_by": null,
-    "approved_at": null,
+    "approval_status": "APPROVED",
+    "approved_by": "karim (project owner review)",
+    "approved_at": "2026-12-21",
     "critical_for_planner": true,
-    "planner_usable": false,
+    "planner_usable": true,
     "conflict_ids": [],
-    "notes": null
+    "notes": null,
+    "approval_note": "Registration load limits (Bylaw 2023 Brief-ICHEP p.12, Article 22) approved by the project owner for planning use; R18 limits adopted from the FoE 2023 rule (owner decision 2026-12-21). Answers stay non-authoritative and require academic-advisor approval."
   },
   {
     "rule_id": "R23-009",
@@ -932,13 +938,14 @@
     "section_if_known": null,
     "extraction_method": "CURATED_RULE_STRUCTURING",
     "verification_status": "SOURCE_VERIFIED",
-    "approval_status": "SOURCE_VERIFIED",
-    "approved_by": null,
-    "approved_at": null,
+    "approval_status": "APPROVED",
+    "approved_by": "karim (project owner review)",
+    "approved_at": "2026-12-21",
     "critical_for_planner": true,
-    "planner_usable": false,
+    "planner_usable": true,
     "conflict_ids": [],
-    "notes": null
+    "notes": null,
+    "approval_note": "Registration load limits (Bylaw 2023 Brief-ICHEP p.12, Article 22) approved by the project owner for planning use; R18 limits adopted from the FoE 2023 rule (owner decision 2026-12-21). Answers stay non-authoritative and require academic-advisor approval."
   },
   {
     "rule_id": "R23-010",
@@ -967,13 +974,14 @@
     "section_if_known": null,
     "extraction_method": "CURATED_RULE_STRUCTURING",
     "verification_status": "SOURCE_VERIFIED",
-    "approval_status": "SOURCE_VERIFIED",
-    "approved_by": null,
-    "approved_at": null,
+    "approval_status": "APPROVED",
+    "approved_by": "karim (project owner review)",
+    "approved_at": "2026-12-21",
     "critical_for_planner": true,
-    "planner_usable": false,
+    "planner_usable": true,
     "conflict_ids": [],
-    "notes": null
+    "notes": null,
+    "approval_note": "Registration load limits (Bylaw 2023 Brief-ICHEP p.12, Article 22) approved by the project owner for planning use; R18 limits adopted from the FoE 2023 rule (owner decision 2026-12-21). Answers stay non-authoritative and require academic-advisor approval."
   },
   {
     "rule_id": "R23-011",
@@ -2133,27 +2141,27 @@
     "rule_type": "TECHNICAL_ELECTIVE_CREDITS",
     "conditions": {},
     "result": {
-      "required_credit_hours": 18
+      "required_credit_hours": 21
     },
     "source_text": {
       "condition": "CAIE technical electives",
-      "threshold_or_value": 18,
+      "threshold_or_value": 21,
       "unit": "CH",
-      "effect": "Program concentration text states seven electives total 18 CH."
+      "effect": "Seven technical electives (CAIE Elective 1-7) at 3 CH each = 21 CH."
     },
-    "source_id": "SRC-BYLAW_2023_BRIEF_ICHEP_PDF",
-    "source_file": "Bylaw 2023 Brief-ICHEP.pdf",
-    "source_page": 81,
+    "source_id": "SRC-FINAL_CAIE_STUDY_PLAN_2025_PDF",
+    "source_file": "Final CAIE study plan.pdf",
+    "source_page": 1,
     "section_if_known": null,
     "extraction_method": "CURATED_RULE_STRUCTURING",
-    "verification_status": "NEEDS_VERIFICATION",
-    "approval_status": "BLOCKED",
+    "verification_status": "SOURCE_VERIFIED",
+    "approval_status": "SOURCE_VERIFIED",
     "approved_by": null,
     "approved_at": null,
     "critical_for_planner": true,
     "planner_usable": false,
     "conflict_ids": [],
-    "notes": "Internal conflict: CAIE required-courses table lists seven elective slots at 3 CH each (21 CH), and the 23P course tree also uses seven 3-CH slots."
+    "notes": "Final CAIE study plan (Sep 2025): seven 3-CH CAIE elective slots, program total 144 CH; Brief p.84 table also totals 144 only with 21 CH. Brief p.81 text \"(18) credit hours\" is superseded."
   },
   {
     "rule_id": "R23-048",
@@ -2177,14 +2185,14 @@
     "source_page": 81,
     "section_if_known": null,
     "extraction_method": "CURATED_RULE_STRUCTURING",
-    "verification_status": "NEEDS_VERIFICATION",
-    "approval_status": "BLOCKED",
+    "verification_status": "SOURCE_VERIFIED",
+    "approval_status": "SOURCE_VERIFIED",
     "approved_by": null,
     "approved_at": null,
     "critical_for_planner": true,
     "planner_usable": false,
     "conflict_ids": [],
-    "notes": "Selection-count rule is clear, but total elective CH conflicts with the required-courses table."
+    "notes": "Elective credit total settled at 21 CH by the Final CAIE study plan (Sep 2025)."
   },
   {
     "rule_id": "R23-049",
@@ -2208,13 +2216,226 @@
     "source_page": 84,
     "section_if_known": null,
     "extraction_method": "CURATED_RULE_STRUCTURING",
-    "verification_status": "NEEDS_VERIFICATION",
-    "approval_status": "BLOCKED",
+    "verification_status": "SOURCE_VERIFIED",
+    "approval_status": "SOURCE_VERIFIED",
     "approved_by": null,
     "approved_at": null,
     "critical_for_planner": true,
     "planner_usable": false,
     "conflict_ids": [],
-    "notes": "Conflicts with page 81 statement that seven technical electives total 18 CH."
+    "notes": "Elective credit total settled at 21 CH by the Final CAIE study plan (Sep 2025)."
+  },
+  {
+    "rule_id": "R18-022",
+    "regulation": 2018,
+    "program": "CESS",
+    "rule_type": "GLOBAL_COURSE_PREREQUISITE",
+    "conditions": {
+      "course_scope": "FACULTY_REQUIREMENTS",
+      "course_codes": "PHM011,ENG111,PHM012,PHM013,PHM021,PHM022,PHM031,PHM032,PHM041,PHM111,MDP081,MDP011,CEP011,CSE031,ENG011,MDP151,EPM211,CES151,MDP231,ARC471,ARC463,UPL271,UPL471,EPM119,CEI261,CES171,MDP232,ARC371,EPM411,CSE441,CES271"
+    },
+    "result": {
+      "required_course_code": "PHM011"
+    },
+    "source_text": {
+      "condition": "Faculty requirement courses",
+      "threshold_or_value": "PHM011",
+      "unit": "course",
+      "effect": "Basic Mathematics is a prerequisite for all Faculty requirements courses (students who pass the Mathematics placement test are exempt)."
+    },
+    "source_id": "SRC-CESS_NEW_BYLAW_2018_PDF",
+    "source_file": "CESS New Bylaw 2018.pdf",
+    "source_page": 5,
+    "section_if_known": null,
+    "extraction_method": "CURATED_RULE_STRUCTURING",
+    "verification_status": "SOURCE_VERIFIED",
+    "approval_status": "SOURCE_VERIFIED",
+    "approved_by": null,
+    "approved_at": null,
+    "critical_for_planner": true,
+    "planner_usable": false,
+    "conflict_ids": [],
+    "notes": "CESS Bylaw 2018 p.5. Same course scope as R18-016 (Faculty requirement courses, pp.5-6). Placement exemption is not in the student record, so these courses need human review for this rule."
+  },
+  {
+    "rule_id": "R18-023",
+    "regulation": 2018,
+    "program": "CESS",
+    "rule_type": "MAX_CREDIT_LOAD",
+    "conditions": {
+      "term_type": "MAIN",
+      "gpa_min": 3.0
+    },
+    "result": {
+      "max_credit_hours": 21,
+      "max_courses": 8,
+      "limit_combination": "WHICHEVER_GREATER",
+      "advisor_approval_required": true
+    },
+    "source_text": {
+      "condition": "Cumulative GPA >= 3.0",
+      "threshold_or_value": "21 CH OR 8 courses",
+      "unit": "whichever greater",
+      "effect": "Maximum registration load after academic-advisor approval."
+    },
+    "source_id": "SRC-BYLAW_2023_BRIEF_ICHEP_PDF",
+    "source_file": "Bylaw 2023 Brief-ICHEP.pdf",
+    "source_page": 12,
+    "section_if_known": null,
+    "extraction_method": "CURATED_RULE_STRUCTURING",
+    "verification_status": "SOURCE_VERIFIED",
+    "approval_status": "APPROVED",
+    "approved_by": "karim (project owner review)",
+    "approved_at": "2026-12-21",
+    "critical_for_planner": true,
+    "planner_usable": true,
+    "conflict_ids": [],
+    "notes": "No Regulation 2018 / CESS document states a registration load. Project owner decision (karim, 2026-12-21, confirmed with a Regulation 2018 student): CESS uses the same load limits as the FoE 2023 rule R23-006 (Bylaw 2023 Brief-ICHEP p.12, Article 22).",
+    "approval_note": "Registration load limits (Bylaw 2023 Brief-ICHEP p.12, Article 22) approved by the project owner for planning use; R18 limits adopted from the FoE 2023 rule (owner decision 2026-12-21). Answers stay non-authoritative and require academic-advisor approval."
+  },
+  {
+    "rule_id": "R18-024",
+    "regulation": 2018,
+    "program": "CESS",
+    "rule_type": "MAX_CREDIT_LOAD",
+    "conditions": {
+      "term_type": "MAIN",
+      "gpa_min": 2.0,
+      "gpa_max_exclusive": 3.0
+    },
+    "result": {
+      "max_credit_hours": 18,
+      "max_courses": 7,
+      "limit_combination": "WHICHEVER_GREATER",
+      "advisor_approval_required": true
+    },
+    "source_text": {
+      "condition": "2.0 <= cumulative GPA < 3.0",
+      "threshold_or_value": "18 CH OR 7 courses",
+      "unit": "whichever greater",
+      "effect": "Maximum registration load after academic-advisor approval."
+    },
+    "source_id": "SRC-BYLAW_2023_BRIEF_ICHEP_PDF",
+    "source_file": "Bylaw 2023 Brief-ICHEP.pdf",
+    "source_page": 12,
+    "section_if_known": null,
+    "extraction_method": "CURATED_RULE_STRUCTURING",
+    "verification_status": "SOURCE_VERIFIED",
+    "approval_status": "APPROVED",
+    "approved_by": "karim (project owner review)",
+    "approved_at": "2026-12-21",
+    "critical_for_planner": true,
+    "planner_usable": true,
+    "conflict_ids": [],
+    "notes": "No Regulation 2018 / CESS document states a registration load. Project owner decision (karim, 2026-12-21, confirmed with a Regulation 2018 student): CESS uses the same load limits as the FoE 2023 rule R23-007 (Bylaw 2023 Brief-ICHEP p.12, Article 22).",
+    "approval_note": "Registration load limits (Bylaw 2023 Brief-ICHEP p.12, Article 22) approved by the project owner for planning use; R18 limits adopted from the FoE 2023 rule (owner decision 2026-12-21). Answers stay non-authoritative and require academic-advisor approval."
+  },
+  {
+    "rule_id": "R18-025",
+    "regulation": 2018,
+    "program": "CESS",
+    "rule_type": "MAX_CREDIT_LOAD",
+    "conditions": {
+      "term_type": "MAIN",
+      "gpa_max_exclusive": 2.0
+    },
+    "result": {
+      "max_credit_hours": 14,
+      "max_courses": 5,
+      "limit_combination": "WHICHEVER_GREATER",
+      "advisor_approval_required": true
+    },
+    "source_text": {
+      "condition": "Cumulative GPA < 2.0",
+      "threshold_or_value": "14 CH OR 5 courses",
+      "unit": "whichever greater",
+      "effect": "Maximum registration load after academic-advisor approval."
+    },
+    "source_id": "SRC-BYLAW_2023_BRIEF_ICHEP_PDF",
+    "source_file": "Bylaw 2023 Brief-ICHEP.pdf",
+    "source_page": 12,
+    "section_if_known": null,
+    "extraction_method": "CURATED_RULE_STRUCTURING",
+    "verification_status": "SOURCE_VERIFIED",
+    "approval_status": "APPROVED",
+    "approved_by": "karim (project owner review)",
+    "approved_at": "2026-12-21",
+    "critical_for_planner": true,
+    "planner_usable": true,
+    "conflict_ids": [],
+    "notes": "No Regulation 2018 / CESS document states a registration load. Project owner decision (karim, 2026-12-21, confirmed with a Regulation 2018 student): CESS uses the same load limits as the FoE 2023 rule R23-008 (Bylaw 2023 Brief-ICHEP p.12, Article 22).",
+    "approval_note": "Registration load limits (Bylaw 2023 Brief-ICHEP p.12, Article 22) approved by the project owner for planning use; R18 limits adopted from the FoE 2023 rule (owner decision 2026-12-21). Answers stay non-authoritative and require academic-advisor approval."
+  },
+  {
+    "rule_id": "R18-026",
+    "regulation": 2018,
+    "program": "CESS",
+    "rule_type": "MAX_CREDIT_LOAD",
+    "conditions": {
+      "term_type": "SUMMER",
+      "gpa_min": 3.0
+    },
+    "result": {
+      "max_credit_hours": 9,
+      "max_courses": 3,
+      "limit_combination": "WHICHEVER_GREATER",
+      "advisor_approval_required": true
+    },
+    "source_text": {
+      "condition": "Cumulative GPA >= 3.0",
+      "threshold_or_value": "9 CH OR 3 courses",
+      "unit": "whichever greater",
+      "effect": "Maximum summer load after academic-advisor approval."
+    },
+    "source_id": "SRC-BYLAW_2023_BRIEF_ICHEP_PDF",
+    "source_file": "Bylaw 2023 Brief-ICHEP.pdf",
+    "source_page": 12,
+    "section_if_known": null,
+    "extraction_method": "CURATED_RULE_STRUCTURING",
+    "verification_status": "SOURCE_VERIFIED",
+    "approval_status": "APPROVED",
+    "approved_by": "karim (project owner review)",
+    "approved_at": "2026-12-21",
+    "critical_for_planner": true,
+    "planner_usable": true,
+    "conflict_ids": [],
+    "notes": "No Regulation 2018 / CESS document states a registration load. Project owner decision (karim, 2026-12-21, confirmed with a Regulation 2018 student): CESS uses the same load limits as the FoE 2023 rule R23-009 (Bylaw 2023 Brief-ICHEP p.12, Article 22).",
+    "approval_note": "Registration load limits (Bylaw 2023 Brief-ICHEP p.12, Article 22) approved by the project owner for planning use; R18 limits adopted from the FoE 2023 rule (owner decision 2026-12-21). Answers stay non-authoritative and require academic-advisor approval."
+  },
+  {
+    "rule_id": "R18-027",
+    "regulation": 2018,
+    "program": "CESS",
+    "rule_type": "MAX_CREDIT_LOAD",
+    "conditions": {
+      "term_type": "SUMMER",
+      "gpa_max_exclusive": 3.0
+    },
+    "result": {
+      "max_credit_hours": 8,
+      "max_courses": 2,
+      "limit_combination": "WHICHEVER_GREATER",
+      "advisor_approval_required": true
+    },
+    "source_text": {
+      "condition": "Cumulative GPA < 3.0",
+      "threshold_or_value": "8 CH OR 2 courses",
+      "unit": "whichever greater",
+      "effect": "Maximum summer load after academic-advisor approval."
+    },
+    "source_id": "SRC-BYLAW_2023_BRIEF_ICHEP_PDF",
+    "source_file": "Bylaw 2023 Brief-ICHEP.pdf",
+    "source_page": 12,
+    "section_if_known": null,
+    "extraction_method": "CURATED_RULE_STRUCTURING",
+    "verification_status": "SOURCE_VERIFIED",
+    "approval_status": "APPROVED",
+    "approved_by": "karim (project owner review)",
+    "approved_at": "2026-12-21",
+    "critical_for_planner": true,
+    "planner_usable": true,
+    "conflict_ids": [],
+    "notes": "No Regulation 2018 / CESS document states a registration load. Project owner decision (karim, 2026-12-21, confirmed with a Regulation 2018 student): CESS uses the same load limits as the FoE 2023 rule R23-010 (Bylaw 2023 Brief-ICHEP p.12, Article 22).",
+    "approval_note": "Registration load limits (Bylaw 2023 Brief-ICHEP p.12, Article 22) approved by the project owner for planning use; R18 limits adopted from the FoE 2023 rule (owner decision 2026-12-21). Answers stay non-authoritative and require academic-advisor approval."
   }
 ]

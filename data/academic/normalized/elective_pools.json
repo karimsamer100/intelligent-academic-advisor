@@ -247,13 +247,14 @@
       608,
       609
     ],
-    "verification_status": "NEEDS_VERIFICATION",
-    "approval_status": "BLOCKED",
+    "verification_status": "SOURCE_VERIFIED",
+    "approval_status": "SOURCE_VERIFIED",
     "approved_by": null,
     "approved_at": null,
     "planner_usable": false,
     "notes": "Pool membership extracted from supplied academic sources; academic approval is still pending.",
-    "conflict_ids": [
+    "conflict_ids": [],
+    "resolved_conflict_ids": [
       "CF-2023-018"
     ]
   },
@@ -301,13 +302,14 @@
       591,
       592
     ],
-    "verification_status": "NEEDS_VERIFICATION",
-    "approval_status": "BLOCKED",
+    "verification_status": "SOURCE_VERIFIED",
+    "approval_status": "SOURCE_VERIFIED",
     "approved_by": null,
     "approved_at": null,
     "planner_usable": false,
     "notes": "Pool membership extracted from supplied academic sources; academic approval is still pending.",
-    "conflict_ids": [
+    "conflict_ids": [],
+    "resolved_conflict_ids": [
       "CF-2023-018"
     ]
   },
@@ -355,13 +357,14 @@
       606,
       607
     ],
-    "verification_status": "NEEDS_VERIFICATION",
-    "approval_status": "BLOCKED",
+    "verification_status": "SOURCE_VERIFIED",
+    "approval_status": "SOURCE_VERIFIED",
     "approved_by": null,
     "approved_at": null,
     "planner_usable": false,
     "notes": "Pool membership extracted from supplied academic sources; academic approval is still pending.",
-    "conflict_ids": [
+    "conflict_ids": [],
+    "resolved_conflict_ids": [
       "CF-2023-018"
     ]
   },
@@ -410,13 +413,14 @@
       581,
       582
     ],
-    "verification_status": "NEEDS_VERIFICATION",
-    "approval_status": "BLOCKED",
+    "verification_status": "SOURCE_VERIFIED",
+    "approval_status": "SOURCE_VERIFIED",
     "approved_by": null,
     "approved_at": null,
     "planner_usable": false,
     "notes": "Pool membership extracted from supplied academic sources; academic approval is still pending.",
-    "conflict_ids": [
+    "conflict_ids": [],
+    "resolved_conflict_ids": [
       "CF-2023-018"
     ]
   },
@@ -605,7 +609,7 @@
       "CSE489"
     ],
     "required_number_of_courses": 7,
-    "required_credit_hours": null,
+    "required_credit_hours": 21,
     "selection_rules": {
       "select_total_courses": 7,
       "min_courses_from_one_concentration": 5,
@@ -617,13 +621,14 @@
       81,
       84
     ],
-    "verification_status": "NEEDS_VERIFICATION",
-    "approval_status": "BLOCKED",
+    "verification_status": "SOURCE_VERIFIED",
+    "approval_status": "SOURCE_VERIFIED",
     "approved_by": null,
     "approved_at": null,
     "planner_usable": false,
     "notes": "Regulation 2023 credit total intentionally blocked until 18 CH vs 21 CH conflict is academically resolved.",
-    "conflict_ids": [
+    "conflict_ids": [],
+    "resolved_conflict_ids": [
       "CF-2023-018"
     ]
   },
@@ -691,6 +696,71 @@
     "approved_at": null,
     "planner_usable": false,
     "notes": "Allowed course codes are university-wide references outside the current CESS course-table scope.",
+    "conflict_ids": []
+  },
+  {
+    "pool_id": "R23:CAIE:ASU_ELECTIVES",
+    "regulation": 2023,
+    "program": "CAIE",
+    "pool_name": "ASU Electives (1)-(3) - REQ23-011..013",
+    "pool_type": "UNIVERSITY_ELECTIVE",
+    "allowed_courses": [
+      "R23:CAIE:ASUx12",
+      "R23:CAIE:ASUx13",
+      "R23:CAIE:ASUx21",
+      "R23:CAIE:ASUx22",
+      "R23:CAIE:ASUx23",
+      "R23:CAIE:ASUx24",
+      "R23:CAIE:ASUx32",
+      "R23:CAIE:ASUx42",
+      "R23:CAIE:ASUx43",
+      "R23:CAIE:ASUx44",
+      "R23:CAIE:ASUx45",
+      "R23:CAIE:ASUx46",
+      "R23:CAIE:ASUx47",
+      "R23:CAIE:ASUx48",
+      "R23:CAIE:MDP114",
+      "R23:CAIE:ARC131",
+      "R23:CAIE:ARC142",
+      "R23:CAIE:UPL121"
+    ],
+    "allowed_course_codes": [
+      "ASUx12",
+      "ASUx13",
+      "ASUx21",
+      "ASUx22",
+      "ASUx23",
+      "ASUx24",
+      "ASUx32",
+      "ASUx42",
+      "ASUx43",
+      "ASUx44",
+      "ASUx45",
+      "ASUx46",
+      "ASUx47",
+      "ASUx48",
+      "MDP114",
+      "ARC131",
+      "ARC142",
+      "UPL121"
+    ],
+    "required_number_of_courses": 3,
+    "required_credit_hours": 6,
+    "selection_rules": {
+      "select_exactly": 3,
+      "external_course_references": false
+    },
+    "source_id": "SRC-BYLAW_2023_PDF",
+    "source_file": "Bylaw 2023.pdf",
+    "source_pages": [
+      41
+    ],
+    "verification_status": "SOURCE_VERIFIED",
+    "approval_status": "SOURCE_VERIFIED",
+    "approved_by": null,
+    "approved_at": null,
+    "planner_usable": false,
+    "notes": "One pool serves ASU Elective (1), (2), (3) (Bylaw 2023 p.41). CAIE takes three 2-CH slots: semesters 1, 3, 7 (Final CAIE study plan, Sep 2025). ASU Elective (4) is not in the CAIE plan.",
     "conflict_ids": []
   }
 ]

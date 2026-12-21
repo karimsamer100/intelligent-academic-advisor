@@ -270,7 +270,7 @@
       "independent_oracle": {"reference": "b2-structural", "manual_review_if_narrative": true},
       "evaluation_class": "ACADEMIC_EXPECTATION_LIMITED",
       "b11_references": ["GT18-001"],
-      "known_limitations": "The R18 rule set remains incomplete even though the synthetic history is valid.",
+      "known_limitations": "CSE131 has no prerequisite (CESS Bylaw 2018 p.9), so the R18 rule set is complete; the case checks that failed-attempt history and review metadata stay visible.",
       "asserts_definitive_academic_decision": false
     },
     {
@@ -381,7 +381,7 @@
       "independent_oracle": {"reference": "b2-structural", "manual_review_if_narrative": true},
       "evaluation_class": "ACADEMIC_EXPECTATION_LIMITED",
       "b11_references": ["GT18-001"],
-      "known_limitations": "R18 prerequisite coverage is incomplete independently of the synthetic student's partial history.",
+      "known_limitations": "R18 prerequisite coverage for CSE131 is complete; the partial academic history alone keeps the answer under human review.",
       "asserts_definitive_academic_decision": false
     },
     {

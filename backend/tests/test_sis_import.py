@@ -26,6 +26,12 @@ ROOT = Path(__file__).resolve().parents[2]
 FIXTURE = Path(__file__).parent / "fixtures" / "sis_export_sample.txt"
 DEMO_SIS = ROOT / "data" / "students" / "demo_sis"
 SAMPLE = FIXTURE.read_text(encoding="utf-8")
+# ASUx11 and ASUx48 are in the course data now (Bylaw 2023 p.41), so the shipped
+# sample imports completely. Renaming those two rows to codes that exist nowhere
+# keeps a realistic PARTIAL paste for the fail-closed tests.
+PARTIAL_SAMPLE = SAMPLE.replace("ASUx11\tUG2023", "ZZZ911\tUG2023").replace(
+    "ASUx48\tUG2023", "ZZZ948\tUG2023"
+)
 SECRET = "unit-test-secret-" + "x" * 32
 
 # Fake PII present in the fixture.  None of it may ever leave the parser.
@@ -373,11 +379,12 @@ def test_profile_and_course_history(demo: Harness) -> None:
     assert ft["weeks_required"] in (None, 8) and ft["status"] in (None, "DONE")
 
     history = demo.client.get(HISTORY, headers=h).json()
-    # Summer 2025 only holds the unknown-code rows (ASUx11), which are not imported.
+    # Summer 2025 holds ASUx11 (0 CH), now a known course, so it is imported too.
     assert [t["label_en"] for t in history] == [
-        "Spring 2025", "Fall 2024", "Summer 2024", "Spring 2024",
+        "Summer 2025", "Spring 2025", "Fall 2024", "Summer 2024", "Spring 2024",
     ]
-    spring25 = history[0]
+    assert [c["code"] for c in history[0]["courses"]] == ["ASUx11"]
+    spring25 = history[1]
     assert spring25["term_gpa"] == 3.1 and spring25["label_ar"] == "ربيع 2025"
     assert spring25["term_id"] == "spring-2025"
     assert [c["code"] for c in spring25["courses"]] == ["CSE244", "PHM213"]
@@ -440,11 +447,11 @@ def test_confirm_reparses_and_ignores_any_preview_rows(demo: Harness) -> None:
 
 def test_import_with_issues_is_partial_and_rows_are_excluded(demo: Harness) -> None:
     h = headers(demo, "99P0001")
-    pre = demo.client.post(PREVIEW, json={"text": SAMPLE}, headers=h).json()
+    pre = demo.client.post(PREVIEW, json={"text": PARTIAL_SAMPLE}, headers=h).json()
     issues = {r["code"]: r["issue"] for r in pre["rows"] if r["severity"] == "error"}
     assert issues and set(issues.values()) == {"UNKNOWN_CODE"} and pre["history_coverage"] == "PARTIAL"
     assert pre["issues_count"] == len(issues)
-    demo.client.post(CONFIRM, json={"text": SAMPLE}, headers=h)
+    demo.client.post(CONFIRM, json={"text": PARTIAL_SAMPLE}, headers=h)
     imported = {c["code"] for t in demo.client.get(HISTORY, headers=h).json() for c in t["courses"]}
     assert imported.isdisjoint(issues) and len(imported) == 17 - len(issues)
 
@@ -481,14 +488,14 @@ def test_degree_audit_and_eligibility_use_the_import(demo: Harness) -> None:
 
 
 def test_partial_import_fails_closed_in_the_engine(demo: Harness) -> None:
-    """Alpha's paste has codes missing from the course data -> PARTIAL.
+    """A paste with codes missing from the course data -> PARTIAL.
 
     The planning engine then treats every pass status as UNKNOWN (never as
     passed), so the summary lists no passed courses and asks for human review.
     """
 
     h = headers(demo, "99P0001")
-    demo.client.post(CONFIRM, json={"text": SAMPLE}, headers=h)
+    demo.client.post(CONFIRM, json={"text": PARTIAL_SAMPLE}, headers=h)
     summary = demo.client.get(SUMMARY, headers=h).json()
     assert summary["passed_courses"] == [] and summary["requires_human_review"] is True
     assert summary["credits"]["completed"] == 46  # from the Study Grades row
@@ -894,7 +901,8 @@ def test_v2_fixture_end_to_end(demo: Harness) -> None:
     assert not [r for r in body["rows"] if r["issue"] in {"ORPHAN_ATTEMPT", "UNKNOWN_GRADE"}]
     graded = {r["code"]: r for r in body["rows"]}
     assert graded["PHM213"]["grade"] == "C" and graded["PHM213"]["attempts_count"] == 2
-    assert graded["ASUx11"]["issue"] == "UNKNOWN_CODE" and graded["ASUx11"]["grade"] is None  # not in data: excluded
+    # ASUx11 (0 CH, Bylaw 2023 p.41) is a known course now: imported with its "P" grade row.
+    assert graded["ASUx11"]["issue"] is None
     assert demo.client.post(CONFIRM, json={"text": SAMPLE_V2}, headers=h).status_code == 204
     history = demo.client.get(HISTORY, headers=h).json()
     courses = {c["code"]: c for t in history for c in t["courses"]}

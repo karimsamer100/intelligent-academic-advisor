@@ -116,26 +116,23 @@ def test_mixed_r23_basket_is_invalid_with_per_course_eligibility(registry) -> No
     }
 
 
-def test_all_eligible_r23_basket_still_needs_review_because_load_policy_is_unapproved(
+def test_all_eligible_r23_basket_is_valid_under_the_owner_approved_load_policy(
     registry,
 ) -> None:
     result = basket(registry, "SYN-R23-PROGRESS-001", "CSE243", "CSE322")
 
     assert [course["decision"] for course in result["courses"]] == ["ELIGIBLE", "ELIGIBLE"]
     assert all(course["eligible"] is True for course in result["courses"])
-    assert result["status"] == "HUMAN_REVIEW_REQUIRED"
-    assert result["requires_human_review"] is True
+    assert result["status"] == "VALID"
+    assert result["authoritative"] is False
     load = result["load"]
-    assert load["status"] == "HUMAN_REVIEW_REQUIRED"
-    assert load["policy_status"] == "UNAVAILABLE"
+    assert load["status"] == "VALID"
+    assert load["policy_status"] == "AVAILABLE"
     assert load["total_credit_hours"] == 6
     assert load["course_count"] == 2
-    assert load["max_credit_hours"] is None
-    assert load["max_course_count"] is None
-    assert {"UNAPPROVED_RULE", "LOAD_POLICY_UNRESOLVED"} <= set(load["reasons"])
-    assert result["review_items"] == [
-        {"code": "LOAD_POLICY_UNRESOLVED", "reason_codes": ["MISSING_REQUIRED_DATA"]}
-    ]
+    assert (load["max_credit_hours"], load["max_course_count"]) == (21, 8)
+    assert load["band_id"] == "R23-006"
+    assert result["review_items"] == []
     assert {item["rule_id"] for item in result["citations"]} >= {
         "R23-006",
         "R23-007",
@@ -155,16 +152,16 @@ def test_fully_ineligible_r23_basket(registry) -> None:
 
 
 def test_human_review_r23_basket(registry) -> None:
-    result = basket(registry, "SYN-R23-NEW-001", "CSE121", "CSE141")
+    # ASU electives with no located course specification: prerequisite coverage UNKNOWN.
+    result = basket(registry, "SYN-R23-NEW-001", "ASUx24", "MDP114")
 
     assert result["status"] == "HUMAN_REVIEW_REQUIRED"
     assert result["requires_human_review"] is True
     assert all(course["eligible"] is None for course in result["courses"])
     assert all(course["requires_human_review"] for course in result["courses"])
     assert result["coverage"]["eligibility_rules"] == "INCOMPLETE"
-    assert {item["code"] for item in result["review_items"]} >= {
+    assert {item["code"] for item in result["review_items"]} == {
         "ELIGIBILITY_UNRESOLVED",
-        "LOAD_POLICY_UNRESOLVED",
     }
 
 
@@ -174,14 +171,14 @@ def test_r18_basket_uses_r18_scope_only(registry) -> None:
     assert result["status"] == "INVALID"
     courses = by_code(result)
     assert courses["CSE131"]["status"] == "ALREADY_COMPLETED"
-    assert result["load"]["policy_status"] == "UNAVAILABLE"
-    assert "MISSING_REQUIRED_DATA" in result["load"]["reasons"]
+    assert result["load"]["policy_status"] == "AVAILABLE"
+    assert result["load"]["band_id"] == "R18-023"
     assert not any(
         str(item.get("rule_id", "")).startswith(("R23", "PRE-R23"))
         for item in result["citations"]
     )
     assert all(
-        str(item.get("rule_id", "")).startswith("PRE-R18")
+        str(item.get("rule_id", "")).startswith(("PRE-R18", "R18-"))
         for item in result["citations"]
         if item.get("rule_id")
     )
@@ -191,7 +188,8 @@ def test_r18_low_gpa_student_basket(registry) -> None:
     result = basket(registry, "SYN-R18-LOW-001", "CSE131", "CSE112", "CSE211")
 
     assert result["status"] == "INVALID"
-    assert by_code(result)["CSE131"]["decision"] == "HUMAN_REVIEW_REQUIRED"
+    # CSE131 has no prerequisite (CESS Bylaw 2018 p.9 study plan).
+    assert by_code(result)["CSE131"]["decision"] == "ELIGIBLE"
     assert result["load"]["total_credit_hours"] == 10
 
 
@@ -301,7 +299,9 @@ def test_identity_comes_only_from_trusted_context(registry) -> None:
 
     assert r23["courses"][0]["course_code"] == "CSE243"
     assert r18["courses"][0]["course_code"] == "CSE332"
-    assert r23["load"]["policy_status"] == r18["load"]["policy_status"] == "UNAVAILABLE"
+    assert r23["load"]["policy_status"] == r18["load"]["policy_status"] == "AVAILABLE"
+    assert r23["load"]["band_id"].startswith("R23-")
+    assert r18["load"]["band_id"].startswith("R18-")
     assert "R23-006" not in json.dumps(r18)
 
 
@@ -328,7 +328,7 @@ def test_projection_contract_and_caveats(registry) -> None:
     assert result["authoritative"] is False
     assert result["coverage"] == {
         "eligibility_rules": "COMPLETE",
-        "load_policy": "UNAVAILABLE",
+        "load_policy": "AVAILABLE",
         "offering": "UNAVAILABLE",
     }
     assert set(result["courses"][0]) == {

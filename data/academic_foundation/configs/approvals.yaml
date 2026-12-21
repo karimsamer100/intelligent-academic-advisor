@@ -42,6 +42,855 @@ dataset_version: 0.9.0
 #     reviewed_at: "2026-09-20"
 # A coverage review never sets APPROVED. Approve the coverage record separately with
 # an `approvals` entry (entity_type: COVERAGE, entity_id: COV-PRE-R23:CAIE:CSE121).
-coverage_reviews: []
-approvals: []
-conflict_resolutions: []
+coverage_reviews:
+- course_id: R23:CAIE:ASUx31
+  relation_kind: PREREQUISITE
+  coverage_status: COMPLETE_NO_RULES
+  coverage_basis: EXPLICIT_NONE_STATEMENT
+  source_id: SRC-BYLAW_2023_PDF
+  source_file: Bylaw 2023.pdf
+  source_page: 224
+  evidence_note: 'Bylaw 2023 p.224 course specification: the Prerequisites field for ASUx31 is empty. The Final CAIE study plan (Sep 2025) also lists no prerequisite.'
+  reviewed_by: 'Source check: Bylaw 2023 course specification'
+  reviewed_at: '2026-12-21'
+- course_id: R23:CAIE:CSE121
+  relation_kind: PREREQUISITE
+  coverage_status: COMPLETE_NO_RULES
+  coverage_basis: EXPLICIT_NONE_STATEMENT
+  source_id: SRC-BYLAW_2023_PDF
+  source_file: Bylaw 2023.pdf
+  source_page: 557
+  evidence_note: 'Bylaw 2023 p.557 course specification: the Prerequisites field for CSE121 is empty. The Final CAIE study plan (Sep 2025) also lists no prerequisite.'
+  reviewed_by: 'Source check: Bylaw 2023 course specification'
+  reviewed_at: '2026-12-21'
+- course_id: R23:CAIE:CSE141
+  relation_kind: PREREQUISITE
+  coverage_status: COMPLETE_NO_RULES
+  coverage_basis: EXPLICIT_NONE_STATEMENT
+  source_id: SRC-BYLAW_2023_PDF
+  source_file: Bylaw 2023.pdf
+  source_page: 571
+  evidence_note: 'Bylaw 2023 p.571 course specification: the Prerequisites field for CSE141 is empty. The Final CAIE study plan (Sep 2025) also lists no prerequisite.'
+  reviewed_by: 'Source check: Bylaw 2023 course specification'
+  reviewed_at: '2026-12-21'
+- course_id: R23:CAIE:CSE361
+  relation_kind: PREREQUISITE
+  coverage_status: COMPLETE_NO_RULES
+  coverage_basis: EXPLICIT_NONE_STATEMENT
+  source_id: SRC-BYLAW_2023_PDF
+  source_file: Bylaw 2023.pdf
+  source_page: 589
+  evidence_note: 'Bylaw 2023 p.589 course specification: the Prerequisites field for CSE361 is empty. The Final CAIE study plan (Sep 2025) also lists no prerequisite.'
+  reviewed_by: 'Source check: Bylaw 2023 course specification'
+  reviewed_at: '2026-12-21'
+- course_id: R23:CAIE:CSE392
+  relation_kind: PREREQUISITE
+  coverage_status: COMPLETE_NO_RULES
+  coverage_basis: EXPLICIT_NONE_STATEMENT
+  source_id: SRC-BYLAW_2023_PDF
+  source_file: Bylaw 2023.pdf
+  source_page: 611
+  evidence_note: 'Bylaw 2023 p.611 course specification: the Prerequisites field for CSE392 is empty. The Final CAIE study plan (Sep 2025) also lists no prerequisite.'
+  reviewed_by: 'Source check: Bylaw 2023 course specification'
+  reviewed_at: '2026-12-21'
+- course_id: R23:CAIE:CSE449
+  relation_kind: PREREQUISITE
+  coverage_status: COMPLETE_NO_RULES
+  coverage_basis: EXPLICIT_NONE_STATEMENT
+  source_id: SRC-BYLAW_2023_PDF
+  source_file: Bylaw 2023.pdf
+  source_page: 583
+  evidence_note: 'Bylaw 2023 p.583 course specification: the Prerequisites field for CSE449 is empty.'
+  reviewed_by: 'Source check: Bylaw 2023 course specification'
+  reviewed_at: '2026-12-21'
+- course_id: R23:CAIE:CSE464
+  relation_kind: PREREQUISITE
+  coverage_status: COMPLETE_NO_RULES
+  coverage_basis: EXPLICIT_NONE_STATEMENT
+  source_id: SRC-BYLAW_2023_PDF
+  source_file: Bylaw 2023.pdf
+  source_page: 593
+  evidence_note: 'Bylaw 2023 p.593 course specification: the Prerequisites field for CSE464 is empty.'
+  reviewed_by: 'Source check: Bylaw 2023 course specification'
+  reviewed_at: '2026-12-21'
+- course_id: R23:CAIE:CSE485
+  relation_kind: PREREQUISITE
+  coverage_status: COMPLETE_NO_RULES
+  coverage_basis: EXPLICIT_NONE_STATEMENT
+  source_id: SRC-BYLAW_2023_PDF
+  source_file: Bylaw 2023.pdf
+  source_page: 608
+  evidence_note: 'Bylaw 2023 p.608 course specification: the Prerequisites field for CSE485 is empty.'
+  reviewed_by: 'Source check: Bylaw 2023 course specification'
+  reviewed_at: '2026-12-21'
+- course_id: R23:CAIE:EPM111
+  relation_kind: PREREQUISITE
+  coverage_status: COMPLETE_NO_RULES
+  coverage_basis: EXPLICIT_NONE_STATEMENT
+  source_id: SRC-BYLAW_2023_PDF
+  source_file: Bylaw 2023.pdf
+  source_page: 460
+  evidence_note: 'Bylaw 2023 p.460 course specification: the Prerequisites field for EPM111 is empty. The Final CAIE study plan (Sep 2025) also lists no prerequisite.'
+  reviewed_by: 'Source check: Bylaw 2023 course specification'
+  reviewed_at: '2026-12-21'
+- course_id: R23:CAIE:PHM114
+  relation_kind: PREREQUISITE
+  coverage_status: COMPLETE_NO_RULES
+  coverage_basis: EXPLICIT_NONE_STATEMENT
+  source_id: SRC-BYLAW_2023_PDF
+  source_file: Bylaw 2023.pdf
+  source_page: 233
+  evidence_note: 'Bylaw 2023 p.233 course specification: the Prerequisites field for PHM114 is empty. The Final CAIE study plan (Sep 2025) also lists no prerequisite.'
+  reviewed_by: 'Source check: Bylaw 2023 course specification'
+  reviewed_at: '2026-12-21'
+- course_id: R23:CAIE:ASUx11
+  relation_kind: PREREQUISITE
+  coverage_status: COMPLETE_NO_RULES
+  coverage_basis: EXPLICIT_NONE_STATEMENT
+  source_id: SRC-BYLAW_2023_PDF
+  source_file: Bylaw 2023.pdf
+  source_page: 220
+  evidence_note: 'Bylaw 2023 p.220 course specification: the Prerequisites field for ASUx11 is empty.'
+  reviewed_by: 'Source check: Bylaw 2023 course specification'
+  reviewed_at: '2026-12-21'
+- course_id: R23:CAIE:ASUx12
+  relation_kind: PREREQUISITE
+  coverage_status: COMPLETE_NO_RULES
+  coverage_basis: EXPLICIT_NONE_STATEMENT
+  source_id: SRC-BYLAW_2023_PDF
+  source_file: Bylaw 2023.pdf
+  source_page: 220
+  evidence_note: 'Bylaw 2023 p.220 course specification: the Prerequisites field for ASUx12 is empty.'
+  reviewed_by: 'Source check: Bylaw 2023 course specification'
+  reviewed_at: '2026-12-21'
+- course_id: R23:CAIE:ASUx13
+  relation_kind: PREREQUISITE
+  coverage_status: COMPLETE_NO_RULES
+  coverage_basis: EXPLICIT_NONE_STATEMENT
+  source_id: SRC-BYLAW_2023_PDF
+  source_file: Bylaw 2023.pdf
+  source_page: 221
+  evidence_note: 'Bylaw 2023 p.221 course specification: the Prerequisites field for ASUx13 is empty.'
+  reviewed_by: 'Source check: Bylaw 2023 course specification'
+  reviewed_at: '2026-12-21'
+- course_id: R23:CAIE:ASUx21
+  relation_kind: PREREQUISITE
+  coverage_status: COMPLETE_NO_RULES
+  coverage_basis: EXPLICIT_NONE_STATEMENT
+  source_id: SRC-BYLAW_2023_PDF
+  source_file: Bylaw 2023.pdf
+  source_page: 222
+  evidence_note: 'Bylaw 2023 p.222 course specification: the Prerequisites field for ASUx21 is empty.'
+  reviewed_by: 'Source check: Bylaw 2023 course specification'
+  reviewed_at: '2026-12-21'
+- course_id: R23:CAIE:ASUx22
+  relation_kind: PREREQUISITE
+  coverage_status: COMPLETE_NO_RULES
+  coverage_basis: EXPLICIT_NONE_STATEMENT
+  source_id: SRC-BYLAW_2023_PDF
+  source_file: Bylaw 2023.pdf
+  source_page: 222
+  evidence_note: 'Bylaw 2023 p.222 course specification: the Prerequisites field for ASUx22 is empty.'
+  reviewed_by: 'Source check: Bylaw 2023 course specification'
+  reviewed_at: '2026-12-21'
+- course_id: R23:CAIE:ASUx23
+  relation_kind: PREREQUISITE
+  coverage_status: COMPLETE_NO_RULES
+  coverage_basis: EXPLICIT_NONE_STATEMENT
+  source_id: SRC-BYLAW_2023_PDF
+  source_file: Bylaw 2023.pdf
+  source_page: 223
+  evidence_note: 'Bylaw 2023 p.223 course specification: the Prerequisites field for ASUx23 is empty.'
+  reviewed_by: 'Source check: Bylaw 2023 course specification'
+  reviewed_at: '2026-12-21'
+- course_id: R23:CAIE:ASUx32
+  relation_kind: PREREQUISITE
+  coverage_status: COMPLETE_NO_RULES
+  coverage_basis: EXPLICIT_NONE_STATEMENT
+  source_id: SRC-BYLAW_2023_PDF
+  source_file: Bylaw 2023.pdf
+  source_page: 224
+  evidence_note: 'Bylaw 2023 p.224 course specification: the Prerequisites field for ASUx32 is empty.'
+  reviewed_by: 'Source check: Bylaw 2023 course specification'
+  reviewed_at: '2026-12-21'
+- course_id: R23:CAIE:ASUx42
+  relation_kind: PREREQUISITE
+  coverage_status: COMPLETE_NO_RULES
+  coverage_basis: EXPLICIT_NONE_STATEMENT
+  source_id: SRC-BYLAW_2023_PDF
+  source_file: Bylaw 2023.pdf
+  source_page: 226
+  evidence_note: 'Bylaw 2023 p.226 course specification: the Prerequisites field for ASUx42 is empty.'
+  reviewed_by: 'Source check: Bylaw 2023 course specification'
+  reviewed_at: '2026-12-21'
+- course_id: R23:CAIE:ASUx43
+  relation_kind: PREREQUISITE
+  coverage_status: COMPLETE_NO_RULES
+  coverage_basis: EXPLICIT_NONE_STATEMENT
+  source_id: SRC-BYLAW_2023_PDF
+  source_file: Bylaw 2023.pdf
+  source_page: 226
+  evidence_note: 'Bylaw 2023 p.226 course specification: the Prerequisites field for ASUx43 is empty.'
+  reviewed_by: 'Source check: Bylaw 2023 course specification'
+  reviewed_at: '2026-12-21'
+- course_id: R23:CAIE:ASUx44
+  relation_kind: PREREQUISITE
+  coverage_status: COMPLETE_NO_RULES
+  coverage_basis: EXPLICIT_NONE_STATEMENT
+  source_id: SRC-BYLAW_2023_PDF
+  source_file: Bylaw 2023.pdf
+  source_page: 227
+  evidence_note: 'Bylaw 2023 p.227 course specification: the Prerequisites field for ASUx44 is empty.'
+  reviewed_by: 'Source check: Bylaw 2023 course specification'
+  reviewed_at: '2026-12-21'
+- course_id: R23:CAIE:ASUx45
+  relation_kind: PREREQUISITE
+  coverage_status: COMPLETE_NO_RULES
+  coverage_basis: EXPLICIT_NONE_STATEMENT
+  source_id: SRC-BYLAW_2023_PDF
+  source_file: Bylaw 2023.pdf
+  source_page: 227
+  evidence_note: 'Bylaw 2023 p.227 course specification: the Prerequisites field for ASUx45 is empty.'
+  reviewed_by: 'Source check: Bylaw 2023 course specification'
+  reviewed_at: '2026-12-21'
+- course_id: R23:CAIE:ASUx46
+  relation_kind: PREREQUISITE
+  coverage_status: COMPLETE_NO_RULES
+  coverage_basis: EXPLICIT_NONE_STATEMENT
+  source_id: SRC-BYLAW_2023_PDF
+  source_file: Bylaw 2023.pdf
+  source_page: 228
+  evidence_note: 'Bylaw 2023 p.228 course specification: the Prerequisites field for ASUx46 is empty.'
+  reviewed_by: 'Source check: Bylaw 2023 course specification'
+  reviewed_at: '2026-12-21'
+- course_id: R23:CAIE:ASUx47
+  relation_kind: PREREQUISITE
+  coverage_status: COMPLETE_NO_RULES
+  coverage_basis: EXPLICIT_NONE_STATEMENT
+  source_id: SRC-BYLAW_2023_PDF
+  source_file: Bylaw 2023.pdf
+  source_page: 228
+  evidence_note: 'Bylaw 2023 p.228 course specification: the Prerequisites field for ASUx47 is empty.'
+  reviewed_by: 'Source check: Bylaw 2023 course specification'
+  reviewed_at: '2026-12-21'
+- course_id: R23:CAIE:ASUx48
+  relation_kind: PREREQUISITE
+  coverage_status: COMPLETE_NO_RULES
+  coverage_basis: EXPLICIT_NONE_STATEMENT
+  source_id: SRC-BYLAW_2023_PDF
+  source_file: Bylaw 2023.pdf
+  source_page: 229
+  evidence_note: 'Bylaw 2023 p.229 course specification: the Prerequisites field for ASUx48 is empty.'
+  reviewed_by: 'Source check: Bylaw 2023 course specification'
+  reviewed_at: '2026-12-21'
+- course_id: R23:CAIE:ARC131
+  relation_kind: PREREQUISITE
+  coverage_status: COMPLETE_NO_RULES
+  coverage_basis: EXPLICIT_NONE_STATEMENT
+  source_id: SRC-BYLAW_2023_PDF
+  source_file: Bylaw 2023.pdf
+  source_page: 388
+  evidence_note: 'Bylaw 2023 p.388 course specification: the Prerequisites field for ARC131 is empty.'
+  reviewed_by: 'Source check: Bylaw 2023 course specification'
+  reviewed_at: '2026-12-21'
+- course_id: R23:CAIE:ARC142
+  relation_kind: PREREQUISITE
+  coverage_status: COMPLETE_NO_RULES
+  coverage_basis: EXPLICIT_NONE_STATEMENT
+  source_id: SRC-BYLAW_2023_PDF
+  source_file: Bylaw 2023.pdf
+  source_page: 391
+  evidence_note: 'Bylaw 2023 p.391 course specification: the Prerequisites field for ARC142 is empty.'
+  reviewed_by: 'Source check: Bylaw 2023 course specification'
+  reviewed_at: '2026-12-21'
+- course_id: R23:CAIE:UPL121
+  relation_kind: PREREQUISITE
+  coverage_status: COMPLETE_NO_RULES
+  coverage_basis: EXPLICIT_NONE_STATEMENT
+  source_id: SRC-BYLAW_2023_PDF
+  source_file: Bylaw 2023.pdf
+  source_page: 428
+  evidence_note: 'Bylaw 2023 p.428 course specification: the Prerequisites field for UPL121 is empty.'
+  reviewed_by: 'Source check: Bylaw 2023 course specification'
+  reviewed_at: '2026-12-21'
+- course_id: R23:CAIE:CSE481
+  relation_kind: PREREQUISITE
+  coverage_status: COMPLETE_NO_RULES
+  coverage_basis: ACADEMIC_REVIEW_CONFIRMED_NONE
+  source_id: SRC-FINAL_CAIE_STUDY_PLAN_2025_PDF
+  source_file: Final CAIE study plan.pdf
+  source_page: 1
+  evidence_note: Final CAIE study plan (Sep 2025) and the 23P course tree list no prerequisite for CSE481; Bylaw 2023 p.162 listed ECE261 and is superseded (CF-2023-012).
+  reviewed_by: karim (project owner review)
+  reviewed_at: '2026-12-21'
+- course_id: R18:CESS:MDP011
+  relation_kind: PREREQUISITE
+  coverage_status: COMPLETE_NO_RULES
+  coverage_basis: EXPLICIT_NONE_STATEMENT
+  source_id: SRC-CESS_NEW_BYLAW_2018_PDF
+  source_file: CESS New Bylaw 2018.pdf
+  source_page: 8
+  evidence_note: 'CESS Bylaw 2018 p.8 proposed study plan: the Pre-requisites cell for MDP011 is empty, and the p.10 course tree shows no incoming prerequisite arrow.'
+  reviewed_by: 'Source check: CESS Bylaw 2018 study plan'
+  reviewed_at: '2026-12-21'
+- course_id: R18:CESS:CSE031
+  relation_kind: PREREQUISITE
+  coverage_status: COMPLETE_NO_RULES
+  coverage_basis: EXPLICIT_NONE_STATEMENT
+  source_id: SRC-CESS_NEW_BYLAW_2018_PDF
+  source_file: CESS New Bylaw 2018.pdf
+  source_page: 8
+  evidence_note: 'CESS Bylaw 2018 p.8 proposed study plan: the Pre-requisites cell for CSE031 is empty, and the p.10 course tree shows no incoming prerequisite arrow.'
+  reviewed_by: 'Source check: CESS Bylaw 2018 study plan'
+  reviewed_at: '2026-12-21'
+- course_id: R18:CESS:CEP011
+  relation_kind: PREREQUISITE
+  coverage_status: COMPLETE_NO_RULES
+  coverage_basis: EXPLICIT_NONE_STATEMENT
+  source_id: SRC-CESS_NEW_BYLAW_2018_PDF
+  source_file: CESS New Bylaw 2018.pdf
+  source_page: 8
+  evidence_note: 'CESS Bylaw 2018 p.8 proposed study plan: the Pre-requisites cell for CEP011 is empty, and the p.10 course tree shows no incoming prerequisite arrow.'
+  reviewed_by: 'Source check: CESS Bylaw 2018 study plan'
+  reviewed_at: '2026-12-21'
+- course_id: R18:CESS:ENG011
+  relation_kind: PREREQUISITE
+  coverage_status: COMPLETE_NO_RULES
+  coverage_basis: EXPLICIT_NONE_STATEMENT
+  source_id: SRC-CESS_NEW_BYLAW_2018_PDF
+  source_file: CESS New Bylaw 2018.pdf
+  source_page: 8
+  evidence_note: 'CESS Bylaw 2018 p.8 proposed study plan: the Pre-requisites cell for ENG011 is empty, and the p.10 course tree shows no incoming prerequisite arrow.'
+  reviewed_by: 'Source check: CESS Bylaw 2018 study plan'
+  reviewed_at: '2026-12-21'
+- course_id: R18:CESS:CSE111
+  relation_kind: PREREQUISITE
+  coverage_status: COMPLETE_NO_RULES
+  coverage_basis: EXPLICIT_NONE_STATEMENT
+  source_id: SRC-CESS_NEW_BYLAW_2018_PDF
+  source_file: CESS New Bylaw 2018.pdf
+  source_page: 9
+  evidence_note: 'CESS Bylaw 2018 p.9 proposed study plan: the Pre-requisites cell for CSE111 is empty, and the p.10 course tree shows no incoming prerequisite arrow.'
+  reviewed_by: 'Source check: CESS Bylaw 2018 study plan'
+  reviewed_at: '2026-12-21'
+- course_id: R18:CESS:CSE131
+  relation_kind: PREREQUISITE
+  coverage_status: COMPLETE_NO_RULES
+  coverage_basis: EXPLICIT_NONE_STATEMENT
+  source_id: SRC-CESS_NEW_BYLAW_2018_PDF
+  source_file: CESS New Bylaw 2018.pdf
+  source_page: 9
+  evidence_note: 'CESS Bylaw 2018 p.9 proposed study plan: the Pre-requisites cell for CSE131 is empty, and the p.10 course tree shows no incoming prerequisite arrow.'
+  reviewed_by: 'Source check: CESS Bylaw 2018 study plan'
+  reviewed_at: '2026-12-21'
+- course_id: R18:CESS:ASU112
+  relation_kind: PREREQUISITE
+  coverage_status: COMPLETE_NO_RULES
+  coverage_basis: EXPLICIT_NONE_STATEMENT
+  source_id: SRC-CESS_NEW_BYLAW_2018_PDF
+  source_file: CESS New Bylaw 2018.pdf
+  source_page: 9
+  evidence_note: 'CESS Bylaw 2018 p.9 proposed study plan: the Pre-requisites cell for ASU112 is empty, and the p.10 course tree shows no incoming prerequisite arrow.'
+  reviewed_by: 'Source check: CESS Bylaw 2018 study plan'
+  reviewed_at: '2026-12-21'
+- course_id: R18:CESS:PHM211
+  relation_kind: PREREQUISITE
+  coverage_status: COMPLETE_NO_RULES
+  coverage_basis: EXPLICIT_NONE_STATEMENT
+  source_id: SRC-CESS_NEW_BYLAW_2018_PDF
+  source_file: CESS New Bylaw 2018.pdf
+  source_page: 9
+  evidence_note: 'CESS Bylaw 2018 p.9 proposed study plan: the Pre-requisites cell for PHM211 is empty, and the p.10 course tree shows no incoming prerequisite arrow.'
+  reviewed_by: 'Source check: CESS Bylaw 2018 study plan'
+  reviewed_at: '2026-12-21'
+- course_id: R18:CESS:CSE351
+  relation_kind: PREREQUISITE
+  coverage_status: COMPLETE_NO_RULES
+  coverage_basis: EXPLICIT_NONE_STATEMENT
+  source_id: SRC-CESS_NEW_BYLAW_2018_PDF
+  source_file: CESS New Bylaw 2018.pdf
+  source_page: 9
+  evidence_note: 'CESS Bylaw 2018 p.9 proposed study plan: the Pre-requisites cell for CSE351 is empty, and the p.10 course tree shows no incoming prerequisite arrow.'
+  reviewed_by: 'Source check: CESS Bylaw 2018 study plan'
+  reviewed_at: '2026-12-21'
+- course_id: R18:CESS:EPM119
+  relation_kind: PREREQUISITE
+  coverage_status: COMPLETE_NO_RULES
+  coverage_basis: EXPLICIT_NONE_STATEMENT
+  source_id: SRC-CESS_NEW_BYLAW_2018_PDF
+  source_file: CESS New Bylaw 2018.pdf
+  source_page: 9
+  evidence_note: 'CESS Bylaw 2018 p.9 proposed study plan: the Pre-requisites cell for EPM119 is empty, and the p.10 course tree shows no incoming prerequisite arrow.'
+  reviewed_by: 'Source check: CESS Bylaw 2018 study plan'
+  reviewed_at: '2026-12-21'
+- course_id: R18:CESS:ASU114
+  relation_kind: PREREQUISITE
+  coverage_status: COMPLETE_NO_RULES
+  coverage_basis: EXPLICIT_NONE_STATEMENT
+  source_id: SRC-CESS_NEW_BYLAW_2018_PDF
+  source_file: CESS New Bylaw 2018.pdf
+  source_page: 9
+  evidence_note: 'CESS Bylaw 2018 p.9 proposed study plan: the Pre-requisites cell for ASU114 is empty, and the p.10 course tree shows no incoming prerequisite arrow.'
+  reviewed_by: 'Source check: CESS Bylaw 2018 study plan'
+  reviewed_at: '2026-12-21'
+- course_id: R18:CESS:ASU111
+  relation_kind: PREREQUISITE
+  coverage_status: COMPLETE_NO_RULES
+  coverage_basis: EXPLICIT_NONE_STATEMENT
+  source_id: SRC-CESS_NEW_BYLAW_2018_PDF
+  source_file: CESS New Bylaw 2018.pdf
+  source_page: 9
+  evidence_note: 'CESS Bylaw 2018 p.9 proposed study plan: the Pre-requisites cell for ASU111 is empty, and the p.10 course tree shows no incoming prerequisite arrow.'
+  reviewed_by: 'Source check: CESS Bylaw 2018 study plan'
+  reviewed_at: '2026-12-21'
+- course_id: R18:CESS:CSE491
+  relation_kind: PREREQUISITE
+  coverage_status: COMPLETE_NO_RULES
+  coverage_basis: EXPLICIT_NONE_STATEMENT
+  source_id: SRC-CESS_NEW_BYLAW_2018_PDF
+  source_file: CESS New Bylaw 2018.pdf
+  source_page: 10
+  evidence_note: 'CESS Bylaw 2018 p.10 proposed study plan: the Pre-requisites cell for CSE491 is empty, and the p.10 course tree shows no incoming prerequisite arrow.'
+  reviewed_by: 'Source check: CESS Bylaw 2018 study plan'
+  reviewed_at: '2026-12-21'
+- course_id: R18:CESS:ASU113
+  relation_kind: PREREQUISITE
+  coverage_status: COMPLETE_NO_RULES
+  coverage_basis: EXPLICIT_NONE_STATEMENT
+  source_id: SRC-CESS_NEW_BYLAW_2018_PDF
+  source_file: CESS New Bylaw 2018.pdf
+  source_page: 10
+  evidence_note: 'CESS Bylaw 2018 p.10 proposed study plan: the Pre-requisites cell for ASU113 is empty, and the p.10 course tree shows no incoming prerequisite arrow.'
+  reviewed_by: 'Source check: CESS Bylaw 2018 study plan'
+  reviewed_at: '2026-12-21'
+- course_id: R18:CESS:CSE438
+  relation_kind: PREREQUISITE
+  coverage_status: COMPLETE_NO_RULES
+  coverage_basis: EXPLICIT_NONE_STATEMENT
+  source_id: SRC-CESS_ELECTIVES_COURSE_TREE_UPDATED_UG2018IDCESS_PDF
+  source_file: CESS Electives Course Tree Updated - UG2018IDCESS.pdf
+  source_page: 1
+  evidence_note: 'CESS electives course tree (UG2018IDCESS, updated): CSE438 Selected Topics in Software Product Lines is drawn with no prerequisite arrow, unlike every other elective in its concentration.'
+  reviewed_by: 'Source check: CESS electives course tree'
+  reviewed_at: '2026-12-21'
+- course_id: R18:CESS:CSE461
+  relation_kind: PREREQUISITE
+  coverage_status: COMPLETE_NO_RULES
+  coverage_basis: EXPLICIT_NONE_STATEMENT
+  source_id: SRC-CESS_ELECTIVES_COURSE_TREE_UPDATED_UG2018IDCESS_PDF
+  source_file: CESS Electives Course Tree Updated - UG2018IDCESS.pdf
+  source_page: 1
+  evidence_note: 'CESS electives course tree (UG2018IDCESS, updated): CSE461 Selected Topics in Distributed and Mobile Computing is drawn with no prerequisite arrow, unlike every other elective in its concentration.'
+  reviewed_by: 'Source check: CESS electives course tree'
+  reviewed_at: '2026-12-21'
+- course_id: R18:CESS:CSE487
+  relation_kind: PREREQUISITE
+  coverage_status: COMPLETE_NO_RULES
+  coverage_basis: EXPLICIT_NONE_STATEMENT
+  source_id: SRC-CESS_ELECTIVES_COURSE_TREE_UPDATED_UG2018IDCESS_PDF
+  source_file: CESS Electives Course Tree Updated - UG2018IDCESS.pdf
+  source_page: 1
+  evidence_note: 'CESS electives course tree (UG2018IDCESS, updated): CSE487 Selected Topics in Multimedia and Computer Graphics is drawn with no prerequisite arrow, unlike every other elective in its concentration.'
+  reviewed_by: 'Source check: CESS electives course tree'
+  reviewed_at: '2026-12-21'
+- course_id: R18:CESS:CSE489
+  relation_kind: PREREQUISITE
+  coverage_status: COMPLETE_NO_RULES
+  coverage_basis: EXPLICIT_NONE_STATEMENT
+  source_id: SRC-CESS_ELECTIVES_COURSE_TREE_UPDATED_UG2018IDCESS_PDF
+  source_file: CESS Electives Course Tree Updated - UG2018IDCESS.pdf
+  source_page: 1
+  evidence_note: 'CESS electives course tree (UG2018IDCESS, updated): CSE489 Selected Topics in Data Science is drawn with no prerequisite arrow, unlike every other elective in its concentration.'
+  reviewed_by: 'Source check: CESS electives course tree'
+  reviewed_at: '2026-12-21'
+approvals:
+- entity_type: ACADEMIC_RULE
+  entity_id: R23-006
+  status: APPROVED
+  approved_by: karim (project owner review)
+  approved_at: '2026-12-21'
+  note: Registration load limits (Bylaw 2023 Brief-ICHEP p.12, Article 22) approved by the project owner for planning use; R18 limits adopted from the FoE 2023 rule (owner decision 2026-12-21). Answers
+    stay non-authoritative and require academic-advisor approval.
+- entity_type: ACADEMIC_RULE
+  entity_id: R23-007
+  status: APPROVED
+  approved_by: karim (project owner review)
+  approved_at: '2026-12-21'
+  note: Registration load limits (Bylaw 2023 Brief-ICHEP p.12, Article 22) approved by the project owner for planning use; R18 limits adopted from the FoE 2023 rule (owner decision 2026-12-21). Answers
+    stay non-authoritative and require academic-advisor approval.
+- entity_type: ACADEMIC_RULE
+  entity_id: R23-008
+  status: APPROVED
+  approved_by: karim (project owner review)
+  approved_at: '2026-12-21'
+  note: Registration load limits (Bylaw 2023 Brief-ICHEP p.12, Article 22) approved by the project owner for planning use; R18 limits adopted from the FoE 2023 rule (owner decision 2026-12-21). Answers
+    stay non-authoritative and require academic-advisor approval.
+- entity_type: ACADEMIC_RULE
+  entity_id: R23-009
+  status: APPROVED
+  approved_by: karim (project owner review)
+  approved_at: '2026-12-21'
+  note: Registration load limits (Bylaw 2023 Brief-ICHEP p.12, Article 22) approved by the project owner for planning use; R18 limits adopted from the FoE 2023 rule (owner decision 2026-12-21). Answers
+    stay non-authoritative and require academic-advisor approval.
+- entity_type: ACADEMIC_RULE
+  entity_id: R23-010
+  status: APPROVED
+  approved_by: karim (project owner review)
+  approved_at: '2026-12-21'
+  note: Registration load limits (Bylaw 2023 Brief-ICHEP p.12, Article 22) approved by the project owner for planning use; R18 limits adopted from the FoE 2023 rule (owner decision 2026-12-21). Answers
+    stay non-authoritative and require academic-advisor approval.
+- entity_type: ACADEMIC_RULE
+  entity_id: R18-023
+  status: APPROVED
+  approved_by: karim (project owner review)
+  approved_at: '2026-12-21'
+  note: Registration load limits (Bylaw 2023 Brief-ICHEP p.12, Article 22) approved by the project owner for planning use; R18 limits adopted from the FoE 2023 rule (owner decision 2026-12-21). Answers
+    stay non-authoritative and require academic-advisor approval.
+- entity_type: ACADEMIC_RULE
+  entity_id: R18-024
+  status: APPROVED
+  approved_by: karim (project owner review)
+  approved_at: '2026-12-21'
+  note: Registration load limits (Bylaw 2023 Brief-ICHEP p.12, Article 22) approved by the project owner for planning use; R18 limits adopted from the FoE 2023 rule (owner decision 2026-12-21). Answers
+    stay non-authoritative and require academic-advisor approval.
+- entity_type: ACADEMIC_RULE
+  entity_id: R18-025
+  status: APPROVED
+  approved_by: karim (project owner review)
+  approved_at: '2026-12-21'
+  note: Registration load limits (Bylaw 2023 Brief-ICHEP p.12, Article 22) approved by the project owner for planning use; R18 limits adopted from the FoE 2023 rule (owner decision 2026-12-21). Answers
+    stay non-authoritative and require academic-advisor approval.
+- entity_type: ACADEMIC_RULE
+  entity_id: R18-026
+  status: APPROVED
+  approved_by: karim (project owner review)
+  approved_at: '2026-12-21'
+  note: Registration load limits (Bylaw 2023 Brief-ICHEP p.12, Article 22) approved by the project owner for planning use; R18 limits adopted from the FoE 2023 rule (owner decision 2026-12-21). Answers
+    stay non-authoritative and require academic-advisor approval.
+- entity_type: ACADEMIC_RULE
+  entity_id: R18-027
+  status: APPROVED
+  approved_by: karim (project owner review)
+  approved_at: '2026-12-21'
+  note: Registration load limits (Bylaw 2023 Brief-ICHEP p.12, Article 22) approved by the project owner for planning use; R18 limits adopted from the FoE 2023 rule (owner decision 2026-12-21). Answers
+    stay non-authoritative and require academic-advisor approval.
+conflict_resolutions:
+- conflict_id: CF-2023-001
+  status: RESOLVED
+  resolution: 'Final CAIE study plan (Sep 2025) is the latest program layout and supersedes both the Bylaw 2023 study-plan table and the 23P course tree: semester = 8.'
+  final_value: 8
+  authoritative_source_id: SRC-FINAL_CAIE_STUDY_PLAN_2025_PDF
+  resolved_by: karim (project owner review)
+  resolved_at: '2026-12-21'
+  updates:
+  - entity_type: COURSE
+    entity_id: R23:CAIE:ASUx31
+    patch:
+      source_id: SRC-FINAL_CAIE_STUDY_PLAN_2025_PDF
+      source_file: Final CAIE study plan.pdf
+      source_page: 1
+- conflict_id: CF-2023-002
+  status: RESOLVED
+  resolution: 'Final CAIE study plan (Sep 2025) is the latest program layout and supersedes both the Bylaw 2023 study-plan table and the 23P course tree: semester = 2.'
+  final_value: 2
+  authoritative_source_id: SRC-FINAL_CAIE_STUDY_PLAN_2025_PDF
+  resolved_by: karim (project owner review)
+  resolved_at: '2026-12-21'
+  updates:
+  - entity_type: COURSE
+    entity_id: R23:CAIE:CSE241
+    patch:
+      source_id: SRC-FINAL_CAIE_STUDY_PLAN_2025_PDF
+      source_file: Final CAIE study plan.pdf
+      source_page: 1
+- conflict_id: CF-2023-003
+  status: RESOLVED
+  resolution: 'Final CAIE study plan (Sep 2025) is the latest program layout and supersedes both the Bylaw 2023 study-plan table and the 23P course tree: semester = 3.'
+  final_value: 3
+  authoritative_source_id: SRC-FINAL_CAIE_STUDY_PLAN_2025_PDF
+  resolved_by: karim (project owner review)
+  resolved_at: '2026-12-21'
+  updates:
+  - entity_type: COURSE
+    entity_id: R23:CAIE:CSE242
+    patch:
+      source_id: SRC-FINAL_CAIE_STUDY_PLAN_2025_PDF
+      source_file: Final CAIE study plan.pdf
+      source_page: 1
+- conflict_id: CF-2023-004
+  status: RESOLVED
+  resolution: 'Final CAIE study plan (Sep 2025) is the latest program layout and supersedes both the Bylaw 2023 study-plan table and the 23P course tree: semester = 4.'
+  final_value: 4
+  authoritative_source_id: SRC-FINAL_CAIE_STUDY_PLAN_2025_PDF
+  resolved_by: karim (project owner review)
+  resolved_at: '2026-12-21'
+  updates:
+  - entity_type: COURSE
+    entity_id: R23:CAIE:CSE281
+    patch:
+      source_id: SRC-FINAL_CAIE_STUDY_PLAN_2025_PDF
+      source_file: Final CAIE study plan.pdf
+      source_page: 1
+- conflict_id: CF-2023-005
+  status: RESOLVED
+  resolution: 'Final CAIE study plan (Sep 2025) is the latest program layout and supersedes both the Bylaw 2023 study-plan table and the 23P course tree: semester = 6.'
+  final_value: 6
+  authoritative_source_id: SRC-FINAL_CAIE_STUDY_PLAN_2025_PDF
+  resolved_by: karim (project owner review)
+  resolved_at: '2026-12-21'
+  updates:
+  - entity_type: COURSE
+    entity_id: R23:CAIE:CSE342
+    patch:
+      source_id: SRC-FINAL_CAIE_STUDY_PLAN_2025_PDF
+      source_file: Final CAIE study plan.pdf
+      source_page: 1
+- conflict_id: CF-2023-006
+  status: RESOLVED
+  resolution: 'Final CAIE study plan (Sep 2025) is the latest program layout and supersedes both the Bylaw 2023 study-plan table and the 23P course tree: semester = 6.'
+  final_value: 6
+  authoritative_source_id: SRC-FINAL_CAIE_STUDY_PLAN_2025_PDF
+  resolved_by: karim (project owner review)
+  resolved_at: '2026-12-21'
+  updates:
+  - entity_type: COURSE
+    entity_id: R23:CAIE:CSE381
+    patch:
+      source_id: SRC-FINAL_CAIE_STUDY_PLAN_2025_PDF
+      source_file: Final CAIE study plan.pdf
+      source_page: 1
+- conflict_id: CF-2023-007
+  status: RESOLVED
+  resolution: 'Final CAIE study plan (Sep 2025) is the latest program layout and supersedes both the Bylaw 2023 study-plan table and the 23P course tree: semester = 7.'
+  final_value: 7
+  authoritative_source_id: SRC-FINAL_CAIE_STUDY_PLAN_2025_PDF
+  resolved_by: karim (project owner review)
+  resolved_at: '2026-12-21'
+  updates:
+  - entity_type: COURSE
+    entity_id: R23:CAIE:CSE392
+    patch:
+      source_id: SRC-FINAL_CAIE_STUDY_PLAN_2025_PDF
+      source_file: Final CAIE study plan.pdf
+      source_page: 1
+- conflict_id: CF-2023-008
+  status: RESOLVED
+  resolution: 'Final CAIE study plan (Sep 2025) is the latest program layout and supersedes both the Bylaw 2023 study-plan table and the 23P course tree: course_name = ''CAIE Graduation Project Studies''.'
+  final_value: CAIE Graduation Project Studies
+  authoritative_source_id: SRC-FINAL_CAIE_STUDY_PLAN_2025_PDF
+  resolved_by: karim (project owner review)
+  resolved_at: '2026-12-21'
+  updates:
+  - entity_type: COURSE
+    entity_id: R23:CAIE:CSE392
+    patch:
+      source_id: SRC-FINAL_CAIE_STUDY_PLAN_2025_PDF
+      source_file: Final CAIE study plan.pdf
+      source_page: 1
+- conflict_id: CF-2023-009
+  status: RESOLVED
+  resolution: 'Final CAIE study plan (Sep 2025) is the latest program layout and supersedes both the Bylaw 2023 study-plan table and the 23P course tree: semester = 7.'
+  final_value: 7
+  authoritative_source_id: SRC-FINAL_CAIE_STUDY_PLAN_2025_PDF
+  resolved_by: karim (project owner review)
+  resolved_at: '2026-12-21'
+  updates:
+  - entity_type: COURSE
+    entity_id: R23:CAIE:CSE421
+    patch:
+      source_id: SRC-FINAL_CAIE_STUDY_PLAN_2025_PDF
+      source_file: Final CAIE study plan.pdf
+      source_page: 1
+- conflict_id: CF-2023-010
+  status: RESOLVED
+  resolution: 'Final CAIE study plan (Sep 2025) is the latest program layout and supersedes both the Bylaw 2023 study-plan table and the 23P course tree: semester = 8.'
+  final_value: 8
+  authoritative_source_id: SRC-FINAL_CAIE_STUDY_PLAN_2025_PDF
+  resolved_by: karim (project owner review)
+  resolved_at: '2026-12-21'
+  updates:
+  - entity_type: COURSE
+    entity_id: R23:CAIE:CSE442
+    patch:
+      source_id: SRC-FINAL_CAIE_STUDY_PLAN_2025_PDF
+      source_file: Final CAIE study plan.pdf
+      source_page: 1
+- conflict_id: CF-2023-011
+  status: RESOLVED
+  resolution: 'Final CAIE study plan (Sep 2025) is the latest program layout and supersedes both the Bylaw 2023 study-plan table and the 23P course tree: semester = 6.'
+  final_value: 6
+  authoritative_source_id: SRC-FINAL_CAIE_STUDY_PLAN_2025_PDF
+  resolved_by: karim (project owner review)
+  resolved_at: '2026-12-21'
+  updates:
+  - entity_type: COURSE
+    entity_id: R23:CAIE:CSE481
+    patch:
+      source_id: SRC-FINAL_CAIE_STUDY_PLAN_2025_PDF
+      source_file: Final CAIE study plan.pdf
+      source_page: 1
+- conflict_id: CF-2023-012
+  status: RESOLVED
+  resolution: 'Final CAIE study plan (Sep 2025) is the latest program layout and supersedes both the Bylaw 2023 study-plan table and the 23P course tree: prerequisites = None.'
+  final_value: null
+  authoritative_source_id: SRC-FINAL_CAIE_STUDY_PLAN_2025_PDF
+  resolved_by: karim (project owner review)
+  resolved_at: '2026-12-21'
+  updates:
+  - entity_type: COURSE
+    entity_id: R23:CAIE:CSE481
+    patch:
+      source_id: SRC-FINAL_CAIE_STUDY_PLAN_2025_PDF
+      source_file: Final CAIE study plan.pdf
+      source_page: 1
+- conflict_id: CF-2023-013
+  status: RESOLVED
+  resolution: 'Final CAIE study plan (Sep 2025) is the latest program layout and supersedes both the Bylaw 2023 study-plan table and the 23P course tree: course_name = ''CAIE Graduation Project (1)''.'
+  final_value: CAIE Graduation Project (1)
+  authoritative_source_id: SRC-FINAL_CAIE_STUDY_PLAN_2025_PDF
+  resolved_by: karim (project owner review)
+  resolved_at: '2026-12-21'
+  updates:
+  - entity_type: COURSE
+    entity_id: R23:CAIE:CSE493
+    patch:
+      source_id: SRC-FINAL_CAIE_STUDY_PLAN_2025_PDF
+      source_file: Final CAIE study plan.pdf
+      source_page: 1
+- conflict_id: CF-2023-014
+  status: RESOLVED
+  resolution: 'Final CAIE study plan (Sep 2025) is the latest program layout and supersedes both the Bylaw 2023 study-plan table and the 23P course tree: prerequisites = ''CSE392 or concurrent''.'
+  final_value: CSE392 or concurrent
+  authoritative_source_id: SRC-FINAL_CAIE_STUDY_PLAN_2025_PDF
+  resolved_by: karim (project owner review)
+  resolved_at: '2026-12-21'
+  updates:
+  - entity_type: PREREQUISITE
+    entity_id: PRE-R23:CAIE:CSE493
+    patch:
+      source_id: SRC-FINAL_CAIE_STUDY_PLAN_2025_PDF
+      source_file: Final CAIE study plan.pdf
+      source_page: 1
+  - entity_type: COURSE
+    entity_id: R23:CAIE:CSE493
+    patch:
+      source_id: SRC-FINAL_CAIE_STUDY_PLAN_2025_PDF
+      source_file: Final CAIE study plan.pdf
+      source_page: 1
+- conflict_id: CF-2023-015
+  status: RESOLVED
+  resolution: 'Final CAIE study plan (Sep 2025) is the latest program layout and supersedes both the Bylaw 2023 study-plan table and the 23P course tree: course_name = ''CAIE Graduation Project (2)''.'
+  final_value: CAIE Graduation Project (2)
+  authoritative_source_id: SRC-FINAL_CAIE_STUDY_PLAN_2025_PDF
+  resolved_by: karim (project owner review)
+  resolved_at: '2026-12-21'
+  updates:
+  - entity_type: COURSE
+    entity_id: R23:CAIE:CSE494
+    patch:
+      source_id: SRC-FINAL_CAIE_STUDY_PLAN_2025_PDF
+      source_file: Final CAIE study plan.pdf
+      source_page: 1
+- conflict_id: CF-2023-016
+  status: RESOLVED
+  resolution: 'Final CAIE study plan (Sep 2025) is the latest program layout and supersedes both the Bylaw 2023 study-plan table and the 23P course tree: semester = 5.'
+  final_value: 5
+  authoritative_source_id: SRC-FINAL_CAIE_STUDY_PLAN_2025_PDF
+  resolved_by: karim (project owner review)
+  resolved_at: '2026-12-21'
+  updates:
+  - entity_type: COURSE
+    entity_id: R23:CAIE:EPM111
+    patch:
+      source_id: SRC-FINAL_CAIE_STUDY_PLAN_2025_PDF
+      source_file: Final CAIE study plan.pdf
+      source_page: 1
+- conflict_id: CF-2023-017
+  status: RESOLVED
+  resolution: 'Final CAIE study plan (Sep 2025) is the latest program layout and supersedes both the Bylaw 2023 study-plan table and the 23P course tree: semester = 3.'
+  final_value: 3
+  authoritative_source_id: SRC-FINAL_CAIE_STUDY_PLAN_2025_PDF
+  resolved_by: karim (project owner review)
+  resolved_at: '2026-12-21'
+  updates:
+  - entity_type: COURSE
+    entity_id: R23:CAIE:PHM132
+    patch:
+      source_id: SRC-FINAL_CAIE_STUDY_PLAN_2025_PDF
+      source_file: Final CAIE study plan.pdf
+      source_page: 1
+- conflict_id: CF-2023-018
+  status: RESOLVED
+  resolution: '21 CH: the Final CAIE study plan (Sep 2025) lists seven 3-CH CAIE elective slots in a 144-CH program, matching the Brief p.84 table total; the Brief p.81 text value 18 is superseded.'
+  final_value: 21
+  authoritative_source_id: SRC-FINAL_CAIE_STUDY_PLAN_2025_PDF
+  resolved_by: karim (project owner review)
+  resolved_at: '2026-12-21'
+  updates:
+  - entity_type: ACADEMIC_RULE
+    entity_id: R23-047
+    patch: {}
+  - entity_type: ACADEMIC_RULE
+    entity_id: R23-048
+    patch: {}
+  - entity_type: ACADEMIC_RULE
+    entity_id: R23-049
+    patch: {}
+  - entity_type: PROGRAM_REQUIREMENT
+    entity_id: REQ23-008
+    patch: {}
+  - entity_type: PROGRAM_REQUIREMENT
+    entity_id: REQ23-009
+    patch: {}
+  - entity_type: PROGRAM_REQUIREMENT
+    entity_id: REQ23-010
+    patch: {}
+  - entity_type: ELECTIVE_POOL
+    entity_id: R23:CAIE:CONC:DATA_SCIENCE
+    patch: {}
+  - entity_type: ELECTIVE_POOL
+    entity_id: R23:CAIE:CONC:DISTRIBUTED_AND_MOBILE_COMPUTING
+    patch: {}
+  - entity_type: ELECTIVE_POOL
+    entity_id: R23:CAIE:CONC:MULTIMEDIA_AND_COMPUTER_GRAPHICS
+    patch: {}
+  - entity_type: ELECTIVE_POOL
+    entity_id: R23:CAIE:CONC:SOFTWARE_PRODUCT_LINES
+    patch: {}
+  - entity_type: ELECTIVE_POOL
+    entity_id: R23:CAIE:TECHNICAL_ELECTIVES
+    patch:
+      required_credit_hours: 21
+- conflict_id: CF-2023-019
+  status: RESOLVED
+  resolution: Bylaw 2023 p.607 truncates the CSE486 prerequisite after "PHM113 AND"; the CAIE batch Prerequisites doc lists PHM113 only and the project owner confirmed PHM113 is the only prerequisite.
+  final_value: PHM113
+  authoritative_source_id: SRC-PREREQUISITES_DOCX
+  resolved_by: karim (project owner review)
+  resolved_at: '2026-12-21'
+  updates:
+  - entity_type: PREREQUISITE
+    entity_id: PRE-R23:CAIE:CSE486
+    patch:
+      source_id: SRC-PREREQUISITES_DOCX
+      source_file: Prerequisites.docx
+      source_page: null
+  - entity_type: COURSE
+    entity_id: R23:CAIE:CSE486
+    patch: {}
+- conflict_id: CF-2018-001
+  status: RESOLVED
+  resolution: 'CESS Bylaw 2018 p.4 text: a student moves up one level whenever 20% of the 170-CH graduation requirement (34 CH) is completed, so the exact values 34/68/102/136 CH open levels 1/2/3/4; the
+    printed table ranges ("35 CH to less than 68 CH") omit those exact values.'
+  final_value:
+    level_1_from_ch: 34
+    level_2_from_ch: 68
+    level_3_from_ch: 102
+    level_4_from_ch: 136
+  authoritative_source_id: SRC-CESS_NEW_BYLAW_2018_PDF
+  resolved_by: 'Source check: CESS Bylaw 2018 p.4 rule text'
+  resolved_at: '2026-12-21'
+  updates:
+  - entity_type: ACADEMIC_RULE
+    entity_id: R18-006
+    patch: {}

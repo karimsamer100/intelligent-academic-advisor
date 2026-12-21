@@ -100,6 +100,17 @@ def main():
 
     # Determine which conflict IDs remain active after resolution.
     active={c['conflict_id'] for c in conflicts if c['status'] in ('OPEN','IN_REVIEW','BLOCKED')}
+    # A resolved conflict no longer blocks its records: keep it visible as
+    # resolved_conflict_ids, and leave only active ones in conflict_ids (consumers
+    # treat any conflict_ids entry as an active conflict and fail closed).
+    for et,(arr,key,index) in sets.items():
+        for rec in arr:
+            ids=rec.get('conflict_ids')
+            if not ids: continue
+            done=[x for x in ids if x not in active]
+            if done:
+                rec['conflict_ids']=[x for x in ids if x in active]
+                rec['resolved_conflict_ids']=sorted(set(rec.get('resolved_conflict_ids',[]))|set(done))
     for dec in cfg.get('approvals',[]):
         et=dec.get('entity_type'); eid=dec.get('entity_id'); status=dec.get('status','APPROVED')
         if et not in sets: raise SystemExit(f'Unsupported entity_type {et}')

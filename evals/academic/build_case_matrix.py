@@ -361,7 +361,7 @@ def render() -> str:
     w("### Gap: no B10 case exercises a rule-evaluated eligibility outcome on R23 data")
     w("")
     w("Every R23 CSE221 case lands on a short-circuit (`ALREADY_COMPLETED`, `CURRENTLY_REGISTERED`) before any "
-      "prerequisite rule is evaluated, and CSE121 cases need a reviewed coverage statement. The proposals below "
+      "prerequisite rule is evaluated, and CSE121 has no prerequisite rule to evaluate. The proposals below "
       "were computed with the real engine today (development mode, non-authoritative); they are **not** part of "
       "the 40-case contract and need owner approval before being added.")
     w("")
@@ -386,14 +386,14 @@ def render() -> str:
     w("")
     w("| Step | Case | Demonstrates | Needs from the human reviewer |")
     w("|---|---|---|---|")
-    w("| 1 | B10-001 | eligibility, course with **no** prerequisites | CSE121 prerequisite + corequisite coverage reviewed |")
+    w("| 1 | B10-001 | eligibility, course with **no** prerequisites | CSE121 coverage review (recorded from Bylaw 2023 p.557, pending owner confirmation) |")
     w("| 2 | B10-002 | static info with confirmed-no-rules rendering | same |")
     w("| 3 | B10-003 | already-completed short-circuit (PROGRESS-001, CSE221) | nothing new |")
     w("| 4 | B10-041 / B10-042 *(proposed)* | both definitive outcomes of the CSE221 AND rule | CSE221 rule row, coverage, course reviewed |")
     w("| 5 | authority | the same results become `authoritative` | approvals of the records above (and zero open conflicts on them) |")
     w("")
-    w("B10-004 (CSE241) cannot join this workflow: CSE241 carries open conflict CF-2023-002, so its course "
-      "record is `BLOCKED` and Planning correctly requires human review.")
+    w("B10-004 (CSE241) now evaluates definitively: conflict CF-2023-002 was resolved in favour of the Final CAIE "
+      "study plan (2025), so its course record is no longer `BLOCKED`.")
     w("")
     w("## 5. B11 golden coverage (41 cases)")
     w("")

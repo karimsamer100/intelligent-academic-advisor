@@ -10,7 +10,6 @@ from app.planning.domain.dependency import (
     DependencyRelationKind,
 )
 from app.planning.domain.eligibility import RuleSetStatus
-from app.planning.domain.expressions import AndExpression, UnsupportedExpression
 from app.planning.domain.lifecycle import ApprovalStatus, VerificationStatus
 from app.planning.graph.builder import DependencyGraphBuilder
 from app.planning.repositories.adapters.academic_data_adapter import (
@@ -72,7 +71,7 @@ def test_adapter_lists_only_typed_courses_in_deterministic_scope_order(
     assert all(identity.startswith("R18:CESS:") for identity in identities)
 
 
-def test_real_cse112_has_complete_direct_dependency_coverage_but_incomplete_eligibility_coverage(
+def test_real_cse112_has_complete_dependency_and_eligibility_coverage(
     academic_data_root: Path,
 ) -> None:
     result = _build_for(
@@ -86,7 +85,7 @@ def test_real_cse112_has_complete_direct_dependency_coverage_but_incomplete_elig
     definition = result.graph.definition_for(target)
     assert definition is not None
     assert definition.dependency_coverage is DependencyCoverageStatus.COMPLETE
-    assert definition.eligibility_rule_set_status is RuleSetStatus.INCOMPLETE
+    assert definition.eligibility_rule_set_status is RuleSetStatus.COMPLETE
     references = result.graph.direct_dependencies(target)
     assert [reference.dependency for reference in references] == [
         _identity("R18:CESS:CSE111"),
@@ -132,7 +131,7 @@ def test_real_multi_hop_chain_is_reachable_in_both_directions(
     )
 
 
-def test_real_cse486_preserves_known_dependency_and_unresolved_child(
+def test_real_cse486_depends_only_on_probability_and_statistics(
     academic_data_root: Path,
 ) -> None:
     result = _build_for(
@@ -143,27 +142,11 @@ def test_real_cse486_preserves_known_dependency_and_unresolved_child(
     target = _identity("R23:CAIE:CSE486")
     definition = result.graph.definition_for(target)
     assert definition is not None
-    assert definition.dependency_coverage is DependencyCoverageStatus.INCOMPLETE
-    assert definition.eligibility_rule_set_status is RuleSetStatus.INCOMPLETE
-    assert result.graph.direct_dependencies(target)[0].dependency == _identity(
-        "R23:CAIE:PHM113"
-    )
-    assert (
-        result.graph.direct_dependencies(target)[0].approval_status
-        is ApprovalStatus.BLOCKED
-    )
-    assert (
-        result.graph.direct_dependencies(target)[0].verification_status
-        is VerificationStatus.NEEDS_VERIFICATION
-    )
-    expression = definition.constraints[0].expression
-    assert isinstance(expression, AndExpression)
-    assert isinstance(expression.children[1], UnsupportedExpression)
-    assert any(
-        diagnostic.code
-        is DependencyGraphDiagnosticCode.UNSUPPORTED_DEPENDENCY_EXPRESSION
-        for diagnostic in result.diagnostics
-    )
+    assert definition.dependency_coverage is DependencyCoverageStatus.COMPLETE
+    assert definition.eligibility_rule_set_status is RuleSetStatus.COMPLETE
+    dependencies = result.graph.direct_dependencies(target)
+    assert [edge.dependency for edge in dependencies] == [_identity("R23:CAIE:PHM113")]
+    assert dependencies[0].approval_status is ApprovalStatus.SOURCE_VERIFIED
 
 
 def test_real_conditional_prerequisites_remain_external_not_course_edges(

@@ -2039,9 +2039,9 @@
       "course_code": "CSE141"
     },
     "source_text": "CSE141",
-    "source_id": "SRC-BYLAW_2023_PDF",
-    "source_file": "Bylaw 2023.pdf",
-    "source_page": 161,
+    "source_id": "SRC-FINAL_CAIE_STUDY_PLAN_2025_PDF",
+    "source_file": "Final CAIE study plan.pdf",
+    "source_page": 1,
     "section_if_known": null,
     "extraction_method": "CURATED_RELATION_EXTRACTION",
     "verification_status": "SOURCE_VERIFIED",
@@ -2052,7 +2052,7 @@
     "critical_for_planner": true,
     "development_candidate": true,
     "planner_usable": false,
-    "notes": null
+    "notes": "Also listed in Bylaw 2023.pdf p.161."
   },
   {
     "prerequisite_rule_id": "PRE-R23:CAIE:CSE221",
@@ -2076,9 +2076,9 @@
       ]
     },
     "source_text": "CSE141 AND CSE121",
-    "source_id": "SRC-BYLAW_2023_PDF",
-    "source_file": "Bylaw 2023.pdf",
-    "source_page": 161,
+    "source_id": "SRC-FINAL_CAIE_STUDY_PLAN_2025_PDF",
+    "source_file": "Final CAIE study plan.pdf",
+    "source_page": 1,
     "section_if_known": null,
     "extraction_method": "CURATED_RELATION_EXTRACTION",
     "verification_status": "SOURCE_VERIFIED",
@@ -2089,7 +2089,7 @@
     "critical_for_planner": true,
     "development_candidate": true,
     "planner_usable": false,
-    "notes": null
+    "notes": "Also listed in Bylaw 2023.pdf p.161."
   },
   {
     "prerequisite_rule_id": "PRE-R23:CAIE:CSE241",
@@ -2103,9 +2103,9 @@
       "course_code": "CSE141"
     },
     "source_text": "CSE141",
-    "source_id": "SRC-BYLAW_2023_PDF",
-    "source_file": "Bylaw 2023.pdf",
-    "source_page": 161,
+    "source_id": "SRC-FINAL_CAIE_STUDY_PLAN_2025_PDF",
+    "source_file": "Final CAIE study plan.pdf",
+    "source_page": 1,
     "section_if_known": null,
     "extraction_method": "CURATED_RELATION_EXTRACTION",
     "verification_status": "SOURCE_VERIFIED",
@@ -2116,7 +2116,7 @@
     "critical_for_planner": true,
     "development_candidate": true,
     "planner_usable": false,
-    "notes": null
+    "notes": "Also listed in Bylaw 2023.pdf p.161."
   },
   {
     "prerequisite_rule_id": "PRE-R23:CAIE:CSE242",
@@ -2130,9 +2130,9 @@
       "course_code": "CSE142"
     },
     "source_text": "CSE142",
-    "source_id": "SRC-BYLAW_2023_PDF",
-    "source_file": "Bylaw 2023.pdf",
-    "source_page": 162,
+    "source_id": "SRC-FINAL_CAIE_STUDY_PLAN_2025_PDF",
+    "source_file": "Final CAIE study plan.pdf",
+    "source_page": 1,
     "section_if_known": null,
     "extraction_method": "CURATED_RELATION_EXTRACTION",
     "verification_status": "SOURCE_VERIFIED",
@@ -2143,7 +2143,7 @@
     "critical_for_planner": true,
     "development_candidate": true,
     "planner_usable": false,
-    "notes": null
+    "notes": "Also listed in Bylaw 2023.pdf p.162."
   },
   {
     "prerequisite_rule_id": "PRE-R23:CAIE:CSE243",
@@ -2157,9 +2157,9 @@
       "course_code": "CSE141"
     },
     "source_text": "CSE141",
-    "source_id": "SRC-BYLAW_2023_PDF",
-    "source_file": "Bylaw 2023.pdf",
-    "source_page": 161,
+    "source_id": "SRC-FINAL_CAIE_STUDY_PLAN_2025_PDF",
+    "source_file": "Final CAIE study plan.pdf",
+    "source_page": 1,
     "section_if_known": null,
     "extraction_method": "CURATED_RELATION_EXTRACTION",
     "verification_status": "SOURCE_VERIFIED",
@@ -2170,7 +2170,7 @@
     "critical_for_planner": true,
     "development_candidate": true,
     "planner_usable": false,
-    "notes": null
+    "notes": "Also listed in Bylaw 2023.pdf p.161."
   },
   {
     "prerequisite_rule_id": "PRE-R23:CAIE:CSE244",
@@ -2184,9 +2184,9 @@
       "course_code": "CSE243"
     },
     "source_text": "CSE243",
-    "source_id": "SRC-BYLAW_2023_PDF",
-    "source_file": "Bylaw 2023.pdf",
-    "source_page": 162,
+    "source_id": "SRC-FINAL_CAIE_STUDY_PLAN_2025_PDF",
+    "source_file": "Final CAIE study plan.pdf",
+    "source_page": 1,
     "section_if_known": null,
     "extraction_method": "CURATED_RELATION_EXTRACTION",
     "verification_status": "SOURCE_VERIFIED",
@@ -2197,7 +2197,7 @@
     "critical_for_planner": true,
     "development_candidate": true,
     "planner_usable": false,
-    "notes": null
+    "notes": "Also listed in Bylaw 2023.pdf p.162."
   },
   {
     "prerequisite_rule_id": "PRE-R23:CAIE:CSE245",
@@ -2211,9 +2211,9 @@
       "course_code": "CSE243"
     },
     "source_text": "CSE243",
-    "source_id": "SRC-BYLAW_2023_PDF",
-    "source_file": "Bylaw 2023.pdf",
-    "source_page": 162,
+    "source_id": "SRC-FINAL_CAIE_STUDY_PLAN_2025_PDF",
+    "source_file": "Final CAIE study plan.pdf",
+    "source_page": 1,
     "section_if_known": null,
     "extraction_method": "CURATED_RELATION_EXTRACTION",
     "verification_status": "SOURCE_VERIFIED",
@@ -2224,7 +2224,7 @@
     "critical_for_planner": true,
     "development_candidate": true,
     "planner_usable": false,
-    "notes": null
+    "notes": "Also listed in Bylaw 2023.pdf p.162."
   },
   {
     "prerequisite_rule_id": "PRE-R23:CAIE:CSE246",
@@ -2248,9 +2248,9 @@
       ]
     },
     "source_text": "CSE141 AND CSE221",
-    "source_id": "SRC-BYLAW_2023_PDF",
-    "source_file": "Bylaw 2023.pdf",
-    "source_page": 162,
+    "source_id": "SRC-FINAL_CAIE_STUDY_PLAN_2025_PDF",
+    "source_file": "Final CAIE study plan.pdf",
+    "source_page": 1,
     "section_if_known": null,
     "extraction_method": "CURATED_RELATION_EXTRACTION",
     "verification_status": "SOURCE_VERIFIED",
@@ -2261,7 +2261,7 @@
     "critical_for_planner": true,
     "development_candidate": true,
     "planner_usable": false,
-    "notes": null
+    "notes": "Also listed in Bylaw 2023.pdf p.162."
   },
   {
     "prerequisite_rule_id": "PRE-R23:CAIE:CSE247",
@@ -2275,9 +2275,9 @@
       "course_code": "CSE243"
     },
     "source_text": "CSE243",
-    "source_id": "SRC-BYLAW_2023_PDF",
-    "source_file": "Bylaw 2023.pdf",
-    "source_page": 162,
+    "source_id": "SRC-FINAL_CAIE_STUDY_PLAN_2025_PDF",
+    "source_file": "Final CAIE study plan.pdf",
+    "source_page": 1,
     "section_if_known": null,
     "extraction_method": "CURATED_RELATION_EXTRACTION",
     "verification_status": "SOURCE_VERIFIED",
@@ -2288,7 +2288,7 @@
     "critical_for_planner": true,
     "development_candidate": true,
     "planner_usable": false,
-    "notes": null
+    "notes": "Also listed in Bylaw 2023.pdf p.162."
   },
   {
     "prerequisite_rule_id": "PRE-R23:CAIE:CSE281",
@@ -2312,9 +2312,9 @@
       ]
     },
     "source_text": "PHM114 AND CSE141",
-    "source_id": "SRC-BYLAW_2023_PDF",
-    "source_file": "Bylaw 2023.pdf",
-    "source_page": 161,
+    "source_id": "SRC-FINAL_CAIE_STUDY_PLAN_2025_PDF",
+    "source_file": "Final CAIE study plan.pdf",
+    "source_page": 1,
     "section_if_known": null,
     "extraction_method": "CURATED_RELATION_EXTRACTION",
     "verification_status": "SOURCE_VERIFIED",
@@ -2325,7 +2325,7 @@
     "critical_for_planner": true,
     "development_candidate": true,
     "planner_usable": false,
-    "notes": null
+    "notes": "Also listed in Bylaw 2023.pdf p.161."
   },
   {
     "prerequisite_rule_id": "PRE-R23:CAIE:CSE322",
@@ -2339,9 +2339,9 @@
       "course_code": "CSE141"
     },
     "source_text": "CSE141",
-    "source_id": "SRC-BYLAW_2023_PDF",
-    "source_file": "Bylaw 2023.pdf",
-    "source_page": 162,
+    "source_id": "SRC-FINAL_CAIE_STUDY_PLAN_2025_PDF",
+    "source_file": "Final CAIE study plan.pdf",
+    "source_page": 1,
     "section_if_known": null,
     "extraction_method": "CURATED_RELATION_EXTRACTION",
     "verification_status": "SOURCE_VERIFIED",
@@ -2352,7 +2352,7 @@
     "critical_for_planner": true,
     "development_candidate": true,
     "planner_usable": false,
-    "notes": null
+    "notes": "Also listed in Bylaw 2023.pdf p.162."
   },
   {
     "prerequisite_rule_id": "PRE-R23:CAIE:CSE323",
@@ -2366,9 +2366,9 @@
       "course_code": "CSE322"
     },
     "source_text": "CSE322",
-    "source_id": "SRC-BYLAW_2023_PDF",
-    "source_file": "Bylaw 2023.pdf",
-    "source_page": 162,
+    "source_id": "SRC-FINAL_CAIE_STUDY_PLAN_2025_PDF",
+    "source_file": "Final CAIE study plan.pdf",
+    "source_page": 1,
     "section_if_known": null,
     "extraction_method": "CURATED_RELATION_EXTRACTION",
     "verification_status": "SOURCE_VERIFIED",
@@ -2379,7 +2379,7 @@
     "critical_for_planner": true,
     "development_candidate": true,
     "planner_usable": false,
-    "notes": null
+    "notes": "Also listed in Bylaw 2023.pdf p.162."
   },
   {
     "prerequisite_rule_id": "PRE-R23:CAIE:CSE324",
@@ -2430,9 +2430,9 @@
       "course_code": "CSE242"
     },
     "source_text": "CSE242",
-    "source_id": "SRC-BYLAW_2023_PDF",
-    "source_file": "Bylaw 2023.pdf",
-    "source_page": 162,
+    "source_id": "SRC-FINAL_CAIE_STUDY_PLAN_2025_PDF",
+    "source_file": "Final CAIE study plan.pdf",
+    "source_page": 1,
     "section_if_known": null,
     "extraction_method": "CURATED_RELATION_EXTRACTION",
     "verification_status": "SOURCE_VERIFIED",
@@ -2443,7 +2443,7 @@
     "critical_for_planner": true,
     "development_candidate": true,
     "planner_usable": false,
-    "notes": null
+    "notes": "Also listed in Bylaw 2023.pdf p.162."
   },
   {
     "prerequisite_rule_id": "PRE-R23:CAIE:CSE342",
@@ -2457,9 +2457,9 @@
       "course_code": "CSE242"
     },
     "source_text": "CSE242",
-    "source_id": "SRC-BYLAW_2023_PDF",
-    "source_file": "Bylaw 2023.pdf",
-    "source_page": 162,
+    "source_id": "SRC-FINAL_CAIE_STUDY_PLAN_2025_PDF",
+    "source_file": "Final CAIE study plan.pdf",
+    "source_page": 1,
     "section_if_known": null,
     "extraction_method": "CURATED_RELATION_EXTRACTION",
     "verification_status": "SOURCE_VERIFIED",
@@ -2470,7 +2470,7 @@
     "critical_for_planner": true,
     "development_candidate": true,
     "planner_usable": false,
-    "notes": null
+    "notes": "Also listed in Bylaw 2023.pdf p.162."
   },
   {
     "prerequisite_rule_id": "PRE-R23:CAIE:CSE343",
@@ -2484,9 +2484,9 @@
       "course_code": "CSE241"
     },
     "source_text": "CSE241",
-    "source_id": "SRC-BYLAW_2023_PDF",
-    "source_file": "Bylaw 2023.pdf",
-    "source_page": 162,
+    "source_id": "SRC-FINAL_CAIE_STUDY_PLAN_2025_PDF",
+    "source_file": "Final CAIE study plan.pdf",
+    "source_page": 1,
     "section_if_known": null,
     "extraction_method": "CURATED_RELATION_EXTRACTION",
     "verification_status": "SOURCE_VERIFIED",
@@ -2497,7 +2497,7 @@
     "critical_for_planner": true,
     "development_candidate": true,
     "planner_usable": false,
-    "notes": null
+    "notes": "Also listed in Bylaw 2023.pdf p.162."
   },
   {
     "prerequisite_rule_id": "PRE-R23:CAIE:CSE345",
@@ -2656,9 +2656,9 @@
       ]
     },
     "source_text": "CSE241 AND CSE361",
-    "source_id": "SRC-BYLAW_2023_PDF",
-    "source_file": "Bylaw 2023.pdf",
-    "source_page": 162,
+    "source_id": "SRC-FINAL_CAIE_STUDY_PLAN_2025_PDF",
+    "source_file": "Final CAIE study plan.pdf",
+    "source_page": 1,
     "section_if_known": null,
     "extraction_method": "CURATED_RELATION_EXTRACTION",
     "verification_status": "SOURCE_VERIFIED",
@@ -2669,7 +2669,7 @@
     "critical_for_planner": true,
     "development_candidate": true,
     "planner_usable": false,
-    "notes": null
+    "notes": "Also listed in Bylaw 2023.pdf p.162."
   },
   {
     "prerequisite_rule_id": "PRE-R23:CAIE:CSE363",
@@ -2764,9 +2764,9 @@
       "course_code": "ECE261"
     },
     "source_text": "ECE261",
-    "source_id": "SRC-BYLAW_2023_PDF",
-    "source_file": "Bylaw 2023.pdf",
-    "source_page": 162,
+    "source_id": "SRC-FINAL_CAIE_STUDY_PLAN_2025_PDF",
+    "source_file": "Final CAIE study plan.pdf",
+    "source_page": 1,
     "section_if_known": null,
     "extraction_method": "CURATED_RELATION_EXTRACTION",
     "verification_status": "SOURCE_VERIFIED",
@@ -2777,7 +2777,7 @@
     "critical_for_planner": true,
     "development_candidate": true,
     "planner_usable": false,
-    "notes": null
+    "notes": "Also listed in Bylaw 2023.pdf p.162."
   },
   {
     "prerequisite_rule_id": "PRE-R23:CAIE:CSE382",
@@ -2801,9 +2801,9 @@
       ]
     },
     "source_text": "PHM113 AND CSE141",
-    "source_id": "SRC-BYLAW_2023_PDF",
-    "source_file": "Bylaw 2023.pdf",
-    "source_page": 162,
+    "source_id": "SRC-FINAL_CAIE_STUDY_PLAN_2025_PDF",
+    "source_file": "Final CAIE study plan.pdf",
+    "source_page": 1,
     "section_if_known": null,
     "extraction_method": "CURATED_RELATION_EXTRACTION",
     "verification_status": "SOURCE_VERIFIED",
@@ -2814,7 +2814,7 @@
     "critical_for_planner": true,
     "development_candidate": true,
     "planner_usable": false,
-    "notes": null
+    "notes": "Also listed in Bylaw 2023.pdf p.162."
   },
   {
     "prerequisite_rule_id": "PRE-R23:CAIE:CSE383",
@@ -3015,11 +3015,21 @@
     "program": "CAIE",
     "rule_type": "PREREQUISITE",
     "expression": {
-      "type": "COURSE_PASSED",
-      "course_id": "R23:CAIE:CSE247",
-      "course_code": "CSE247"
+      "type": "AND",
+      "conditions": [
+        {
+          "type": "COURSE_PASSED",
+          "course_id": "R23:CAIE:CSE247",
+          "course_code": "CSE247"
+        },
+        {
+          "type": "COURSE_PASSED",
+          "course_id": "R23:CAIE:CSE382",
+          "course_code": "CSE382"
+        }
+      ]
     },
-    "source_text": "CSE247",
+    "source_text": "CSE247 AND CSE382",
     "source_id": "SRC-BYLAW_2023_PDF",
     "source_file": "Bylaw 2023.pdf",
     "source_page": 604,
@@ -3033,7 +3043,7 @@
     "critical_for_planner": true,
     "development_candidate": true,
     "planner_usable": false,
-    "notes": null
+    "notes": "Also listed in the CAIE batch Prerequisites doc.; Bylaw 2023 p.604 lists only CSE247; batch Prerequisites doc adds CSE382 (owner decision 2026-12-21)."
   },
   {
     "prerequisite_rule_id": "PRE-R23:CAIE:CSE421",
@@ -3047,9 +3057,9 @@
       "course_code": "CSE221"
     },
     "source_text": "CSE221",
-    "source_id": "SRC-BYLAW_2023_PDF",
-    "source_file": "Bylaw 2023.pdf",
-    "source_page": 162,
+    "source_id": "SRC-FINAL_CAIE_STUDY_PLAN_2025_PDF",
+    "source_file": "Final CAIE study plan.pdf",
+    "source_page": 1,
     "section_if_known": null,
     "extraction_method": "CURATED_RELATION_EXTRACTION",
     "verification_status": "SOURCE_VERIFIED",
@@ -3060,7 +3070,7 @@
     "critical_for_planner": true,
     "development_candidate": true,
     "planner_usable": false,
-    "notes": null
+    "notes": "Also listed in Bylaw 2023.pdf p.162."
   },
   {
     "prerequisite_rule_id": "PRE-R23:CAIE:CSE422",
@@ -3128,9 +3138,9 @@
       "course_code": "CSE241"
     },
     "source_text": "CSE241",
-    "source_id": "SRC-BYLAW_2023_PDF",
-    "source_file": "Bylaw 2023.pdf",
-    "source_page": 162,
+    "source_id": "SRC-FINAL_CAIE_STUDY_PLAN_2025_PDF",
+    "source_file": "Final CAIE study plan.pdf",
+    "source_page": 1,
     "section_if_known": null,
     "extraction_method": "CURATED_RELATION_EXTRACTION",
     "verification_status": "SOURCE_VERIFIED",
@@ -3141,7 +3151,7 @@
     "critical_for_planner": true,
     "development_candidate": true,
     "planner_usable": false,
-    "notes": null
+    "notes": "Also listed in Bylaw 2023.pdf p.162."
   },
   {
     "prerequisite_rule_id": "PRE-R23:CAIE:CSE442",
@@ -3155,9 +3165,9 @@
       "course_code": "CSE241"
     },
     "source_text": "CSE241",
-    "source_id": "SRC-BYLAW_2023_PDF",
-    "source_file": "Bylaw 2023.pdf",
-    "source_page": 162,
+    "source_id": "SRC-FINAL_CAIE_STUDY_PLAN_2025_PDF",
+    "source_file": "Final CAIE study plan.pdf",
+    "source_page": 1,
     "section_if_known": null,
     "extraction_method": "CURATED_RELATION_EXTRACTION",
     "verification_status": "SOURCE_VERIFIED",
@@ -3168,7 +3178,7 @@
     "critical_for_planner": true,
     "development_candidate": true,
     "planner_usable": false,
-    "notes": null
+    "notes": "Also listed in Bylaw 2023.pdf p.162."
   },
   {
     "prerequisite_rule_id": "PRE-R23:CAIE:CSE443",
@@ -3182,9 +3192,9 @@
       "course_code": "CSE142"
     },
     "source_text": "CSE142",
-    "source_id": "SRC-BYLAW_2023_PDF",
-    "source_file": "Bylaw 2023.pdf",
-    "source_page": 162,
+    "source_id": "SRC-FINAL_CAIE_STUDY_PLAN_2025_PDF",
+    "source_file": "Final CAIE study plan.pdf",
+    "source_page": 1,
     "section_if_known": null,
     "extraction_method": "CURATED_RELATION_EXTRACTION",
     "verification_status": "SOURCE_VERIFIED",
@@ -3195,7 +3205,7 @@
     "critical_for_planner": true,
     "development_candidate": true,
     "planner_usable": false,
-    "notes": null
+    "notes": "Also listed in Bylaw 2023.pdf p.162."
   },
   {
     "prerequisite_rule_id": "PRE-R23:CAIE:CSE444",
@@ -3354,9 +3364,9 @@
       "course_code": "CSE361"
     },
     "source_text": "CSE361",
-    "source_id": "SRC-BYLAW_2023_PDF",
-    "source_file": "Bylaw 2023.pdf",
-    "source_page": 162,
+    "source_id": "SRC-FINAL_CAIE_STUDY_PLAN_2025_PDF",
+    "source_file": "Final CAIE study plan.pdf",
+    "source_page": 1,
     "section_if_known": null,
     "extraction_method": "CURATED_RELATION_EXTRACTION",
     "verification_status": "SOURCE_VERIFIED",
@@ -3367,7 +3377,7 @@
     "critical_for_planner": true,
     "development_candidate": true,
     "planner_usable": false,
-    "notes": null
+    "notes": "Also listed in Bylaw 2023.pdf p.162."
   },
   {
     "prerequisite_rule_id": "PRE-R23:CAIE:CSE462",
@@ -3418,35 +3428,6 @@
     "approved_by": null,
     "approved_at": null,
     "conflict_ids": [],
-    "critical_for_planner": true,
-    "development_candidate": true,
-    "planner_usable": false,
-    "notes": null
-  },
-  {
-    "prerequisite_rule_id": "PRE-R23:CAIE:CSE481",
-    "course_id": "R23:CAIE:CSE481",
-    "regulation": 2023,
-    "program": "CAIE",
-    "rule_type": "PREREQUISITE",
-    "expression": {
-      "type": "COURSE_PASSED",
-      "course_id": "R23:CAIE:ECE261",
-      "course_code": "ECE261"
-    },
-    "source_text": "ECE261",
-    "source_id": "SRC-BYLAW_2023_PDF",
-    "source_file": "Bylaw 2023.pdf",
-    "source_page": 162,
-    "section_if_known": null,
-    "extraction_method": "CURATED_RELATION_EXTRACTION",
-    "verification_status": "NEEDS_VERIFICATION",
-    "approval_status": "BLOCKED",
-    "approved_by": null,
-    "approved_at": null,
-    "conflict_ids": [
-      "CF-2023-012"
-    ],
     "critical_for_planner": true,
     "development_candidate": true,
     "planner_usable": false,
@@ -3550,36 +3531,28 @@
     "program": "CAIE",
     "rule_type": "PREREQUISITE",
     "expression": {
-      "type": "AND",
-      "conditions": [
-        {
-          "type": "COURSE_PASSED",
-          "course_id": "R23:CAIE:PHM113",
-          "course_code": "PHM113"
-        },
-        {
-          "type": "UNRESOLVED_CONDITION",
-          "reason": "Supplied official source ends the prerequisite expression after AND; second prerequisite is missing."
-        }
-      ]
+      "type": "COURSE_PASSED",
+      "course_id": "R23:CAIE:PHM113",
+      "course_code": "PHM113"
     },
-    "source_text": "PHM113 AND",
-    "source_id": "SRC-BYLAW_2023_PDF",
-    "source_file": "Bylaw 2023.pdf",
-    "source_page": 607,
+    "source_text": "PHM113",
+    "source_id": "SRC-PREREQUISITES_DOCX",
+    "source_file": "Prerequisites.docx",
+    "source_page": null,
     "section_if_known": null,
     "extraction_method": "CURATED_RELATION_EXTRACTION",
-    "verification_status": "NEEDS_VERIFICATION",
-    "approval_status": "BLOCKED",
+    "verification_status": "SOURCE_VERIFIED",
+    "approval_status": "SOURCE_VERIFIED",
     "approved_by": null,
     "approved_at": null,
-    "conflict_ids": [
-      "CF-2023-019"
-    ],
+    "conflict_ids": [],
     "critical_for_planner": true,
-    "development_candidate": false,
+    "development_candidate": true,
     "planner_usable": false,
-    "notes": "Official course specification shows \"PHM113 AND\" with the second prerequisite missing. | Source expression is incomplete after AND."
+    "notes": "Bylaw 2023 p.607 shows \"PHM113 AND\" with the rest truncated; the batch Prerequisites doc lists PHM113 only; project owner confirmed PHM113 only (2026-12-21, CF-2023-019).",
+    "resolved_conflict_ids": [
+      "CF-2023-019"
+    ]
   },
   {
     "prerequisite_rule_id": "PRE-R23:CAIE:CSE487",
@@ -3636,33 +3609,71 @@
     "notes": null
   },
   {
+    "prerequisite_rule_id": "PRE-R23:CAIE:CSE489",
+    "course_id": "R23:CAIE:CSE489",
+    "regulation": 2023,
+    "program": "CAIE",
+    "rule_type": "PREREQUISITE",
+    "expression": {
+      "type": "COURSE_PASSED",
+      "course_id": "R23:CAIE:CSE382",
+      "course_code": "CSE382"
+    },
+    "source_text": "CSE382",
+    "source_id": "SRC-PREREQUISITES_DOCX",
+    "source_file": "Prerequisites.docx",
+    "source_page": null,
+    "section_if_known": null,
+    "extraction_method": "CURATED_RELATION_EXTRACTION",
+    "verification_status": "SOURCE_VERIFIED",
+    "approval_status": "SOURCE_VERIFIED",
+    "approved_by": null,
+    "approved_at": null,
+    "conflict_ids": [],
+    "critical_for_planner": true,
+    "development_candidate": true,
+    "planner_usable": false,
+    "notes": "Bylaw 2023 p.610 Prerequisites field is empty; batch Prerequisites doc lists CSE382 (owner decision 2026-12-21)."
+  },
+  {
     "prerequisite_rule_id": "PRE-R23:CAIE:CSE493",
     "course_id": "R23:CAIE:CSE493",
     "regulation": 2023,
     "program": "CAIE",
     "rule_type": "PREREQUISITE",
     "expression": {
-      "type": "COURSE_PASSED",
-      "course_id": "R23:CAIE:CSE392",
-      "course_code": "CSE392"
+      "type": "OR",
+      "conditions": [
+        {
+          "type": "COURSE_PASSED",
+          "course_id": "R23:CAIE:CSE392",
+          "course_code": "CSE392"
+        },
+        {
+          "type": "CONCURRENT_COURSE",
+          "course_id": "R23:CAIE:CSE392",
+          "course_code": "CSE392"
+        }
+      ]
     },
-    "source_text": "CSE392",
-    "source_id": "SRC-BYLAW_2023_PDF",
-    "source_file": "Bylaw 2023.pdf",
-    "source_page": 162,
+    "source_text": "CSE392 or concurrent",
+    "source_id": "SRC-FINAL_CAIE_STUDY_PLAN_2025_PDF",
+    "source_file": "Final CAIE study plan.pdf",
+    "source_page": 1,
     "section_if_known": null,
     "extraction_method": "CURATED_RELATION_EXTRACTION",
-    "verification_status": "NEEDS_VERIFICATION",
-    "approval_status": "BLOCKED",
+    "verification_status": "SOURCE_VERIFIED",
+    "approval_status": "SOURCE_VERIFIED",
     "approved_by": null,
     "approved_at": null,
-    "conflict_ids": [
-      "CF-2023-014"
-    ],
+    "conflict_ids": [],
     "critical_for_planner": true,
     "development_candidate": true,
     "planner_usable": false,
-    "notes": null
+    "notes": "Final CAIE study plan (Sep 2025) p.1: \"CSE392 or concurrent\" (Bylaw 2023 p.162 listed CSE392 only).",
+    "resolved_conflict_ids": [
+      "CF-2023-014"
+    ]
   },
   {
     "prerequisite_rule_id": "PRE-R23:CAIE:CSE494",
@@ -3676,9 +3687,9 @@
       "course_code": "CSE493"
     },
     "source_text": "CSE493",
-    "source_id": "SRC-BYLAW_2023_PDF",
-    "source_file": "Bylaw 2023.pdf",
-    "source_page": 162,
+    "source_id": "SRC-FINAL_CAIE_STUDY_PLAN_2025_PDF",
+    "source_file": "Final CAIE study plan.pdf",
+    "source_page": 1,
     "section_if_known": null,
     "extraction_method": "CURATED_RELATION_EXTRACTION",
     "verification_status": "SOURCE_VERIFIED",
@@ -3689,7 +3700,7 @@
     "critical_for_planner": true,
     "development_candidate": true,
     "planner_usable": false,
-    "notes": null
+    "notes": "Also listed in Bylaw 2023.pdf p.162."
   },
   {
     "prerequisite_rule_id": "PRE-R23:CAIE:ECE261",
@@ -3713,9 +3724,9 @@
       ]
     },
     "source_text": "PHM113 AND PHM213",
-    "source_id": "SRC-BYLAW_2023_PDF",
-    "source_file": "Bylaw 2023.pdf",
-    "source_page": 162,
+    "source_id": "SRC-FINAL_CAIE_STUDY_PLAN_2025_PDF",
+    "source_file": "Final CAIE study plan.pdf",
+    "source_page": 1,
     "section_if_known": null,
     "extraction_method": "CURATED_RELATION_EXTRACTION",
     "verification_status": "SOURCE_VERIFIED",
@@ -3726,7 +3737,7 @@
     "critical_for_planner": true,
     "development_candidate": true,
     "planner_usable": false,
-    "notes": null
+    "notes": "Also listed in Bylaw 2023.pdf p.162."
   },
   {
     "prerequisite_rule_id": "PRE-R23:CAIE:PHM111",
@@ -3754,9 +3765,9 @@
       ]
     },
     "source_text": "ASU041* AND PHM011*",
-    "source_id": "SRC-BYLAW_2023_PDF",
-    "source_file": "Bylaw 2023.pdf",
-    "source_page": 161,
+    "source_id": "SRC-FINAL_CAIE_STUDY_PLAN_2025_PDF",
+    "source_file": "Final CAIE study plan.pdf",
+    "source_page": 1,
     "section_if_known": null,
     "extraction_method": "CURATED_RELATION_EXTRACTION",
     "verification_status": "SOURCE_VERIFIED",
@@ -3767,7 +3778,7 @@
     "critical_for_planner": true,
     "development_candidate": true,
     "planner_usable": false,
-    "notes": null
+    "notes": "Also listed in Bylaw 2023.pdf p.161."
   },
   {
     "prerequisite_rule_id": "PRE-R23:CAIE:PHM112",
@@ -3781,9 +3792,9 @@
       "course_code": "PHM111"
     },
     "source_text": "PHM111",
-    "source_id": "SRC-BYLAW_2023_PDF",
-    "source_file": "Bylaw 2023.pdf",
-    "source_page": 161,
+    "source_id": "SRC-FINAL_CAIE_STUDY_PLAN_2025_PDF",
+    "source_file": "Final CAIE study plan.pdf",
+    "source_page": 1,
     "section_if_known": null,
     "extraction_method": "CURATED_RELATION_EXTRACTION",
     "verification_status": "SOURCE_VERIFIED",
@@ -3794,7 +3805,7 @@
     "critical_for_planner": true,
     "development_candidate": true,
     "planner_usable": false,
-    "notes": null
+    "notes": "Also listed in Bylaw 2023.pdf p.161."
   },
   {
     "prerequisite_rule_id": "PRE-R23:CAIE:PHM113",
@@ -3808,9 +3819,9 @@
       "course_code": "PHM111"
     },
     "source_text": "PHM111",
-    "source_id": "SRC-BYLAW_2023_PDF",
-    "source_file": "Bylaw 2023.pdf",
-    "source_page": 161,
+    "source_id": "SRC-FINAL_CAIE_STUDY_PLAN_2025_PDF",
+    "source_file": "Final CAIE study plan.pdf",
+    "source_page": 1,
     "section_if_known": null,
     "extraction_method": "CURATED_RELATION_EXTRACTION",
     "verification_status": "SOURCE_VERIFIED",
@@ -3821,7 +3832,7 @@
     "critical_for_planner": true,
     "development_candidate": true,
     "planner_usable": false,
-    "notes": null
+    "notes": "Also listed in Bylaw 2023.pdf p.161."
   },
   {
     "prerequisite_rule_id": "PRE-R23:CAIE:PHM121",
@@ -3849,9 +3860,9 @@
       ]
     },
     "source_text": "ASU041* AND PHM011*",
-    "source_id": "SRC-BYLAW_2023_PDF",
-    "source_file": "Bylaw 2023.pdf",
-    "source_page": 161,
+    "source_id": "SRC-FINAL_CAIE_STUDY_PLAN_2025_PDF",
+    "source_file": "Final CAIE study plan.pdf",
+    "source_page": 1,
     "section_if_known": null,
     "extraction_method": "CURATED_RELATION_EXTRACTION",
     "verification_status": "SOURCE_VERIFIED",
@@ -3862,7 +3873,7 @@
     "critical_for_planner": true,
     "development_candidate": true,
     "planner_usable": false,
-    "notes": null
+    "notes": "Also listed in Bylaw 2023.pdf p.161."
   },
   {
     "prerequisite_rule_id": "PRE-R23:CAIE:PHM122",
@@ -3890,9 +3901,9 @@
       ]
     },
     "source_text": "ASU041* AND PHM011*",
-    "source_id": "SRC-BYLAW_2023_PDF",
-    "source_file": "Bylaw 2023.pdf",
-    "source_page": 161,
+    "source_id": "SRC-FINAL_CAIE_STUDY_PLAN_2025_PDF",
+    "source_file": "Final CAIE study plan.pdf",
+    "source_page": 1,
     "section_if_known": null,
     "extraction_method": "CURATED_RELATION_EXTRACTION",
     "verification_status": "SOURCE_VERIFIED",
@@ -3903,7 +3914,7 @@
     "critical_for_planner": true,
     "development_candidate": true,
     "planner_usable": false,
-    "notes": null
+    "notes": "Also listed in Bylaw 2023.pdf p.161."
   },
   {
     "prerequisite_rule_id": "PRE-R23:CAIE:PHM123",
@@ -3917,9 +3928,9 @@
       "course_code": "PHM122"
     },
     "source_text": "PHM122",
-    "source_id": "SRC-BYLAW_2023_PDF",
-    "source_file": "Bylaw 2023.pdf",
-    "source_page": 161,
+    "source_id": "SRC-FINAL_CAIE_STUDY_PLAN_2025_PDF",
+    "source_file": "Final CAIE study plan.pdf",
+    "source_page": 1,
     "section_if_known": null,
     "extraction_method": "CURATED_RELATION_EXTRACTION",
     "verification_status": "SOURCE_VERIFIED",
@@ -3930,7 +3941,7 @@
     "critical_for_planner": true,
     "development_candidate": true,
     "planner_usable": false,
-    "notes": null
+    "notes": "Also listed in Bylaw 2023.pdf p.161."
   },
   {
     "prerequisite_rule_id": "PRE-R23:CAIE:PHM131",
@@ -3958,9 +3969,9 @@
       ]
     },
     "source_text": "ASU041* AND PHM011*",
-    "source_id": "SRC-BYLAW_2023_PDF",
-    "source_file": "Bylaw 2023.pdf",
-    "source_page": 161,
+    "source_id": "SRC-FINAL_CAIE_STUDY_PLAN_2025_PDF",
+    "source_file": "Final CAIE study plan.pdf",
+    "source_page": 1,
     "section_if_known": null,
     "extraction_method": "CURATED_RELATION_EXTRACTION",
     "verification_status": "SOURCE_VERIFIED",
@@ -3971,7 +3982,7 @@
     "critical_for_planner": true,
     "development_candidate": true,
     "planner_usable": false,
-    "notes": null
+    "notes": "Also listed in Bylaw 2023.pdf p.161."
   },
   {
     "prerequisite_rule_id": "PRE-R23:CAIE:PHM132",
@@ -3985,9 +3996,9 @@
       "course_code": "PHM131"
     },
     "source_text": "PHM131",
-    "source_id": "SRC-BYLAW_2023_PDF",
-    "source_file": "Bylaw 2023.pdf",
-    "source_page": 161,
+    "source_id": "SRC-FINAL_CAIE_STUDY_PLAN_2025_PDF",
+    "source_file": "Final CAIE study plan.pdf",
+    "source_page": 1,
     "section_if_known": null,
     "extraction_method": "CURATED_RELATION_EXTRACTION",
     "verification_status": "SOURCE_VERIFIED",
@@ -3998,7 +4009,7 @@
     "critical_for_planner": true,
     "development_candidate": true,
     "planner_usable": false,
-    "notes": null
+    "notes": "Also listed in Bylaw 2023.pdf p.161."
   },
   {
     "prerequisite_rule_id": "PRE-R23:CAIE:PHM141",
@@ -4014,9 +4025,9 @@
       "condition_note": "Only if applicable according to regulations announced by the Faculty Council based on Article (15), per source footnote."
     },
     "source_text": "ASU041*",
-    "source_id": "SRC-BYLAW_2023_PDF",
-    "source_file": "Bylaw 2023.pdf",
-    "source_page": 161,
+    "source_id": "SRC-FINAL_CAIE_STUDY_PLAN_2025_PDF",
+    "source_file": "Final CAIE study plan.pdf",
+    "source_page": 1,
     "section_if_known": null,
     "extraction_method": "CURATED_RELATION_EXTRACTION",
     "verification_status": "SOURCE_VERIFIED",
@@ -4027,7 +4038,7 @@
     "critical_for_planner": true,
     "development_candidate": true,
     "planner_usable": false,
-    "notes": null
+    "notes": "Also listed in Bylaw 2023.pdf p.161."
   },
   {
     "prerequisite_rule_id": "PRE-R23:CAIE:PHM213",
@@ -4041,9 +4052,9 @@
       "course_code": "PHM112"
     },
     "source_text": "PHM112",
-    "source_id": "SRC-BYLAW_2023_PDF",
-    "source_file": "Bylaw 2023.pdf",
-    "source_page": 161,
+    "source_id": "SRC-FINAL_CAIE_STUDY_PLAN_2025_PDF",
+    "source_file": "Final CAIE study plan.pdf",
+    "source_page": 1,
     "section_if_known": null,
     "extraction_method": "CURATED_RELATION_EXTRACTION",
     "verification_status": "SOURCE_VERIFIED",
@@ -4054,6 +4065,6 @@
     "critical_for_planner": true,
     "development_candidate": true,
     "planner_usable": false,
-    "notes": null
+    "notes": "Also listed in Bylaw 2023.pdf p.161."
   }
 ]
