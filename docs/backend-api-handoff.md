@@ -97,7 +97,7 @@ Existing `/chat`, `/chat/sessions*` and `/student/summary` use the token identit
 ### Review cases: student side (role=student)
 | Method | Path | Request | Response / errors |
 |---|---|---|---|
-| POST | `/cases` | `{session_id, turn_index, student_note?}` (note ≤1000) | 201 `ReviewCase`. 404 if the session or turn is not yours or has expired, 409 `REVIEW_CASE_ALREADY_EXISTS`, 422 on any extra field |
+| POST | `/cases` | `{session_id, turn_index, student_note?}` (note ≤1000) | 201 `ReviewCase`. 404 if the session or turn is not yours or has expired, 409 `REVIEW_CASE_ALREADY_EXISTS`, 409 `NO_ADVISOR_ASSIGNED` when no advisor is assigned to the student (no case is stored), 422 on any extra field |
 | GET | `/cases/mine` | | `ReviewCase[]`, newest first, never `private_note` |
 
 ### Advisor workspace (role=advisor, demo mode only; `AUTH_MODE=off` -> 404 `AUTH_DISABLED`)
@@ -128,6 +128,8 @@ Unassigned students and cases return the same 404 as missing ones. No route retu
 11. New 422 `SIS_IDENTITY_MISMATCH`: the pasted page belongs to another student.
 
 ## 6. Known limits
+
+- `POST /rag/search` (raw document search with caller-chosen scope) is a staff tool: with `AUTH_MODE=demo` only advisors may call it (401 without a token, 403 for students); with `AUTH_MODE=off` it is open only when `APP_ENV` is development/test. Students search documents through chat, scoped by their own record.
 
 - `ASUx11`, `ASUx12` and `ASUx48` are not in the academic course data yet. A paste containing them gets `UNKNOWN_CODE` and the import is `PARTIAL`. The planning engine then treats pass status as unknown (summary shows no passed courses, `requires_human_review: true`). This is being fixed in the academic data task. 99P0002/99P0003 are COMPLETE and work end to end.
 - Migrations 0001 to 0006 run up, down and up on real PostgreSQL + pgvector in CI (`.github/workflows/ci.yml`), with the full backend suite and evals.

@@ -10,8 +10,8 @@ import type {
   ThisTermCourse,
 } from '../unavailable';
 
-/** Same rule as src/api/client.ts: mock unless VITE_USE_MOCK is exactly 'false'. */
-export const isMock: boolean = String(import.meta.env.VITE_USE_MOCK ?? 'true').toLowerCase() !== 'false';
+/** Same switch as the API layer (src/api/client.ts), so the two can never disagree. */
+export { USE_MOCK as isMock } from '../../api/client';
 
 import { degreeSample } from './degree';
 

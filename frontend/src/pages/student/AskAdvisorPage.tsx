@@ -19,7 +19,7 @@ export function AskAdvisorPage() {
   const noteId = useId();
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<false | 'ask.error' | 'ask.errDup' | 'ask.errGone'>(false);
+  const [error, setError] = useState<false | 'ask.error' | 'ask.errDup' | 'ask.errGone' | 'ask.errNoAdvisor'>(false);
   const [sent, setSent] = useState<ReviewCase | null>(null);
 
   if (!state) return <Navigate to="/cases" replace />;
@@ -39,7 +39,8 @@ export function AskAdvisorPage() {
       setSent(created);
     } catch (err) {
       const status = isApiError(err) ? err.status : 0;
-      setError(status === 409 ? 'ask.errDup' : status === 404 ? 'ask.errGone' : 'ask.error');
+      if (isApiError(err) && err.code === 'NO_ADVISOR_ASSIGNED') setError('ask.errNoAdvisor');
+      else setError(status === 409 ? 'ask.errDup' : status === 404 ? 'ask.errGone' : 'ask.error');
     } finally {
       setBusy(false);
     }

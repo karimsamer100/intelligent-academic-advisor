@@ -25,7 +25,8 @@ function hoursLabel(t: Tr, fmtNumber: (v: number) => string, n: number): string 
 
 function groupOf(status: string): Group {
   if (status === 'ELIGIBLE') return 'ok';
-  if (status === 'NOT_ELIGIBLE' || status === 'UNSUPPORTED') return 'no';
+  // UNSUPPORTED means the engine cannot decide (missing data), not "not allowed".
+  if (status === 'NOT_ELIGIBLE') return 'no';
   return 'review';
 }
 const TONE_OF: Record<Group, typeof OK> = { ok: OK, review: WAIT, no: NO };
@@ -63,7 +64,9 @@ export function PlanPage() {
   const max = options.data?.max_courses ?? 8;
 
   // Any change to the plan makes the last check stale.
+  const revision = useRef(0);
   const update = (next: Array<string | null>) => {
+    revision.current += 1;
     setSlots(next);
     setResult(null);
     setCheckError(false);
@@ -72,12 +75,15 @@ export function PlanPage() {
   const clear = (index: number) => update(slots.map((s, i) => (i === index ? null : s)));
 
   const runCheck = async () => {
+    // A reply for a plan the student has since edited is dropped, never shown.
+    const asked = revision.current;
     setChecking(true);
     setCheckError(false);
     try {
-      setResult(await checkPlan(chosen.map((c) => c.code)));
+      const res = await checkPlan(chosen.map((c) => c.code));
+      if (asked === revision.current) setResult(res);
     } catch {
-      setCheckError(true);
+      if (asked === revision.current) setCheckError(true);
     } finally {
       setChecking(false);
     }

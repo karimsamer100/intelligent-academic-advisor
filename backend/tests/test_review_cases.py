@@ -498,3 +498,58 @@ def test_alembic_head_is_0006_and_single() -> None:
         down = re.search(r'^down_revision[^=]*=\s*(?:"(\w+)"|None)', text, re.M).group(1)
         revs[rev] = down
     assert set(revs) - {d for d in revs.values() if d} == {"0006"} and revs["0006"] == "0005"
+
+
+# ------------------------------------------------- batch A (GPT audit F13, F07)
+def test_case_is_refused_when_the_student_has_no_advisor(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """A case nobody's queue would show is never stored (audit F13)."""
+
+    import json
+
+    accounts = json.loads((ROOT / "data" / "students" / "demo_accounts.json").read_text(encoding="utf-8"))
+    for advisor in accounts["advisors"]:
+        advisor["assigned_student_ids"] = [
+            s for s in advisor["assigned_student_ids"] if s != "DEMO-STUDENT-001"
+        ]
+    path = tmp_path / "accounts.json"
+    path.write_text(json.dumps(accounts), encoding="utf-8")
+    h = Harness(
+        monkeypatch, auth_mode="demo", auth_secret=SECRET, dev_student_id=None,
+        student_data_path=STUDENTS_JSON, demo_accounts_path=path,
+    )
+    s1 = auth(h, "student", "99P0001")
+    r = flag(h, s1, chat_turn(h, s1, "Can I take CSE221?"))
+    assert r.status_code == 409
+    assert r.json()["error"]["code"] == "NO_ADVISOR_ASSIGNED"
+    assert h.client.get(MINE, headers=s1).json() == []
+
+
+def test_raw_document_search_is_advisor_only_when_auth_is_on(demo: Harness) -> None:
+    """POST /rag/search takes caller-chosen scope, so students and anonymous
+    callers are refused (audit F07); advisors reach the retriever."""
+
+    from app.schemas.rag import RAGResult
+    from app.services.rag_service import RAGService
+
+    class Stub:
+        def search(self, request):
+            return [RAGResult(chunk_id="CHK-0", text="t", score=0.9, source_id="SRC-001")]
+
+    demo.app.dependency_overrides[api_deps.get_rag_service] = lambda: RAGService(retriever=Stub())
+    body = {"query": "withdrawal", "regulation": 23, "program": "CAIE"}
+    anon = demo.client.post("/api/v1/rag/search", json=body)
+    assert anon.status_code == 401
+    student = demo.client.post("/api/v1/rag/search", json=body, headers=auth(demo, "student", "99P0001"))
+    assert student.status_code == 403
+    advisor = demo.client.post("/api/v1/rag/search", json=body, headers=auth(demo, "advisor", "ST-0217"))
+    assert advisor.status_code == 200 and advisor.json()["results"][0]["chunk_id"] == "CHK-0"
+
+
+def test_raw_document_search_is_closed_outside_development_without_auth(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    h = Harness(monkeypatch, app_env="production", auth_mode="off", dev_student_id=None)
+    r = h.client.post("/api/v1/rag/search", json={"query": "withdrawal"})
+    assert r.status_code == 401

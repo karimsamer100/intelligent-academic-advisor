@@ -53,7 +53,16 @@ export function AdvisorCasePage() {
   const notFound = isApiError(loaded.error) && loaded.error.status === 404;
   const saveNote = async () => {
     if (!kase || note === kase.private_note) return;
-    await savePrivateNote(kase.case_id, note).catch(() => setActionError(true));
+    // Only a confirmed save updates the stored note; on failure the text stays
+    // "unsaved" so leaving the field again retries it.
+    try {
+      await savePrivateNote(kase.case_id, note);
+    } catch {
+      setNoteSaved(false);
+      setActionError(true);
+      return;
+    }
+    setActionError(false);
     setKase({ ...kase, private_note: note });
     setNoteSaved(true);
   };

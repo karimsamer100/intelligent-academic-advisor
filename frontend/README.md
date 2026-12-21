@@ -6,7 +6,7 @@ React + TypeScript + Vite + Tailwind CSS. English and Arabic (full RTL).
 
 ```bash
 cd frontend
-cp .env.example .env        # optional: mock mode is the default
+cp .env.example .env        # optional: `npm run dev` uses mock data by default
 npm install
 npm run dev                 # http://localhost:5173
 ```
@@ -22,7 +22,7 @@ npm run typecheck           # type check only
 | Variable | Default | Meaning |
 |---|---|---|
 | `VITE_API_BASE_URL` | `http://localhost:8000/api/v1` | Backend base URL, including `/api/v1`. |
-| `VITE_USE_MOCK` | `true` | `true`: built-in mock data, no backend needed. `false`: call the real backend. |
+| `VITE_USE_MOCK` | unset | `true`: built-in mock data, no backend needed. `false`: call the real backend. Unset: mock in `npm run dev`, real backend in `npm run build` (a production build never shows sample data unless asked). |
 
 ### Against the real backend
 

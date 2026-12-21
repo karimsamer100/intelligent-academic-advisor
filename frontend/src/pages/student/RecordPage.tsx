@@ -119,7 +119,7 @@ export function RecordPage() {
             {tm.courses.map((c) => (
               <div key={c.code} className="r-row">
                 <span className="c" dir="ltr">{c.code}</span>
-                <span className="nm" dir="auto">{locale === 'ar' ? latinDigits(c.name_ar) : c.name_en}</span>
+                <span className="nm" dir="auto">{locale === 'ar' && c.name_ar?.trim() ? latinDigits(c.name_ar) : c.name_en || c.code}</span>
                 <span className="e">{latinDigits(fmtNumber(c.credits))}</span>
                 <span className="g" style={{ color: GRADE_COLOR[c.status] }}>
                   {c.grade ?? <StatusChip status={c.status} />}

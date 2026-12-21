@@ -43,6 +43,14 @@ class ReviewCaseNotFoundError(AppError):
     message = "Review case not found."
 
 
+class NoAdvisorAssignedError(AppError):
+    """The student has no advisor yet, so a case would reach nobody's queue."""
+
+    status_code = 409
+    code = "NO_ADVISOR_ASSIGNED"
+    message = "No advisor is assigned to this student yet."
+
+
 class AdvisorStudentNotFoundError(AppError):
     status_code = 404
     code = "STUDENT_NOT_FOUND"
@@ -64,8 +72,11 @@ class ReviewCaseService:
         profile_provider: Callable[[str], dict[str, Any] | None],
         summary_provider: Callable[[str], dict[str, Any] | None],
         clock: Callable[[], datetime] = _now,
+        require_assigned_advisor: bool = False,
     ) -> None:
         self._store = store
+        # True with real sign-in: a case must land in an advisor's queue.
+        self._require_advisor = require_assigned_advisor
         self._chat = chat
         self._students = student_accounts  # keyed by backend student_id
         self._advisors = advisor_accounts
@@ -120,6 +131,9 @@ class ReviewCaseService:
              if student_id in a.assigned_student_ids),
             None,
         )
+        if advisor is None and self._require_advisor:
+            # Refuse rather than store a case no advisor queue would show.
+            raise NoAdvisorAssignedError()
         record = CaseRecord(
             case_id=str(uuid.uuid4()),
             student_id=student_id,

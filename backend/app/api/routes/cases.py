@@ -20,7 +20,7 @@ router = APIRouter(tags=["cases"])
         401: {"model": ErrorResponse, "description": "Missing or invalid token (demo mode)"},
         403: {"model": ErrorResponse, "description": "Not a student account"},
         404: {"model": ErrorResponse, "description": "Not my session or turn"},
-        409: {"model": ErrorResponse, "description": "This answer was already sent"},
+        409: {"model": ErrorResponse, "description": "This answer was already sent, or no advisor is assigned yet (NO_ADVISOR_ASSIGNED)"},
     },
 )
 def create_case(

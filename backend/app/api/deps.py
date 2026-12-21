@@ -247,6 +247,25 @@ def get_current_advisor(
     return account
 
 
+def require_document_search_access(request: Request) -> None:
+    """Who may call the raw ``POST /rag/search`` endpoint.
+
+    It takes caller-chosen scope (regulation, program, filters), so it is a staff
+    tool: with ``AUTH_MODE=demo`` only a signed-in advisor may use it.  Students
+    search the bylaws through chat, where the scope comes from their own record.
+    With ``AUTH_MODE=off`` it stays open only in development/test.
+    """
+
+    settings = get_settings()
+    if settings.auth_mode != "demo":
+        if settings.app_env not in _DEV_IDENTITY_ENVIRONMENTS:
+            raise AuthenticationError()
+        return
+    account = get_current_account(request, get_auth_service(request))
+    if account.role != "advisor":
+        raise ForbiddenRoleError()
+
+
 CurrentAdvisorDependency = Annotated[DemoAccount, Depends(get_current_advisor)]
 CurrentStudentIdDependency = Annotated[str, Depends(get_current_student_id)]
 
@@ -405,6 +424,7 @@ def get_review_case_service(
         advisor_accounts=[a for a in accounts if a.role == "advisor"],
         profile_provider=profile,
         summary_provider=summary,
+        require_assigned_advisor=settings.auth_mode == "demo",
     )
 
 

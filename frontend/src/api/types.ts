@@ -184,6 +184,7 @@ export type KnownErrorCode =
   | 'ACADEMIC_DATA_UNAVAILABLE' // 503
   | 'PLAN_DATA_UNAVAILABLE' // 503
   | 'REVIEW_CASE_REPLY_LIMIT' // 409
+  | 'NO_ADVISOR_ASSIGNED' // 409 (POST /cases: the student has no advisor yet)
   | 'DATABASE_UNAVAILABLE' // 503
   | 'INTERNAL_SERVER_ERROR'; // 500
 

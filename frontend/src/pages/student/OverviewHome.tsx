@@ -8,6 +8,7 @@ import type { MessageKey } from '../../i18n/en';
 import { initialsOf } from '../../components/shell';
 import { trainingCaption } from '../../lib/training';
 import { levelLabel, num, programName, regulationYear } from '../../lib/format';
+import { recentTermGpas, sparkPoints } from '../../lib/gpa';
 
 const REG = 'M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h5';
 const WARN = 'M12 4 3 20h18zM12 10v4.5M12 17.5v.01';
@@ -37,18 +38,6 @@ function Skeleton() {
   );
 }
 
-/** Spark points for the last terms' GPA, x flipped in Arabic so time still reads in reading order. */
-function sparkPoints(values: number[], rtl: boolean): string {
-  const step = values.length > 1 ? 200 / (values.length - 1) : 0;
-  return values
-    .map((v, i) => {
-      const x = i * step;
-      const y = Math.min(28, Math.max(2, 28 - ((v - 2.2) / 1.0) * 24));
-      return `${rtl ? 200 - x : x},${y.toFixed(1)}`;
-    })
-    .join(' ');
-}
-
 /** The Overview: greeting, the advisor's reply, your numbers, and ways to start asking. */
 export function OverviewHome({ onAsk, busy }: { onAsk: (q: string) => void; busy: boolean }) {
   const { t, tIn, locale, fmtNumber } = useI18n();
@@ -72,7 +61,7 @@ export function OverviewHome({ onAsk, busy }: { onAsk: (q: string) => void; busy
   const training = extras?.field_training;
   const standing = extras?.academic_standing ?? null;
   const warn = standing === 'WARNING' || standing === 'PROBATION';
-  const termGpas = (history.data ?? []).map((h) => h.term_gpa).filter((v): v is number => v !== null).slice(-5);
+  const termGpas = recentTermGpas(history.data ?? []);
   const level = extras?.level ? levelLabel(extras.level, locale) : null;
   const meta = summary && level ? t('home.meta', { program: programName(summary.program, locale), level }) : null;
 

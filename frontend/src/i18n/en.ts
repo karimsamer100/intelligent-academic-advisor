@@ -361,6 +361,7 @@ export const en = {
   'ask.error': 'We couldn’t send this. Nothing was sent. Try again.',
   'ask.errDup': 'You already sent this answer to your advisor. You can follow it in My cases.',
   'ask.errGone': 'This conversation has expired, so this answer can’t be sent. Ask the question again in a new chat.',
+  'ask.errNoAdvisor': 'You don’t have an assigned advisor yet, so there is no one to send this to. Contact student affairs to get one.',
   'ask.advRole': 'Academic advisor, CAI',
   'imp.title': 'Import my record',
   'imp.sub': 'Copy your academic history from SIS and paste it here. We read it, show you what we found, and save it only when you say so.',

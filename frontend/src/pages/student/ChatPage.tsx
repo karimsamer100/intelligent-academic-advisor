@@ -13,17 +13,14 @@ import { useI18n } from '../../i18n/I18nProvider';
 import type { MessageKey } from '../../i18n/en';
 import { looseCitations } from '../../lib/answer';
 import { errorKey } from '../../lib/format';
+import { dropChatCache, readChatCache, writeChatCache } from '../../lib/chatCache';
+import { useAuth } from '../../auth/AuthProvider';
 
 /** One exchange on screen: a live reply (full ChatResponse) or a stored history turn. */
 type DisplayTurn =
   | { kind: 'live'; key: string; question: string; response: ChatResponse }
   | { kind: 'history'; key: string; turn: SessionTurnItem };
 
-/**
- * Live replies carry `language` and `verdicts`, history turns do not. This cache
- * keeps the live data when a new chat moves from "/" to "/c/:id".
- */
-const liveCache = new Map<string, { title: string; turns: DisplayTurn[] }>();
 
 interface Banner {
   key: MessageKey;
@@ -70,6 +67,7 @@ export function ChatPage() {
   const [settle, setSettle] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
   const inFlight = useRef(false);
+  const owner = useAuth().account?.account_id;
 
   // Open a conversation (or reset for a new one).
   useEffect(() => {
@@ -86,7 +84,7 @@ export function ChatPage() {
       setSettle(false);
       return;
     }
-    const cached = liveCache.get(sessionId);
+    const cached = readChatCache<DisplayTurn>(owner, sessionId);
     if (cached) {
       setTitle(cached.title);
       setTurns(cached.turns);
@@ -142,7 +140,7 @@ export function ChatPage() {
         const turn: DisplayTurn = { kind: 'live', key: `l${response.session_id}-${response.turn_index}`, question: message, response };
         setTurns((prev) => {
           const next = [...prev, turn];
-          liveCache.set(response.session_id, { title: title || message, turns: next });
+          writeChatCache(owner, response.session_id, title || message, next);
           return next;
         });
         if (!sessionId) {
@@ -153,7 +151,7 @@ export function ChatPage() {
       } catch (err) {
         if (isApiError(err) && err.code === 'CHAT_SESSION_NOT_FOUND') {
           // Expired or deleted: drop the session id and start a new chat with the same message ready.
-          if (sessionId) liveCache.delete(sessionId);
+          if (sessionId) dropChatCache(sessionId);
           reloadSessions();
           navigate('/', { replace: true, state: { restore: message, banner: 'err.CHAT_SESSION_NOT_FOUND' } satisfies LocationState });
           return;
@@ -167,7 +165,7 @@ export function ChatPage() {
         setPending(null);
       }
     },
-    [locked, navigate, reloadSessions, sessionId, title, turns.length],
+    [locked, navigate, owner, reloadSessions, sessionId, title, turns.length],
   );
 
   const busy = pending !== null;

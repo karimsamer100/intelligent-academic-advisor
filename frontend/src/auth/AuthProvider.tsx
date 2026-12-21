@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { AUTH_EXPIRED_EVENT, ext, isApiError, type AuthAccount, type Role, type SignInRequest } from '../api';
+import { clearChatCache } from '../lib/chatCache';
 
 // Sign-in returns a bearer token (backend AUTH_MODE=demo). The backend binds the
 // student from that token, so the UI never sends a student id.
@@ -19,12 +20,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signIn = useCallback(async (req: SignInRequest) => {
     const signedIn = await ext.signIn(req);
+    clearChatCache();
     setAccount(signedIn);
     return signedIn;
   }, []);
 
   const signOut = useCallback(async () => {
     await ext.signOut();
+    clearChatCache();
     setAccount(null);
   }, []);
 
@@ -40,6 +43,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const onExpired = () => {
       ext.forgetAccount();
+      clearChatCache();
       setAccount(null);
     };
     window.addEventListener(AUTH_EXPIRED_EVENT, onExpired);
