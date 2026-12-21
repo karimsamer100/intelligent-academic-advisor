@@ -6,7 +6,9 @@ LLM provider is scripted.
 
 from __future__ import annotations
 
+import json
 import re
+import shutil
 from pathlib import Path
 from typing import Any
 
@@ -77,15 +79,43 @@ class EmptyRetriever:
         return []
 
 
-@pytest.fixture(scope="module")
-def static_dependencies() -> AdvisorStaticDependencies:
+def _dependencies(academic_root: Path) -> AdvisorStaticDependencies:
     return build_advisor_static_dependencies(
         Settings(
             _env_file=None,
-            academic_data_path=REPOSITORY_ROOT / "data" / "academic",
+            academic_data_path=academic_root,
             student_data_path=REPOSITORY_ROOT / "data" / "students" / "students.json",
         )
     )
+
+
+@pytest.fixture(scope="module")
+def static_dependencies(tmp_path_factory) -> AdvisorStaticDependencies:
+    """The shipped data with its load rules un-approved again.
+
+    The shipped load rules are owner-approved, so this keeps the unavailable
+    load-policy path covered end to end through the real orchestrator.
+    """
+
+    root = tmp_path_factory.mktemp("unapproved-load") / "academic"
+    shutil.copytree(REPOSITORY_ROOT / "data" / "academic", root)
+    rules_path = root / "normalized" / "academic_rules.json"
+    rules = json.loads(rules_path.read_text(encoding="utf-8"))
+    for rule in rules:
+        if rule.get("rule_type") == "MAX_CREDIT_LOAD":
+            rule.update(
+                approval_status="SOURCE_VERIFIED",
+                approved_by=None,
+                approved_at=None,
+                planner_usable=False,
+            )
+    rules_path.write_text(json.dumps(rules, ensure_ascii=False), encoding="utf-8")
+    return _dependencies(root)
+
+
+@pytest.fixture(scope="module")
+def shipped_dependencies() -> AdvisorStaticDependencies:
+    return _dependencies(REPOSITORY_ROOT / "data" / "academic")
 
 
 def respond(
@@ -292,6 +322,25 @@ def test_real_baskets_render_cleanly_in_all_languages(
     assert "credit-load limits (unavailable or not approved" in english.text
     for question in (MSA, EGY):
         assert_no_english_leak(render_advisor_response(facts, question=question).text)
+
+
+def test_shipped_owner_approved_load_policy_resolves_end_to_end(
+    shipped_dependencies,
+) -> None:
+    response, _ = respond(
+        shipped_dependencies,
+        [basket_call(["CSE243", "CSE322"]), GenerationResponse(content="ok")],
+        EN,
+    )
+    [fact] = response.academic_facts.semester_basket
+    assert fact.status == "VALID"
+    assert fact.authoritative is False
+    assert fact.load.policy_status == "AVAILABLE"
+    assert (fact.load.max_credit_hours, fact.load.max_course_count) == (21, 8)
+    for question in (MSA, EGY):
+        assert_no_english_leak(
+            render_advisor_response(response.academic_facts, question=question).text
+        )
 
 
 def _resolved_load_result(status: str, load_status: str, total: int, count: int):

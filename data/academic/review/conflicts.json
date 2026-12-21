@@ -14,11 +14,13 @@
     "source_2_page": 1,
     "value_2": 8,
     "severity": "HIGH",
-    "status": "OPEN",
-    "resolution": null,
-    "resolved_by": null,
-    "resolved_at": null,
-    "notes": "Do not auto-resolve. Confirm authoritative/latest academic source with department/supervisor."
+    "status": "RESOLVED",
+    "resolution": "Final CAIE study plan (Sep 2025) is the latest program layout and supersedes both the Bylaw 2023 study-plan table and the 23P course tree: semester = 8.",
+    "resolved_by": "karim (project owner review)",
+    "resolved_at": "2026-12-21",
+    "notes": "Do not auto-resolve. Confirm authoritative/latest academic source with department/supervisor.",
+    "final_value": 8,
+    "authoritative_source_id": "SRC-FINAL_CAIE_STUDY_PLAN_2025_PDF"
   },
   {
     "conflict_id": "CF-2023-002",
@@ -35,11 +37,13 @@
     "source_2_page": 1,
     "value_2": 2,
     "severity": "HIGH",
-    "status": "OPEN",
-    "resolution": null,
-    "resolved_by": null,
-    "resolved_at": null,
-    "notes": "Do not auto-resolve. Confirm authoritative/latest academic source with department/supervisor."
+    "status": "RESOLVED",
+    "resolution": "Final CAIE study plan (Sep 2025) is the latest program layout and supersedes both the Bylaw 2023 study-plan table and the 23P course tree: semester = 2.",
+    "resolved_by": "karim (project owner review)",
+    "resolved_at": "2026-12-21",
+    "notes": "Do not auto-resolve. Confirm authoritative/latest academic source with department/supervisor.",
+    "final_value": 2,
+    "authoritative_source_id": "SRC-FINAL_CAIE_STUDY_PLAN_2025_PDF"
   },
   {
     "conflict_id": "CF-2023-003",
@@ -56,11 +60,13 @@
     "source_2_page": 1,
     "value_2": 3,
     "severity": "HIGH",
-    "status": "OPEN",
-    "resolution": null,
-    "resolved_by": null,
-    "resolved_at": null,
-    "notes": "Do not auto-resolve. Confirm authoritative/latest academic source with department/supervisor."
+    "status": "RESOLVED",
+    "resolution": "Final CAIE study plan (Sep 2025) is the latest program layout and supersedes both the Bylaw 2023 study-plan table and the 23P course tree: semester = 3.",
+    "resolved_by": "karim (project owner review)",
+    "resolved_at": "2026-12-21",
+    "notes": "Do not auto-resolve. Confirm authoritative/latest academic source with department/supervisor.",
+    "final_value": 3,
+    "authoritative_source_id": "SRC-FINAL_CAIE_STUDY_PLAN_2025_PDF"
   },
   {
     "conflict_id": "CF-2023-004",
@@ -77,11 +83,13 @@
     "source_2_page": 1,
     "value_2": 4,
     "severity": "HIGH",
-    "status": "OPEN",
-    "resolution": null,
-    "resolved_by": null,
-    "resolved_at": null,
-    "notes": "Do not auto-resolve. Confirm authoritative/latest academic source with department/supervisor."
+    "status": "RESOLVED",
+    "resolution": "Final CAIE study plan (Sep 2025) is the latest program layout and supersedes both the Bylaw 2023 study-plan table and the 23P course tree: semester = 4.",
+    "resolved_by": "karim (project owner review)",
+    "resolved_at": "2026-12-21",
+    "notes": "Do not auto-resolve. Confirm authoritative/latest academic source with department/supervisor.",
+    "final_value": 4,
+    "authoritative_source_id": "SRC-FINAL_CAIE_STUDY_PLAN_2025_PDF"
   },
   {
     "conflict_id": "CF-2023-005",
@@ -98,11 +106,13 @@
     "source_2_page": 1,
     "value_2": 6,
     "severity": "HIGH",
-    "status": "OPEN",
-    "resolution": null,
-    "resolved_by": null,
-    "resolved_at": null,
-    "notes": "Do not auto-resolve. Confirm authoritative/latest academic source with department/supervisor."
+    "status": "RESOLVED",
+    "resolution": "Final CAIE study plan (Sep 2025) is the latest program layout and supersedes both the Bylaw 2023 study-plan table and the 23P course tree: semester = 6.",
+    "resolved_by": "karim (project owner review)",
+    "resolved_at": "2026-12-21",
+    "notes": "Do not auto-resolve. Confirm authoritative/latest academic source with department/supervisor.",
+    "final_value": 6,
+    "authoritative_source_id": "SRC-FINAL_CAIE_STUDY_PLAN_2025_PDF"
   },
   {
     "conflict_id": "CF-2023-006",
@@ -119,11 +129,13 @@
     "source_2_page": 1,
     "value_2": 5,
     "severity": "HIGH",
-    "status": "OPEN",
-    "resolution": null,
-    "resolved_by": null,
-    "resolved_at": null,
-    "notes": "Do not auto-resolve. Confirm authoritative/latest academic source with department/supervisor."
+    "status": "RESOLVED",
+    "resolution": "Final CAIE study plan (Sep 2025) is the latest program layout and supersedes both the Bylaw 2023 study-plan table and the 23P course tree: semester = 6.",
+    "resolved_by": "karim (project owner review)",
+    "resolved_at": "2026-12-21",
+    "notes": "Do not auto-resolve. Confirm authoritative/latest academic source with department/supervisor.",
+    "final_value": 6,
+    "authoritative_source_id": "SRC-FINAL_CAIE_STUDY_PLAN_2025_PDF"
   },
   {
     "conflict_id": "CF-2023-007",
@@ -140,11 +152,13 @@
     "source_2_page": 1,
     "value_2": 7,
     "severity": "HIGH",
-    "status": "OPEN",
-    "resolution": null,
-    "resolved_by": null,
-    "resolved_at": null,
-    "notes": "Do not auto-resolve. Confirm authoritative/latest academic source with department/supervisor."
+    "status": "RESOLVED",
+    "resolution": "Final CAIE study plan (Sep 2025) is the latest program layout and supersedes both the Bylaw 2023 study-plan table and the 23P course tree: semester = 7.",
+    "resolved_by": "karim (project owner review)",
+    "resolved_at": "2026-12-21",
+    "notes": "Do not auto-resolve. Confirm authoritative/latest academic source with department/supervisor.",
+    "final_value": 7,
+    "authoritative_source_id": "SRC-FINAL_CAIE_STUDY_PLAN_2025_PDF"
   },
   {
     "conflict_id": "CF-2023-008",
@@ -161,11 +175,13 @@
     "source_2_page": 1,
     "value_2": "CAIE Graduation Project Survey",
     "severity": "HIGH",
-    "status": "OPEN",
-    "resolution": null,
-    "resolved_by": null,
-    "resolved_at": null,
-    "notes": "Do not auto-resolve. Confirm authoritative/latest academic source with department/supervisor."
+    "status": "RESOLVED",
+    "resolution": "Final CAIE study plan (Sep 2025) is the latest program layout and supersedes both the Bylaw 2023 study-plan table and the 23P course tree: course_name = 'CAIE Graduation Project Studies'.",
+    "resolved_by": "karim (project owner review)",
+    "resolved_at": "2026-12-21",
+    "notes": "Do not auto-resolve. Confirm authoritative/latest academic source with department/supervisor.",
+    "final_value": "CAIE Graduation Project Studies",
+    "authoritative_source_id": "SRC-FINAL_CAIE_STUDY_PLAN_2025_PDF"
   },
   {
     "conflict_id": "CF-2023-009",
@@ -182,11 +198,13 @@
     "source_2_page": 1,
     "value_2": 7,
     "severity": "HIGH",
-    "status": "OPEN",
-    "resolution": null,
-    "resolved_by": null,
-    "resolved_at": null,
-    "notes": "Do not auto-resolve. Confirm authoritative/latest academic source with department/supervisor."
+    "status": "RESOLVED",
+    "resolution": "Final CAIE study plan (Sep 2025) is the latest program layout and supersedes both the Bylaw 2023 study-plan table and the 23P course tree: semester = 7.",
+    "resolved_by": "karim (project owner review)",
+    "resolved_at": "2026-12-21",
+    "notes": "Do not auto-resolve. Confirm authoritative/latest academic source with department/supervisor.",
+    "final_value": 7,
+    "authoritative_source_id": "SRC-FINAL_CAIE_STUDY_PLAN_2025_PDF"
   },
   {
     "conflict_id": "CF-2023-010",
@@ -203,11 +221,13 @@
     "source_2_page": 1,
     "value_2": 8,
     "severity": "HIGH",
-    "status": "OPEN",
-    "resolution": null,
-    "resolved_by": null,
-    "resolved_at": null,
-    "notes": "Do not auto-resolve. Confirm authoritative/latest academic source with department/supervisor."
+    "status": "RESOLVED",
+    "resolution": "Final CAIE study plan (Sep 2025) is the latest program layout and supersedes both the Bylaw 2023 study-plan table and the 23P course tree: semester = 8.",
+    "resolved_by": "karim (project owner review)",
+    "resolved_at": "2026-12-21",
+    "notes": "Do not auto-resolve. Confirm authoritative/latest academic source with department/supervisor.",
+    "final_value": 8,
+    "authoritative_source_id": "SRC-FINAL_CAIE_STUDY_PLAN_2025_PDF"
   },
   {
     "conflict_id": "CF-2023-011",
@@ -224,11 +244,13 @@
     "source_2_page": 1,
     "value_2": 6,
     "severity": "HIGH",
-    "status": "OPEN",
-    "resolution": null,
-    "resolved_by": null,
-    "resolved_at": null,
-    "notes": "Do not auto-resolve. Confirm authoritative/latest academic source with department/supervisor."
+    "status": "RESOLVED",
+    "resolution": "Final CAIE study plan (Sep 2025) is the latest program layout and supersedes both the Bylaw 2023 study-plan table and the 23P course tree: semester = 6.",
+    "resolved_by": "karim (project owner review)",
+    "resolved_at": "2026-12-21",
+    "notes": "Do not auto-resolve. Confirm authoritative/latest academic source with department/supervisor.",
+    "final_value": 6,
+    "authoritative_source_id": "SRC-FINAL_CAIE_STUDY_PLAN_2025_PDF"
   },
   {
     "conflict_id": "CF-2023-012",
@@ -245,11 +267,13 @@
     "source_2_page": 1,
     "value_2": null,
     "severity": "HIGH",
-    "status": "OPEN",
-    "resolution": null,
-    "resolved_by": null,
-    "resolved_at": null,
-    "notes": "Do not auto-resolve. Confirm authoritative/latest academic source with department/supervisor."
+    "status": "RESOLVED",
+    "resolution": "Final CAIE study plan (Sep 2025) is the latest program layout and supersedes both the Bylaw 2023 study-plan table and the 23P course tree: prerequisites = None.",
+    "resolved_by": "karim (project owner review)",
+    "resolved_at": "2026-12-21",
+    "notes": "Do not auto-resolve. Confirm authoritative/latest academic source with department/supervisor.",
+    "final_value": null,
+    "authoritative_source_id": "SRC-FINAL_CAIE_STUDY_PLAN_2025_PDF"
   },
   {
     "conflict_id": "CF-2023-013",
@@ -266,11 +290,13 @@
     "source_2_page": 1,
     "value_2": "CAIE Graduation Project (1)",
     "severity": "HIGH",
-    "status": "OPEN",
-    "resolution": null,
-    "resolved_by": null,
-    "resolved_at": null,
-    "notes": "Do not auto-resolve. Confirm authoritative/latest academic source with department/supervisor."
+    "status": "RESOLVED",
+    "resolution": "Final CAIE study plan (Sep 2025) is the latest program layout and supersedes both the Bylaw 2023 study-plan table and the 23P course tree: course_name = 'CAIE Graduation Project (1)'.",
+    "resolved_by": "karim (project owner review)",
+    "resolved_at": "2026-12-21",
+    "notes": "Do not auto-resolve. Confirm authoritative/latest academic source with department/supervisor.",
+    "final_value": "CAIE Graduation Project (1)",
+    "authoritative_source_id": "SRC-FINAL_CAIE_STUDY_PLAN_2025_PDF"
   },
   {
     "conflict_id": "CF-2023-014",
@@ -287,11 +313,13 @@
     "source_2_page": 1,
     "value_2": "CSE392 or concurrent",
     "severity": "HIGH",
-    "status": "OPEN",
-    "resolution": null,
-    "resolved_by": null,
-    "resolved_at": null,
-    "notes": "Do not auto-resolve. Confirm authoritative/latest academic source with department/supervisor."
+    "status": "RESOLVED",
+    "resolution": "Final CAIE study plan (Sep 2025) is the latest program layout and supersedes both the Bylaw 2023 study-plan table and the 23P course tree: prerequisites = 'CSE392 or concurrent'.",
+    "resolved_by": "karim (project owner review)",
+    "resolved_at": "2026-12-21",
+    "notes": "Do not auto-resolve. Confirm authoritative/latest academic source with department/supervisor.",
+    "final_value": "CSE392 or concurrent",
+    "authoritative_source_id": "SRC-FINAL_CAIE_STUDY_PLAN_2025_PDF"
   },
   {
     "conflict_id": "CF-2023-015",
@@ -308,11 +336,13 @@
     "source_2_page": 1,
     "value_2": "CAIE Graduation Project (2)",
     "severity": "HIGH",
-    "status": "OPEN",
-    "resolution": null,
-    "resolved_by": null,
-    "resolved_at": null,
-    "notes": "Do not auto-resolve. Confirm authoritative/latest academic source with department/supervisor."
+    "status": "RESOLVED",
+    "resolution": "Final CAIE study plan (Sep 2025) is the latest program layout and supersedes both the Bylaw 2023 study-plan table and the 23P course tree: course_name = 'CAIE Graduation Project (2)'.",
+    "resolved_by": "karim (project owner review)",
+    "resolved_at": "2026-12-21",
+    "notes": "Do not auto-resolve. Confirm authoritative/latest academic source with department/supervisor.",
+    "final_value": "CAIE Graduation Project (2)",
+    "authoritative_source_id": "SRC-FINAL_CAIE_STUDY_PLAN_2025_PDF"
   },
   {
     "conflict_id": "CF-2023-016",
@@ -329,11 +359,13 @@
     "source_2_page": 1,
     "value_2": 6,
     "severity": "HIGH",
-    "status": "OPEN",
-    "resolution": null,
-    "resolved_by": null,
-    "resolved_at": null,
-    "notes": "Do not auto-resolve. Confirm authoritative/latest academic source with department/supervisor."
+    "status": "RESOLVED",
+    "resolution": "Final CAIE study plan (Sep 2025) is the latest program layout and supersedes both the Bylaw 2023 study-plan table and the 23P course tree: semester = 5.",
+    "resolved_by": "karim (project owner review)",
+    "resolved_at": "2026-12-21",
+    "notes": "Do not auto-resolve. Confirm authoritative/latest academic source with department/supervisor.",
+    "final_value": 5,
+    "authoritative_source_id": "SRC-FINAL_CAIE_STUDY_PLAN_2025_PDF"
   },
   {
     "conflict_id": "CF-2023-017",
@@ -350,11 +382,13 @@
     "source_2_page": 1,
     "value_2": 3,
     "severity": "HIGH",
-    "status": "OPEN",
-    "resolution": null,
-    "resolved_by": null,
-    "resolved_at": null,
-    "notes": "Do not auto-resolve. Confirm authoritative/latest academic source with department/supervisor."
+    "status": "RESOLVED",
+    "resolution": "Final CAIE study plan (Sep 2025) is the latest program layout and supersedes both the Bylaw 2023 study-plan table and the 23P course tree: semester = 3.",
+    "resolved_by": "karim (project owner review)",
+    "resolved_at": "2026-12-21",
+    "notes": "Do not auto-resolve. Confirm authoritative/latest academic source with department/supervisor.",
+    "final_value": 3,
+    "authoritative_source_id": "SRC-FINAL_CAIE_STUDY_PLAN_2025_PDF"
   },
   {
     "conflict_id": "CF-2023-018",
@@ -371,11 +405,13 @@
     "source_2_page": 84,
     "value_2": "Seven elective slots × 3 CH = 21 CH (also supported by 23P course tree page 1)",
     "severity": "CRITICAL",
-    "status": "BLOCKED",
-    "resolution": null,
-    "resolved_by": null,
-    "resolved_at": null,
-    "notes": "Do not choose 18 or 21 until an academic reviewer resolves the source conflict."
+    "status": "RESOLVED",
+    "resolution": "21 CH: the Final CAIE study plan (Sep 2025) lists seven 3-CH CAIE elective slots in a 144-CH program, matching the Brief p.84 table total; the Brief p.81 text value 18 is superseded.",
+    "resolved_by": "karim (project owner review)",
+    "resolved_at": "2026-12-21",
+    "notes": "Do not choose 18 or 21 until an academic reviewer resolves the source conflict.",
+    "final_value": 21,
+    "authoritative_source_id": "SRC-FINAL_CAIE_STUDY_PLAN_2025_PDF"
   },
   {
     "conflict_id": "CF-2023-019",
@@ -387,16 +423,18 @@
     "source_1_file": "Bylaw 2023.pdf",
     "source_1_page": 607,
     "value_1": "PHM113 AND ... / incomplete after AND",
-    "source_2_id": "SRC-BYLAW_2023_PDF",
-    "source_2_file": "Bylaw 2023.pdf",
-    "source_2_page": 607,
-    "value_2": "Second prerequisite not present in supplied source",
+    "source_2_id": "SRC-PREREQUISITES_DOCX",
+    "source_2_file": "Prerequisites.docx",
+    "source_2_page": null,
+    "value_2": "PHM113",
     "severity": "CRITICAL",
-    "status": "BLOCKED",
-    "resolution": null,
-    "resolved_by": null,
-    "resolved_at": null,
-    "notes": "Must be resolved by corrected official source or academic reviewer; no inference is permitted."
+    "status": "RESOLVED",
+    "resolution": "Bylaw 2023 p.607 truncates the CSE486 prerequisite after \"PHM113 AND\"; the CAIE batch Prerequisites doc lists PHM113 only and the project owner confirmed PHM113 is the only prerequisite.",
+    "resolved_by": "karim (project owner review)",
+    "resolved_at": "2026-12-21",
+    "notes": "Must be resolved by corrected official source or academic reviewer; no inference is permitted.",
+    "final_value": "PHM113",
+    "authoritative_source_id": "SRC-PREREQUISITES_DOCX"
   },
   {
     "conflict_id": "CF-2018-001",
@@ -413,10 +451,17 @@
     "source_2_page": 4,
     "value_2": "Displayed level table leaves exact boundary values 34/68/102/136 CH unclear",
     "severity": "HIGH",
-    "status": "BLOCKED",
-    "resolution": null,
-    "resolved_by": null,
-    "resolved_at": null,
-    "notes": "Confirm inclusive/exclusive boundaries before implementing academic-level computation."
+    "status": "RESOLVED",
+    "resolution": "CESS Bylaw 2018 p.4 text: a student moves up one level whenever 20% of the 170-CH graduation requirement (34 CH) is completed, so the exact values 34/68/102/136 CH open levels 1/2/3/4; the printed table ranges (\"35 CH to less than 68 CH\") omit those exact values.",
+    "resolved_by": "Source check: CESS Bylaw 2018 p.4 rule text",
+    "resolved_at": "2026-12-21",
+    "notes": "Confirm inclusive/exclusive boundaries before implementing academic-level computation.",
+    "final_value": {
+      "level_1_from_ch": 34,
+      "level_2_from_ch": 68,
+      "level_3_from_ch": 102,
+      "level_4_from_ch": 136
+    },
+    "authoritative_source_id": "SRC-CESS_NEW_BYLAW_2018_PDF"
   }
 ]

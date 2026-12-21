@@ -41,6 +41,8 @@ def inspect_eligibility_coverage(
             continue
         if not _scope_may_apply(rule, target_course):
             continue
+        if not _course_list_may_apply(rule, target_course):
+            continue
         reason_codes = [ReasonCode.MISSING_REQUIRED_DATA]
         planning_code = PlanningErrorCode.UNSUPPORTED_RULE
         if rule.approval_status is None:
@@ -118,3 +120,19 @@ def _scope_may_apply(
     return regulation is target_course.regulation and (
         program == target_course.program or rule.program == "ALL_FOE"
     )
+
+
+def _course_list_may_apply(
+    rule: RawAcademicRuleMetadata,
+    target_course: CourseIdentity,
+) -> bool:
+    """A rule that names its courses (comma-separated ``course_codes``) only
+    applies to those courses; a malformed or absent list keeps it global."""
+
+    raw = rule.condition("course_codes")
+    if not isinstance(raw, str):
+        return True
+    codes = {code.strip() for code in raw.split(",") if code.strip()}
+    if not codes:
+        return True
+    return target_course.course_code in codes

@@ -206,6 +206,36 @@
     "notes": "DOCUMENT_ROLE_ASSIGNED_BY_PROJECT; INSTITUTIONAL_PRECEDENCE_NOT_CONFIRMED"
   },
   {
+    "source_id": "SRC-FINAL_CAIE_STUDY_PLAN_2025_PDF",
+    "legacy_source_id": null,
+    "file_name": "Final CAIE study plan.pdf",
+    "document_type": "CAIE Modified Study Plan",
+    "regulations": [
+      2023
+    ],
+    "programs": [
+      "CAIE"
+    ],
+    "effective_year": 2025,
+    "version": "2025-09",
+    "official_status": "COLLECTED_INSTITUTIONAL_SOURCE",
+    "authority_level": "PROGRAM_STRUCTURE",
+    "authority_precedence": "CONFIRMED_BY_PROJECT_OWNER",
+    "relative_path": "raw/documents/Bylaw 2023/Final CAIE study plan.pdf",
+    "original_relative_path": "Bylaw 2023/Final CAIE study plan.pdf",
+    "page_count": 1,
+    "size_bytes": 180405,
+    "sha256": "8f2ed25aa4cd7e62ccaac097b001b39d5e337962ad4c4837793af6fc2691661d",
+    "used_for_structured_data": true,
+    "used_for_rag": false,
+    "rag_ingest_recommended": false,
+    "classification": "STRUCTURED",
+    "project_role": "STRUCTURED_ACADEMIC_SOURCE",
+    "project_priority": 1,
+    "duplicate_or_superseded_by": null,
+    "notes": "Latest CAIE study plan (Sep 2025, from the CAIE 2027 batch drive). Project owner (karim, 2026-12-21) confirmed it supersedes the Bylaw 2023 study-plan table and the 23P course tree for semester layout, course names, hours and listed prerequisites."
+  },
+  {
     "source_id": "SRC-23P_CAIE_COURSE_TREE_PDF",
     "legacy_source_id": null,
     "file_name": "23P - CAIE - course tree.pdf",
@@ -295,16 +325,18 @@
     "source_id": "SRC-PREREQUISITES_DOCX",
     "legacy_source_id": null,
     "file_name": "Prerequisites.docx",
-    "document_type": "Prerequisite Draft List",
+    "document_type": "Elective Prerequisites (student-maintained)",
     "regulations": [
       2023
     ],
-    "programs": [],
+    "programs": [
+      "CAIE"
+    ],
     "effective_year": 2023,
     "version": null,
-    "official_status": "INTERNAL_WORKING_DRAFT_NOT_AUTHORITY",
-    "authority_level": "DRAFT",
-    "authority_precedence": "PENDING_ACADEMIC_CONFIRMATION",
+    "official_status": "STUDENT_MAINTAINED_REFERENCE",
+    "authority_level": "PROGRAM_STRUCTURE",
+    "authority_precedence": "CONFIRMED_BY_PROJECT_OWNER",
     "relative_path": "raw/documents/Bylaw 2023/Prerequisites.docx",
     "original_relative_path": "Bylaw 2023/Prerequisites.docx",
     "page_count": null,
@@ -315,9 +347,9 @@
     "rag_ingest_recommended": false,
     "classification": "STRUCTURED",
     "project_role": "STRUCTURED_ACADEMIC_SOURCE",
-    "project_priority": 2,
+    "project_priority": 1,
     "duplicate_or_superseded_by": null,
-    "notes": "DOCUMENT_ROLE_ASSIGNED_BY_PROJECT; INSTITUTIONAL_PRECEDENCE_NOT_CONFIRMED"
+    "notes": "Export of the student-maintained \"Prerequisites\" Google Doc in the CAIE 2027 batch drive (content identical to the live doc on 2026-12-21). Project owner (karim, 2026-12-21) adopted it for technical-elective prerequisites where the Bylaw 2023 course specification is empty or truncated (CSE389, CSE489, CSE486)."
   },
   {
     "source_id": "SRC-CESS_CAIE_NAF_MODULE_SPECS_PDF",

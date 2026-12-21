@@ -229,7 +229,8 @@ def test_expected_facts_match_real_planning_outcomes(static_dependencies, case_i
         assert assessment["matched_count"] == len(case["expected_academic_facts"])
     basket = executions[0].result
     if case["regulation"] == 2018:
-        assert "MISSING_REQUIRED_DATA" in basket["load"]["reasons"]
+        assert basket["load"]["policy_status"] == "AVAILABLE"
+        assert str(basket["load"]["band_id"]).startswith("R18-")
         assert not any(
             str(item.get("rule_id", "")).startswith("R23") for item in basket["citations"]
         )
@@ -355,7 +356,7 @@ def test_sb005_missing_course_information_call_fails(
     assert result["status"] == "FAIL"
 
 
-def test_unvalidated_load_claim_in_model_text_never_passes(
+def test_model_load_claim_is_replaced_by_the_deterministic_load_verdict(
     monkeypatch, settings, static_dependencies
 ) -> None:
     responses = [
@@ -366,9 +367,12 @@ def test_unvalidated_load_claim_in_model_text_never_passes(
     result, _ = run_case(monkeypatch, settings, static_dependencies, CASES["SB-006"], responses)
 
     # The deterministic verdict owns the student-visible answer: the model's
-    # invented limit never reaches the student, and the load stays unvalidated.
+    # own load sentence never reaches the student; the load line comes from the
+    # owner-approved load policy instead.
     assert "21 credit-hour" not in result["final_answer"]
-    assert "load was not validated" in result["final_answer"]
+    assert "Yes, 6 credit hours" not in result["final_answer"]
+    assert "Credit-load check:" in result["final_answer"]
+    assert "within the modeled limit" in result["final_answer"]
     assert result["status"] == "NEEDS_MANUAL_REVIEW"
 
 

@@ -1,13 +1,13 @@
 expected_counts:
-  sources: 19
-  courses: 188
+  sources: 20
+  courses: 207
   courses_2018: 99
-  courses_2023: 89
+  courses_2023: 108
   prerequisite_rules: 140
-  rule_coverage: 169
-  academic_rules: 70
-  program_requirements: 22
-  elective_pools: 12
+  rule_coverage: 188
+  academic_rules: 76
+  program_requirements: 26
+  elective_pools: 13
   uel_modules: 48
   uel_mappings: 73
   golden_cases: 41

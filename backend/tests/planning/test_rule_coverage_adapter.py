@@ -40,7 +40,9 @@ from app.planning.repositories.adapters.academic_data_types import (
 )
 from app.planning.rules.evaluator import RuleEvaluator
 
-CSE121 = "R23:CAIE:CSE121"  # shipped data: no prerequisite row (UNKNOWN coverage)
+CSE121 = "R23:CAIE:MDP114"  # shipped data: no prerequisite row (UNKNOWN coverage)
+# (CSE121 itself now ships a reviewed COMPLETE_NO_RULES record; MDP114, an ASU elective
+# with no located course specification, is the shipped UNKNOWN example.)
 CSE142 = "R23:CAIE:CSE142"  # shipped data: one complete prerequisite rule
 CSE241 = "R23:CAIE:CSE241"
 SOURCE_ID = "SRC-BYLAW_2023_PDF"
@@ -211,12 +213,12 @@ def test_unknown_coverage_is_explicit_incomplete_with_provenance(
         d for d in lookup.diagnostics if d.source_type == "rule_coverage"
     ]
     assert len(coverage_gaps) == 1
-    assert coverage_gaps[0].record_id == "COV-PRE-R23:CAIE:CSE121"
+    assert coverage_gaps[0].record_id == f"COV-PRE-{CSE121}"
     assert coverage_gaps[0].source_id == SOURCE_ID
     assert "UNKNOWN" in (coverage_gaps[0].detail or "")
 
 
-def test_cse121_regression_still_requires_human_review(
+def test_unknown_coverage_course_still_requires_human_review(
     academic_data_root: Path,
 ) -> None:
     adapter = _load(academic_data_root)
@@ -698,13 +700,27 @@ def test_corequisite_no_rules_without_review_fails_closed(
 # --------------------------------------------------------------------------
 
 
-def test_shipped_coverage_changes_no_existing_rule_set_outcome(
+# CESS Bylaw 2018 pp.5-6 Faculty requirement courses in the CESS study plan.
+R18_PLACEMENT_GATED = frozenset(
+    {"CEP011", "CSE031", "ENG011", "EPM119", "MDP011"}
+)
+
+
+def test_shipped_coverage_changes_only_reviewed_no_rule_courses(
     tmp_path: Path, academic_data_root: Path
 ) -> None:
     with_coverage = _load(academic_data_root)
     without = _load(_package(tmp_path, academic_data_root, None))
+    reviewed_none = {
+        r["course_id"]
+        for r in _shipped(academic_data_root)
+        if r["relation_kind"] == "PREREQUISITE"
+        and r["coverage_status"] == "COMPLETE_NO_RULES"
+    }
 
     compared = 0
+    changed = set()
+    gated = set()
     for regulation, program in (
         (Regulation.R18, Program("CESS")),
         (Regulation.R23, Program("CAIE")),
@@ -714,13 +730,36 @@ def test_shipped_coverage_changes_no_existing_rule_set_outcome(
         ):
             new = with_coverage.get_eligibility_rules(course.identity).value
             old = without.get_eligibility_rules(course.identity).value
+            compared += 1
+            if course.identity.course_id in reviewed_none:
+                # A reviewed, source-cited "no prerequisites" statement is the only
+                # thing that may turn a missing rule set into a complete empty one.
+                if course.identity.course_code in R18_PLACEMENT_GATED:
+                    # Still gated by the CESS 2018 English/Mathematics placement
+                    # prerequisites (R18-016, R18-022): never complete.
+                    assert new.status is RuleSetStatus.INCOMPLETE
+                    assert new.rules == ()
+                    gated.add(course.identity.course_id)
+                    continue
+                assert new.status is RuleSetStatus.COMPLETE
+                assert new.rules == ()
+                assert old.status is not RuleSetStatus.COMPLETE
+                changed.add(course.identity.course_id)
+                continue
             assert (new.status, new.rules, new.reason_codes) == (
                 old.status,
                 old.rules,
                 old.reason_codes,
             ), course.identity.course_id
-            compared += 1
-    assert compared == 169
+    assert compared == 188
+    assert changed | gated == reviewed_none
+    assert gated == {
+        "R18:CESS:CEP011",
+        "R18:CESS:CSE031",
+        "R18:CESS:ENG011",
+        "R18:CESS:EPM119",
+        "R18:CESS:MDP011",
+    }
 
 
 def test_coverage_artifact_changes_dataset_fingerprint_only_when_present(
@@ -763,10 +802,18 @@ def test_shipped_coverage_artifact_satisfies_the_contract(
         r["course_id"] for r in shipped if r["relation_kind"] == "PREREQUISITE"
     } == course_ids
     for record in shipped:
-        # Nothing is ever shipped as reviewed-no-rules or approved without review.
-        assert record["coverage_status"] != "COMPLETE_NO_RULES"
+        # Reviewed-no-rules only with a recorded, source-cited review; never approved.
         assert record["approval_status"] != "APPROVED"
-        assert record["reviewed_by"] is None
+        if record["coverage_status"] == "COMPLETE_NO_RULES":
+            assert record["coverage_basis"] in {
+                "EXPLICIT_NONE_STATEMENT",
+                "ACADEMIC_REVIEW_CONFIRMED_NONE",
+            }
+            assert record["reviewed_by"] and record["reviewed_at"]
+            assert record["source_id"] and record["source_page"]
+            assert record["rule_ids"] == []
+        else:
+            assert record["reviewed_by"] is None
         for rule_id in record["rule_ids"]:
             assert prerequisites[rule_id]["course_id"] == record["course_id"]
         if record["coverage_status"] == "COMPLETE_WITH_RULES":
@@ -787,8 +834,15 @@ def test_shipped_coverage_artifact_satisfies_the_contract(
         for r in shipped
         if r["relation_kind"] == "PREREQUISITE" and r["coverage_status"] == "UNKNOWN"
     }
-    assert unknown == rowless
+    reviewed_none = {
+        r["course_id"]
+        for r in shipped
+        if r["relation_kind"] == "PREREQUISITE"
+        and r["coverage_status"] == "COMPLETE_NO_RULES"
+    }
+    assert unknown == rowless - reviewed_none
     assert CSE121 in unknown
+    assert "R23:CAIE:CSE121" in reviewed_none
 
 
 def test_shipped_coverage_validates_against_json_schema(

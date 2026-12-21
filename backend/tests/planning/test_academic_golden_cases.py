@@ -391,7 +391,7 @@ def test_coverage_summary_matches_case_classifications() -> None:
     cases = COVERAGE["cases"]
     assert sum(item["execution_status"] == "EXECUTED" for item in cases) == 17
     assert sum(item["execution_status"] == "BLOCKED" for item in cases) == 24
-    assert sum(item["assessment"] == "EXPECTATION_CONFLICT" for item in cases) == 10
+    assert sum(item["assessment"] == "EXPECTATION_CONFLICT" for item in cases) == 5
     assert sum(item["assessment"] == "PARTIAL_COMPONENT" for item in cases) == 2
     assert (
         sum(
@@ -400,7 +400,7 @@ def test_coverage_summary_matches_case_classifications() -> None:
         )
         == 3
     )
-    assert sum(item["owner_review_required"] for item in cases) == 14
+    assert sum(item["owner_review_required"] for item in cases) == 6
 
 
 def test_executable_eligibility_is_repeatable(
@@ -449,8 +449,11 @@ def test_golden_case_is_executed_or_explicitly_blocked(
         assert any(
             item.source_id == provenance_source_id for item in course_lookup.provenance
         )
+        rule_source_id = coverage["observed"].get(
+            "rule_provenance_source_id", provenance_source_id
+        )
         assert any(
-            item.source_id == provenance_source_id
+            item.source_id == rule_source_id
             for rule in rule_lookup.value.rules
             for item in ((rule.provenance,) if rule.provenance else ())
         )

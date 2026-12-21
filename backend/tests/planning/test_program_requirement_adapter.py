@@ -17,9 +17,11 @@ from app.planning.domain.requirements import (
     ConcentrationRequirement,
     CourseCountFromPoolRequirement,
     EarnedCreditThresholdRequirement,
+    ElectiveSlotRequirement,
     FieldTrainingRequirement,
     MinimumGPARequirement,
     TotalProgramCreditsRequirement,
+    ZeroCreditCourseRequirement,
 )
 from app.planning.repositories.adapters.academic_data_adapter import (
     JsonAcademicDataAdapter,
@@ -59,8 +61,15 @@ def test_normalized_program_requirements_map_to_typed_definitions(
     assert isinstance(by_id["REQ23-010"].definition, ConcentrationRequirement)
     assert by_id["REQ23-008"].definition is None
     assert by_id["REQ23-009"].definition is None
-    assert by_id["REQ23-008"].approval_status.value == "BLOCKED"
-    assert by_id["REQ23-009"].approval_status.value == "BLOCKED"
+    # 18 vs 21 CH resolved to 21 by the Final CAIE study plan (CF-2023-018).
+    assert by_id["REQ23-008"].approval_status.value == "SOURCE_VERIFIED"
+    assert by_id["REQ23-009"].approval_status.value == "SOURCE_VERIFIED"
+    for slot in ("REQ23-011", "REQ23-012", "REQ23-013"):
+        assert isinstance(by_id[slot].definition, ElectiveSlotRequirement)
+    assert isinstance(by_id["REQ23-014"].definition, ZeroCreditCourseRequirement)
+    assert by_id["REQ23-014"].definition.course == CourseIdentity.parse(  # type: ignore[union-attr]
+        "R23:CAIE:ASUx11"
+    )
 
 
 def test_normalized_elective_pools_remain_scoped_and_lifecycle_aware(
@@ -76,7 +85,7 @@ def test_normalized_elective_pools_remain_scoped_and_lifecycle_aware(
 
     assert technical.pool_type is ElectivePoolType.PROGRAM_TECHNICAL_ELECTIVES
     assert technical.required_course_count == 7
-    assert technical.approval_status.value == "BLOCKED"
+    assert technical.approval_status.value == "SOURCE_VERIFIED"
     assert all(
         course.regulation is Regulation.R23 and course.program == Program("CAIE")
         for course in technical.allowed_courses
@@ -94,7 +103,7 @@ def test_normalized_elective_pools_remain_scoped_and_lifecycle_aware(
     }
 
 
-def test_adapter_does_not_synthesize_absent_101_gate_or_asux11_course(
+def test_adapter_does_not_synthesize_absent_101_gate_and_loads_sourced_asux11(
     academic_data_root: Path,
 ) -> None:
     adapter = _adapter(academic_data_root)
@@ -108,7 +117,10 @@ def test_adapter_does_not_synthesize_absent_101_gate_or_asux11_course(
         and requirement.definition.minimum_earned_credit_hours == 101
         for requirement in requirements
     )
-    assert adapter.get_course(CourseIdentity.parse("R23:CAIE:ASUx11")).value is None
+    # ASUx11 comes from Bylaw 2023 p.41 (Table 11), not from synthesis: 0 CH.
+    asux11 = adapter.get_course(CourseIdentity.parse("R23:CAIE:ASUx11")).value
+    assert asux11 is not None
+    assert asux11.credit_hours == 0
 
 
 def test_real_blocked_requirement_data_cannot_produce_authoritative_audit(

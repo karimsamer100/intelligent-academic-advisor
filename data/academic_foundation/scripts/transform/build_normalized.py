@@ -60,7 +60,12 @@ def build_prereqs(draft, courses, conflicts, src_file):
         conditions=[]
         for r in rels:
             if rtype=='PREREQUISITE':
-                if r.get('prerequisite_course_id'):
+                if r.get('prerequisite_course_id') and r.get('allow_concurrent'):
+                    # "X or concurrent": passed before, or taken in the same term.
+                    conditions.append({'type':'OR','conditions':[
+                        {'type':'COURSE_PASSED','course_id':r['prerequisite_course_id'],'course_code':r.get('prerequisite_code')},
+                        {'type':'CONCURRENT_COURSE','course_id':r['prerequisite_course_id'],'course_code':r.get('prerequisite_code')}]})
+                elif r.get('prerequisite_course_id'):
                     conditions.append({'type':'COURSE_PASSED','course_id':r['prerequisite_course_id'],'course_code':r.get('prerequisite_code')})
                 else:
                     conditions.append({'type':'UNRESOLVED_CONDITION','reason':f"Unresolved prerequisite reference: {r.get('prerequisite_code')}"})
@@ -73,7 +78,8 @@ def build_prereqs(draft, courses, conflicts, src_file):
             elif rtype=='COREQUISITE':
                 conditions.append({'type':'CONCURRENT_COURSE','course_id':clean_none(r.get('prerequisite_course_id')),'course_code':clean_none(r.get('prerequisite_code'))})
         cfids=cconf.get((course['regulation'],course['course_code']),[])
-        if course['regulation']==2023 and course['course_code']=='CSE486':
+        # A source expression that ends in a dangling AND/OR is truncated: keep it fail-closed.
+        if str(course.get('prerequisites_text') or '').rstrip().upper().endswith((' AND',' OR')):
             if not any(x.get('type')=='UNRESOLVED_CONDITION' for x in conditions):
                 conditions.append({'type':'UNRESOLVED_CONDITION','reason':'Supplied official source ends the prerequisite expression after AND; second prerequisite is missing.'})
         root_type='OR' if any(str(r.get('logic','')).upper() in ('ANY','OR') for r in rels) else 'AND'

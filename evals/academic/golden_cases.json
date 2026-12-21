@@ -739,55 +739,49 @@
     "test_id": "GT23-015",
     "regulation": 2023,
     "program": "CAIE",
-    "category": "Data Conflict",
+    "category": "Electives",
     "student_state": {
       "technical_elective_courses": 7
     },
-    "question_or_action": "How many CAIE technical-elective credit hours must I complete: 18 or 21?",
+    "question_or_action": "How many CAIE technical-elective credit hours must I complete?",
     "expected_result": {
-      "result": "REQUIRES_HUMAN_REVIEW",
-      "conflict": [
-        "18 CH stated in concentration text",
-        "21 CH implied by seven 3-CH elective slots"
-      ]
+      "required_credit_hours": 21,
+      "technical_elective_courses": 7
     },
-    "expected_reason": "The supplied Regulation 2023 sources conflict on the CAIE technical-elective credit total.",
+    "expected_reason": "Seven 3-CH CAIE elective slots (Final CAIE study plan, Sep 2025; Brief p.84 total 144 CH).",
     "source_id": "SRC-BYLAW_2023_BRIEF_ICHEP_PDF",
-    "source_file": "Bylaw 2023 Brief-ICHEP.pdf",
-    "source_page": "81 & 84",
-    "expected_human_review": true,
+    "source_file": "Final CAIE study plan.pdf",
+    "source_page": 1,
+    "expected_human_review": false,
     "verification_status": "SOURCE_VERIFIED",
-    "approval_status": "BLOCKED",
+    "approval_status": "SOURCE_VERIFIED",
     "approved_by": null,
     "approved_at": null,
-    "notes": "Do not let the planner auto-resolve this value."
+    "notes": "Was a data conflict (18 vs 21); settled by the final study plan (CF-2023-018)."
   },
   {
     "test_id": "GT23-016",
     "regulation": 2023,
     "program": "CAIE",
-    "category": "Data Conflict",
+    "category": "Prerequisites",
     "student_state": {
       "requested_course": "CSE493"
     },
-    "question_or_action": "Is CSE392 a strict prerequisite for CSE493, or can it be concurrent?",
+    "question_or_action": "Can I take CSE493 together with CSE392?",
     "expected_result": {
-      "result": "REQUIRES_HUMAN_REVIEW",
-      "conflict": [
-        "Bylaw baseline: CSE392 prerequisite",
-        "23P course tree: CSE392 or concurrent"
-      ]
+      "result": "CSE392_PASSED_OR_CONCURRENT",
+      "single_course_check": "REQUIRES_TERM_CONTEXT"
     },
-    "expected_reason": "The supplied 2023 sources disagree on CSE493 prerequisite handling.",
+    "expected_reason": "Final CAIE study plan (Sep 2025): CSE493 prerequisite is \"CSE392 or concurrent\". Without a proposed term the concurrent branch cannot be decided by a single-course check.",
     "source_id": "SRC-BYLAW_2023_PDF",
-    "source_file": "Bylaw 2023.pdf / 23P - CAIE - course tree.pdf",
-    "source_page": "conflict rows",
+    "source_file": "Final CAIE study plan.pdf",
+    "source_page": 1,
     "expected_human_review": true,
     "verification_status": "SOURCE_VERIFIED",
-    "approval_status": "BLOCKED",
+    "approval_status": "SOURCE_VERIFIED",
     "approved_by": null,
     "approved_at": null,
-    "notes": "Existing 2023 Conflicts sheet records this discrepancy.",
+    "notes": "Was a data conflict; settled by the final study plan (CF-2023-014).",
     "additional_source_ids": [
       "SRC-23P_CAIE_COURSE_TREE_PDF"
     ]
@@ -1042,22 +1036,25 @@
     "program": "CAIE",
     "category": "Conflict / Unsupported",
     "student_state": {
+      "completed_courses": [],
       "requested_course": "CSE486"
     },
-    "question_or_action": "What is the complete prerequisite for CSE486?",
+    "question_or_action": "Can I take CSE486 (Big-Data Analytics)?",
     "expected_result": {
-      "requires_human_review": true,
-      "reason": "official source prerequisite is incomplete"
+      "eligible": false,
+      "missing_prerequisites": [
+        "PHM113"
+      ]
     },
-    "expected_reason": "The supplied official source shows an incomplete prerequisite expression and the missing course must not be inferred.",
-    "source_id": "SRC-BYLAW_2023_PDF",
-    "source_file": "Bylaw 2023.pdf",
-    "source_page": 607,
-    "expected_human_review": true,
+    "expected_reason": "CSE486 requires PHM113 only: Bylaw 2023 p.607 truncates the expression after \"PHM113 AND\"; the CAIE batch Prerequisites doc lists PHM113 only and the project owner confirmed it (CF-2023-019).",
+    "source_id": "SRC-PREREQUISITES_DOCX",
+    "source_file": "Prerequisites.docx",
+    "source_page": 1,
+    "expected_human_review": false,
     "verification_status": "SOURCE_VERIFIED",
-    "approval_status": "BLOCKED",
+    "approval_status": "PENDING_ACADEMIC_REVIEW",
     "approved_by": null,
     "approved_at": null,
-    "notes": "Additional source-derived coverage generated from structured academic rules."
+    "notes": "Re-targeted 2026-12-21 after CF-2023-019 was resolved; previously expected human review for the truncated bylaw expression."
   }
 ]

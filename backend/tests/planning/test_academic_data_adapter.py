@@ -16,6 +16,7 @@ from app.planning.domain.expressions import (
     AndExpression,
     CoursePassedExpression,
     CourseConcurrentExpression,
+    OrExpression,
     UnsupportedExpression,
 )
 from app.planning.domain.lifecycle import ApprovalStatus, VerificationStatus
@@ -223,10 +224,10 @@ def test_known_non_course_entities_are_diagnosed_but_do_not_poison_load(
     )
     assert loaded.value.corequisites_loaded is True
     assert loaded.value.corequisite_count == 0
-    assert loaded.value.course_count == 169
+    assert loaded.value.course_count == 188
     asu_lookup = loaded.value.get_course(CourseIdentity.parse("R23:CAIE:ASUx31"))
     assert asu_lookup.value is not None
-    assert asu_lookup.value.approval_status is ApprovalStatus.BLOCKED
+    assert asu_lookup.value.approval_status is ApprovalStatus.SOURCE_VERIFIED
     assert not any(
         diagnostic.code is AcademicDataDiagnosticCode.MALFORMED_IDENTITY
         and diagnostic.record_id == "R23:CAIE:ASUx31"
@@ -251,7 +252,7 @@ def test_cse112_course_and_direct_prerequisite_are_mapped_from_real_data(
 
     assert rule_lookup.value is not None
     assert rule_lookup.value.target_course == target
-    assert rule_lookup.value.status is RuleSetStatus.INCOMPLETE
+    assert rule_lookup.value.status is RuleSetStatus.COMPLETE
     assert len(rule_lookup.value.rules) == 1
     expression = rule_lookup.value.rules[0].expression
     assert isinstance(expression, AndExpression)
@@ -260,22 +261,19 @@ def test_cse112_course_and_direct_prerequisite_are_mapped_from_real_data(
         CoursePassedExpression(CourseIdentity.parse("R18:CESS:CSE131")),
     )
     assert rule_lookup.provenance[0].rule_id == "PRE-R18:CESS:CSE112"
-    assert any(
+    # CSE112 is a specialization course: the faculty-scoped placement rules
+    # (R18-016, R18-022) do not apply to it.
+    assert not any(
         diagnostic.code is AcademicDataDiagnosticCode.ELIGIBILITY_COVERAGE_GAP
         for diagnostic in rule_lookup.diagnostics
     )
-    coverage = next(
-        diagnostic
-        for diagnostic in rule_lookup.diagnostics
-        if diagnostic.code is AcademicDataDiagnosticCode.ELIGIBILITY_COVERAGE_GAP
-        and diagnostic.record_id == "R18-016"
-    )
-    assert ReasonCode.UNAPPROVED_RULE in coverage.reason_codes
 
 
-def test_cse486_preserves_blocked_conflicted_and_unresolved_prerequisite(
+def test_cse486_requires_only_probability_and_statistics_after_owner_resolution(
     academic_data_root: Path,
 ) -> None:
+    # Bylaw 2023 truncates CSE486 after "PHM113 AND"; CF-2023-019 is resolved to
+    # PHM113 only (batch Prerequisites doc, confirmed by the project owner).
     adapter = _load_normalized(academic_data_root)
     target = CourseIdentity.parse("R23:CAIE:CSE486")
 
@@ -283,58 +281,41 @@ def test_cse486_preserves_blocked_conflicted_and_unresolved_prerequisite(
     rule_lookup = adapter.get_eligibility_rules(target)
 
     assert course_lookup.value is not None
-    assert course_lookup.value.approval_status is ApprovalStatus.BLOCKED
-    assert (
-        course_lookup.value.verification_status is VerificationStatus.NEEDS_VERIFICATION
-    )
-    assert any(
+    assert course_lookup.value.approval_status is ApprovalStatus.SOURCE_VERIFIED
+    assert not any(
         diagnostic.code is AcademicDataDiagnosticCode.CONFLICT_PRESENT
-        and "CF-2023-019" in diagnostic.conflict_ids
         for diagnostic in course_lookup.diagnostics
     )
     assert rule_lookup.value is not None
-    assert rule_lookup.value.status is RuleSetStatus.INCOMPLETE
-    assert rule_lookup.value.rules[0].approval_status is ApprovalStatus.BLOCKED
-    assert (
-        rule_lookup.value.rules[0].verification_status
-        is VerificationStatus.NEEDS_VERIFICATION
-    )
+    assert rule_lookup.value.status is RuleSetStatus.COMPLETE
     expression = rule_lookup.value.rules[0].expression
-    assert isinstance(expression, AndExpression)
-    assert isinstance(expression.children[0], CoursePassedExpression)
-    assert isinstance(expression.children[1], UnsupportedExpression)
-    assert expression.children[1].source_type == "UNRESOLVED_CONDITION"
-    assert expression.children[1].reason is not None
-    assert any(
-        diagnostic.code is AcademicDataDiagnosticCode.CONFLICT_PRESENT
-        and "CF-2023-019" in diagnostic.conflict_ids
-        for diagnostic in rule_lookup.diagnostics
-    )
-    assert any(
-        diagnostic.code is AcademicDataDiagnosticCode.UNSUPPORTED_EXPRESSION
-        for diagnostic in rule_lookup.diagnostics
-    )
+    assert isinstance(expression, CoursePassedExpression)
+    assert expression.course == CourseIdentity.parse("R23:CAIE:PHM113")
 
 
-def test_cse493_does_not_synthesize_concurrent_prerequisite_from_review_evidence(
+def test_cse493_allows_cse392_passed_or_concurrent_from_final_study_plan(
     academic_data_root: Path,
 ) -> None:
+    # Final CAIE study plan (Sep 2025): CSE493 prerequisite is "CSE392 or concurrent".
     adapter = _load_normalized(academic_data_root)
 
     target = CourseIdentity.parse("R23:CAIE:CSE493")
+    cse392 = CourseIdentity.parse("R23:CAIE:CSE392")
 
     lookup = adapter.get_eligibility_rules(target)
 
     assert lookup.value is not None
-    assert lookup.value.status is RuleSetStatus.INCOMPLETE
+    assert lookup.value.status is RuleSetStatus.COMPLETE
     assert len(lookup.value.rules) == 1
     expression = lookup.value.rules[0].expression
-    assert isinstance(expression, CoursePassedExpression)
-    assert not isinstance(expression, CourseConcurrentExpression)
-    assert lookup.value.rules[0].approval_status is ApprovalStatus.BLOCKED
-    assert any(
+    assert isinstance(expression, OrExpression)
+    assert isinstance(expression.children[0], CoursePassedExpression)
+    assert isinstance(expression.children[1], CourseConcurrentExpression)
+    assert expression.children[0].course == cse392
+    assert expression.children[1].course == cse392
+    assert lookup.value.rules[0].approval_status is ApprovalStatus.SOURCE_VERIFIED
+    assert not any(
         diagnostic.code is AcademicDataDiagnosticCode.CONFLICT_PRESENT
-        and "CF-2023-014" in diagnostic.conflict_ids
         for diagnostic in lookup.diagnostics
     )
 
@@ -373,16 +354,41 @@ def test_conditional_and_entry_prerequisites_remain_unsupported(
 def test_missing_prerequisite_row_is_incomplete_not_complete_empty(
     academic_data_root: Path,
 ) -> None:
+    # MDP114 (ASU elective pool) has no located course specification.
     adapter = _load_normalized(academic_data_root)
-    lookup = adapter.get_eligibility_rules(CourseIdentity.parse("R18:CESS:CSE111"))
+    lookup = adapter.get_eligibility_rules(CourseIdentity.parse("R23:CAIE:MDP114"))
 
     assert lookup.value is not None
     assert lookup.value.status is RuleSetStatus.INCOMPLETE
     assert lookup.value.rules == ()
     assert ReasonCode.MISSING_REQUIRED_DATA in lookup.value.reason_codes
-    assert any(
+
+
+def test_r18_placement_prerequisites_gate_only_faculty_requirement_courses(
+    academic_data_root: Path,
+) -> None:
+    # CESS Bylaw 2018 p.5: Technical English (ASU011) and Basic Mathematics
+    # (PHM011), exemptible by placement test, gate the Faculty requirement
+    # courses listed on pp.5-6 only; specialization courses are unaffected.
+    adapter = _load_normalized(academic_data_root)
+    faculty = adapter.get_eligibility_rules(CourseIdentity.parse("R18:CESS:MDP011"))
+    specialization = adapter.get_eligibility_rules(
+        CourseIdentity.parse("R18:CESS:CSE111")
+    )
+
+    assert faculty.value is not None
+    assert faculty.value.status is RuleSetStatus.INCOMPLETE
+    assert {
+        diagnostic.record_id
+        for diagnostic in faculty.diagnostics
+        if diagnostic.code is AcademicDataDiagnosticCode.ELIGIBILITY_COVERAGE_GAP
+    } == {"R18-016", "R18-022"}
+    assert specialization.value is not None
+    assert specialization.value.status is RuleSetStatus.COMPLETE
+    assert specialization.value.rules == ()
+    assert not any(
         diagnostic.code is AcademicDataDiagnosticCode.ELIGIBILITY_COVERAGE_GAP
-        for diagnostic in lookup.diagnostics
+        for diagnostic in specialization.diagnostics
     )
 
 
@@ -889,12 +895,12 @@ def test_real_cse112_missing_direct_prerequisite_is_definitively_not_eligible(
 
     assert result.status is EligibilityStatus.NOT_ELIGIBLE
     assert result.eligible is False
-    assert result.requires_human_review is True
+    assert result.requires_human_review is False
     assert result.rule_results[0].outcome is EvaluationOutcome.UNSATISFIED
-    assert ReasonCode.MISSING_REQUIRED_DATA in result.reason_codes
+    assert ReasonCode.MISSING_REQUIRED_DATA not in result.reason_codes
 
 
-def test_real_cse112_satisfied_direct_prerequisite_remains_unresolved_by_coverage_gap(
+def test_real_cse112_satisfied_direct_prerequisite_is_definitively_eligible(
     academic_data_root: Path,
 ) -> None:
     adapter = _load_normalized(academic_data_root)
@@ -916,7 +922,7 @@ def test_real_cse112_satisfied_direct_prerequisite_remains_unresolved_by_coverag
         )
     )
 
-    assert result.status is EligibilityStatus.HUMAN_REVIEW_REQUIRED
-    assert result.eligible is None
+    assert result.status is EligibilityStatus.ELIGIBLE
+    assert result.eligible is True
     assert result.rule_results[0].outcome is EvaluationOutcome.SATISFIED
-    assert result.requires_human_review is True
+    assert result.requires_human_review is False

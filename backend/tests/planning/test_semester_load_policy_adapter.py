@@ -136,20 +136,21 @@ def academic_data(academic_data_root: Path) -> JsonAcademicDataAdapter:
 # --- fail closed --------------------------------------------------------------
 
 
-def test_tracked_r23_load_rules_are_unapproved_so_the_policy_fails_closed(
+def test_tracked_r23_load_rules_are_owner_approved_and_resolve_three_gpa_bands(
     academic_data: JsonAcademicDataAdapter,
 ) -> None:
     resolution = SemesterLoadPolicyAdapter(academic_data).resolve(
         regulation=R23, program=CAIE
     )
 
-    assert resolution.status is LoadPolicyStatus.UNAVAILABLE
+    assert resolution.status is LoadPolicyStatus.AVAILABLE
     assert resolution.rule_ids == ("R23-006", "R23-007", "R23-008")
-    assert ReasonCode.UNAPPROVED_RULE in resolution.reason_codes
-    assert ReasonCode.LOAD_POLICY_UNRESOLVED in resolution.reason_codes
-    assert resolution.policy.main_bands == ()
-    assert resolution.policy.summer_bands == ()
-    assert resolution.policy.band_for(TermType.MAIN, 3.5) is None
+    band = resolution.policy.band_for(TermType.MAIN, 3.5)
+    assert band is not None
+    assert (band.max_credit_hours, band.max_course_count) == (21, 8)
+    low = resolution.policy.band_for(TermType.MAIN, 1.5)
+    assert low is not None
+    assert (low.max_credit_hours, low.max_course_count) == (14, 5)
     assert {citation.rule_id for citation in resolution.citations} == {
         "R23-006",
         "R23-007",
@@ -158,7 +159,7 @@ def test_tracked_r23_load_rules_are_unapproved_so_the_policy_fails_closed(
     assert all(citation.source_page == 12 for citation in resolution.citations)
 
 
-def test_loader_retains_load_rule_values_without_upgrading_their_status(
+def test_loader_retains_load_rule_values_and_owner_approval(
     academic_data: JsonAcademicDataAdapter,
 ) -> None:
     rules = {
@@ -173,22 +174,28 @@ def test_loader_retains_load_rule_values_without_upgrading_their_status(
     assert main_high.result_value("max_credit_hours") == 21
     assert main_high.result_value("max_courses") == 8
     assert main_high.condition("gpa_min") == 3.0
-    assert main_high.approval_status == "SOURCE_VERIFIED"
-    assert main_high.planner_usable is False
+    assert main_high.approval_status == "APPROVED"
+    assert main_high.planner_usable is True
 
 
-def test_r18_has_no_load_rules_and_fails_closed(
+def test_r18_owner_adopted_load_rules_mirror_r23_without_citing_r23(
     academic_data: JsonAcademicDataAdapter,
 ) -> None:
+    # No 2018 document states a load; the project owner adopted the FoE 2023
+    # limits for CESS (R18-023..027) and approved them for planning use.
     resolution = SemesterLoadPolicyAdapter(academic_data).resolve(
         regulation=Regulation.R18, program=Program("CESS")
     )
 
-    assert resolution.status is LoadPolicyStatus.UNAVAILABLE
-    assert resolution.rule_ids == ()
-    assert resolution.citations == ()
-    assert ReasonCode.MISSING_REQUIRED_DATA in resolution.reason_codes
+    assert resolution.status is LoadPolicyStatus.AVAILABLE
+    assert resolution.rule_ids == ("R18-023", "R18-024", "R18-025")
+    band = resolution.policy.band_for(TermType.MAIN, 2.5)
+    assert band is not None
+    assert (band.max_credit_hours, band.max_course_count) == (18, 7)
     assert resolution.policy.regulation is Regulation.R18
+    assert not any(
+        citation.rule_id.startswith("R23") for citation in resolution.citations
+    )
 
 
 @pytest.mark.parametrize(
