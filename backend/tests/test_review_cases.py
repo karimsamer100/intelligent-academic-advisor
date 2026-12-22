@@ -17,6 +17,7 @@ from app.repositories.review_case_store import (
 )
 from app.services.review_case_service import _read_digest
 from tests.test_chat_api import Harness, _tool_turn
+from tests.test_sis_import import expected_standing
 
 ROOT = Path(__file__).resolve().parents[2]
 SAMPLE = (Path(__file__).parent / "fixtures" / "sis_export_sample.txt").read_text(encoding="utf-8")
@@ -115,8 +116,9 @@ def test_snapshot_uses_the_import_when_there_is_one(demo: Harness) -> None:
     assert snap["university_id"] == "99P0001"
     assert snap["gpa"] == 2.95 and snap["level"] == "Sophomore"
     # GPA 2.95 is above the bylaw's academic-warning line (R23-035: < 2.0).
-    assert snap["academic_standing"] == "GOOD" and snap["credits_in_progress"] is None
-    assert snap["standing_reason"]["rule_id"] == "R23-035"
+    assert snap["academic_standing"] == expected_standing("GOOD") and snap["credits_in_progress"] is None
+    if snap["academic_standing"] is not None:
+        assert snap["standing_reason"]["rule_id"] == "R23-035"
     assert snap["regulation"] == "R23"
 
 
@@ -211,6 +213,7 @@ def test_no_route_returns_the_full_chat(demo: Harness) -> None:
         "case_id", "status", "created_at", "opened_at", "reviewed_at", "student", "issue",
         "review_reasons", "assistant_answer", "answer_language", "results", "citations",
         "student_note", "advisor_reply", "advisor_replies", "private_note",
+        "kind", "receipt", "plan",
     }
 
 
@@ -351,7 +354,7 @@ def test_advisor_students_and_student_detail(one_case) -> None:
     ]
     assert set(students[0]) >= {"university_id", "display_name", "gpa", "credits_completed", "open_cases"}
     detail = demo.client.get(f"{ADV_STUDENTS}/DEMO-STUDENT-001", headers=adv).json()
-    assert set(detail) == {"student", "cases"}
+    assert set(detail) == {"student", "cases", "courses"}
     assert [c["case_id"] for c in detail["cases"]] == [case["case_id"]]
     assert detail["student"]["open_cases"] == 1
     demo.client.post(f"{ADV_CASES}/{case['case_id']}/reviewed", json={"reviewed": True}, headers=adv)
@@ -435,9 +438,10 @@ def test_store_contract(make) -> None:
     assert {r.case_id for r in store.list_for_student("S1")} == {"c1", "c3"}
     assert {r.case_id for r in store.list_for_students(frozenset({"S2"}))} == {"c2"}
     assert store.list_for_students(frozenset()) == []
-    saved = replace(store.get("c1"), status="IN_REVIEW", private_note="n",
-                    advisor_reply={"text": "t", "sent_at": "x", "advisor_name": "d"})
-    store.save(saved)
+    store.change("c1", lambda r: replace(r, private_note="n"))
+    store.change("c1", lambda r: replace(r, status="IN_REVIEW", issue="changed",
+                                         advisor_reply={"text": "t", "sent_at": "x", "advisor_name": "d"}))
+    assert store.change("missing", lambda r: r) is None
     got = store.get("c1")
     assert (got.status, got.private_note, got.advisor_reply["text"]) == ("IN_REVIEW", "n", "t")
     assert got.issue == "q" and got.citations == [{"source_id": "X"}]  # copy fields never change
@@ -465,11 +469,13 @@ def test_migrations_0005_0006_up_down_and_models_match() -> None:
     assert (mig.revision, mig.down_revision) == ("0005", "0004")
     mig6 = _load_migration("*0006*.py")
     assert (mig6.revision, mig6.down_revision) == ("0006", "0005")
+    mig7 = _load_migration("*0007*.py")
     engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
     with engine.begin() as conn:
         with Operations.context(MigrationContext.configure(conn)):
             mig.upgrade()
             mig6.upgrade()
+            mig7.upgrade()
         assert "review_cases" in inspect(conn).get_table_names()
         diff = compare_metadata(MigrationContext.configure(conn), Base.metadata)
         assert [d for d in diff if "review_cases" in repr(d)] == []
@@ -479,17 +485,20 @@ def test_migrations_0005_0006_up_down_and_models_match() -> None:
             "reviewed_at", "snapshot", "issue", "assistant_answer", "answer_language",
             "review_reasons", "results", "citations", "student_note", "advisor_reply",
             "advisor_replies", "private_note", "source_session_id", "source_turn_index",
+            "kind", "receipt", "plan",
         }
         assert not cols["status"]["nullable"] and cols["advisor_reply"]["nullable"]
         assert not cols["advisor_replies"]["nullable"]
         with Operations.context(MigrationContext.configure(conn)):
+            mig7.downgrade()
+            assert "kind" not in {c["name"] for c in inspect(conn).get_columns("review_cases")}
             mig6.downgrade()
             assert "advisor_replies" not in {c["name"] for c in inspect(conn).get_columns("review_cases")}
             mig.downgrade()
         assert "review_cases" not in inspect(conn).get_table_names()
 
 
-def test_alembic_head_is_0006_and_single() -> None:
+def test_alembic_head_is_0007_and_single() -> None:
     versions = Path(__file__).resolve().parents[1] / "alembic" / "versions"
     revs: dict[str, str | None] = {}
     for path in versions.glob("*.py"):
@@ -497,4 +506,59 @@ def test_alembic_head_is_0006_and_single() -> None:
         rev = re.search(r'^revision[^=]*=\s*"(\w+)"', text, re.M).group(1)
         down = re.search(r'^down_revision[^=]*=\s*(?:"(\w+)"|None)', text, re.M).group(1)
         revs[rev] = down
-    assert set(revs) - {d for d in revs.values() if d} == {"0006"} and revs["0006"] == "0005"
+    assert set(revs) - {d for d in revs.values() if d} == {"0007"} and revs["0007"] == "0006"
+
+
+# ------------------------------------------------- batch A (GPT audit F13, F07)
+def test_case_is_refused_when_the_student_has_no_advisor(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """A case nobody's queue would show is never stored (audit F13)."""
+
+    import json
+
+    accounts = json.loads((ROOT / "data" / "students" / "demo_accounts.json").read_text(encoding="utf-8"))
+    for advisor in accounts["advisors"]:
+        advisor["assigned_student_ids"] = [
+            s for s in advisor["assigned_student_ids"] if s != "DEMO-STUDENT-001"
+        ]
+    path = tmp_path / "accounts.json"
+    path.write_text(json.dumps(accounts), encoding="utf-8")
+    h = Harness(
+        monkeypatch, auth_mode="demo", auth_secret=SECRET, dev_student_id=None,
+        student_data_path=STUDENTS_JSON, demo_accounts_path=path,
+    )
+    s1 = auth(h, "student", "99P0001")
+    r = flag(h, s1, chat_turn(h, s1, "Can I take CSE221?"))
+    assert r.status_code == 409
+    assert r.json()["error"]["code"] == "NO_ADVISOR_ASSIGNED"
+    assert h.client.get(MINE, headers=s1).json() == []
+
+
+def test_raw_document_search_is_advisor_only_when_auth_is_on(demo: Harness) -> None:
+    """POST /rag/search takes caller-chosen scope, so students and anonymous
+    callers are refused (audit F07); advisors reach the retriever."""
+
+    from app.schemas.rag import RAGResult
+    from app.services.rag_service import RAGService
+
+    class Stub:
+        def search(self, request):
+            return [RAGResult(chunk_id="CHK-0", text="t", score=0.9, source_id="SRC-001")]
+
+    demo.app.dependency_overrides[api_deps.get_rag_service] = lambda: RAGService(retriever=Stub())
+    body = {"query": "withdrawal", "regulation": 23, "program": "CAIE"}
+    anon = demo.client.post("/api/v1/rag/search", json=body)
+    assert anon.status_code == 401
+    student = demo.client.post("/api/v1/rag/search", json=body, headers=auth(demo, "student", "99P0001"))
+    assert student.status_code == 403
+    advisor = demo.client.post("/api/v1/rag/search", json=body, headers=auth(demo, "advisor", "ST-0217"))
+    assert advisor.status_code == 200 and advisor.json()["results"][0]["chunk_id"] == "CHK-0"
+
+
+def test_raw_document_search_is_closed_outside_development_without_auth(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    h = Harness(monkeypatch, app_env="production", auth_mode="off", dev_student_id=None)
+    r = h.client.post("/api/v1/rag/search", json={"query": "withdrawal"})
+    assert r.status_code == 401

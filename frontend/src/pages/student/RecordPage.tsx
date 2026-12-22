@@ -119,7 +119,7 @@ export function RecordPage() {
             {tm.courses.map((c) => (
               <div key={c.code} className="r-row">
                 <span className="c" dir="ltr">{c.code}</span>
-                <span className="nm" dir="auto">{locale === 'ar' ? latinDigits(c.name_ar) : c.name_en}</span>
+                <span className="nm" dir="auto">{locale === 'ar' && c.name_ar?.trim() ? latinDigits(c.name_ar) : c.name_en || c.code}</span>
                 <span className="e">{latinDigits(fmtNumber(c.credits))}</span>
                 <span className="g" style={{ color: GRADE_COLOR[c.status] }}>
                   {c.grade ?? <StatusChip status={c.status} />}
@@ -130,7 +130,12 @@ export function RecordPage() {
           </section>
         );
       })}
-      <p className="k-guide">{t('rec.foot')}</p>
+      {extras?.credits_check && !extras.credits_check.matches && (
+        <p className="k-small" style={{ margin: 0, color: '#7F4A00' }}>
+          {t('imp.hoursDiff', { sis: fmtNumber(extras.credits_check.sis_hours), n: fmtNumber(extras.credits_check.counted_hours) })}
+        </p>
+      )}
+      <p className="k-guide">{t('imp.unverified')} {t('rec.foot')}</p>
     </Screen>
   );
 }

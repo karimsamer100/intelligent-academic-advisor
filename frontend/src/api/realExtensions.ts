@@ -5,17 +5,22 @@
 import { request, setToken } from './client';
 import type {
   AdvisorCaseDetail,
+  AdvisorStudentDetail,
   AdvisorStudentItem,
+  AskAdvisorRequest,
   AuthAccount,
   CourseHistoryTerm,
   CreateReviewCaseRequest,
+  CurrentCourses,
   ImportPreview,
   PlanCheckResult,
   DegreeProgress,
   AssignedAdvisor,
   PlanOptions,
   ReviewCase,
+  SavedPlan,
   SignInRequest,
+  SourceText,
   StudentProfileExtras,
 } from './extensions';
 
@@ -77,6 +82,16 @@ export const realExtensions = {
   confirmImport: (text: string) => request<void>('/student/record/confirm', { method: 'POST', body: { text } }),
 
   getPlanOptions: () => request<PlanOptions>('/student/plan/options'),
+  getCurrentCourses: () => request<CurrentCourses>('/student/current-courses'),
+  setCurrentCourses: (courseCodes: string[]) =>
+    request<CurrentCourses>('/student/current-courses', { method: 'PUT', body: { course_codes: courseCodes } }),
+  getSavedPlan: () => request<SavedPlan>('/student/plan'),
+  savePlan: (courseCodes: string[]) => request<SavedPlan>('/student/plan', { method: 'PUT', body: { course_codes: courseCodes } }),
+  getSourceText: (ref: Record<string, string | number | null | undefined>) => {
+    const q = new URLSearchParams();
+    for (const [k, v] of Object.entries(ref)) if (v !== null && v !== undefined && v !== '') q.set(k, String(v));
+    return request<SourceText>(`/sources/text?${q}`);
+  },
   getDegreeProgress: () => request<DegreeProgress>('/student/degree-progress'),
   getAssignedAdvisor: () => request<AssignedAdvisor>('/student/advisor'),
   checkPlan: (courseCodes: string[]) =>
@@ -86,6 +101,7 @@ export const realExtensions = {
     const body: CreateReviewCaseRequest = { session_id: req.session_id, turn_index: req.turn_index, student_note: req.student_note };
     return request<ReviewCase>('/cases', { method: 'POST', body });
   },
+  askAdvisor: (req: AskAdvisorRequest) => request<ReviewCase>('/cases/question', { method: 'POST', body: req }),
   listMyReviewCases: () => request<ReviewCase[]>('/cases/mine'),
 
   listAdvisorCases: () => request<AdvisorCaseDetail[]>('/advisor/cases'),
@@ -98,5 +114,5 @@ export const realExtensions = {
     request<void>(`/advisor/cases/${enc(caseId)}/note`, { method: 'PUT', body: { note } }),
   listAdvisorStudents: () => request<AdvisorStudentItem[]>('/advisor/students'),
   getAdvisorStudent: (studentId: string) =>
-    request<{ student: AdvisorStudentItem; cases: AdvisorCaseDetail[] }>(`/advisor/students/${enc(studentId)}`),
+    request<AdvisorStudentDetail>(`/advisor/students/${enc(studentId)}`),
 };

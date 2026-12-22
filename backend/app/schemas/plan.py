@@ -17,6 +17,12 @@ class PlanCourse(BaseModel):
     requires_human_review: bool
     # Course codes still missing (prerequisites not passed), if any.
     missing: list[str]
+    # CONDITIONAL only: courses being taken now that must be passed first.
+    if_passed: list[str] = []
+    # Why, as codes (e.g. PREREQUISITE_NOT_MET, MISSING_REQUIRED_DATA).
+    reasons: list[str] = []
+    # Later courses that need this one passed first (options only).
+    opens: list[str] = []
 
 
 class PlanOptionsResponse(BaseModel):
@@ -31,6 +37,11 @@ class PlanOptionsResponse(BaseModel):
 class PlanCheckRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     course_codes: list[str] = Field(min_length=1, max_length=8)
+
+
+class SavedPlan(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    course_codes: list[str] = Field(max_length=8)
 
 
 class PlanCheckResponse(BaseModel):

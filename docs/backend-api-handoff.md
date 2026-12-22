@@ -97,7 +97,7 @@ Existing `/chat`, `/chat/sessions*` and `/student/summary` use the token identit
 ### Review cases: student side (role=student)
 | Method | Path | Request | Response / errors |
 |---|---|---|---|
-| POST | `/cases` | `{session_id, turn_index, student_note?}` (note ≤1000) | 201 `ReviewCase`. 404 if the session or turn is not yours or has expired, 409 `REVIEW_CASE_ALREADY_EXISTS`, 422 on any extra field |
+| POST | `/cases` | `{session_id, turn_index, student_note?}` (note ≤1000) | 201 `ReviewCase`. 404 if the session or turn is not yours or has expired, 409 `REVIEW_CASE_ALREADY_EXISTS`, 409 `NO_ADVISOR_ASSIGNED` when no advisor is assigned to the student (no case is stored), 422 on any extra field |
 | GET | `/cases/mine` | | `ReviewCase[]`, newest first, never `private_note` |
 
 ### Advisor workspace (role=advisor, demo mode only; `AUTH_MODE=off` -> 404 `AUTH_DISABLED`)
@@ -129,6 +129,8 @@ Unassigned students and cases return the same 404 as missing ones. No route retu
 
 ## 6. Known limits
 
+- `POST /rag/search` (raw document search with caller-chosen scope) is a staff tool: with `AUTH_MODE=demo` only advisors may call it (401 without a token, 403 for students); with `AUTH_MODE=off` it is open only when `APP_ENV` is development/test. Students search documents through chat, scoped by their own record.
+
 - `ASUx11`, `ASUx12` and `ASUx48` are not in the academic course data yet. A paste containing them gets `UNKNOWN_CODE` and the import is `PARTIAL`. The planning engine then treats pass status as unknown (summary shows no passed courses, `requires_human_review: true`). This is being fixed in the academic data task. 99P0002/99P0003 are COMPLETE and work end to end.
 - Migrations 0001 to 0006 run up, down and up on real PostgreSQL + pgvector in CI (`.github/workflows/ci.yml`), with the full backend suite and evals.
 - No push notification when an advisor replies: poll `GET /cases/mine`.
@@ -149,3 +151,33 @@ Unassigned students and cases return the same 404 as missing ones. No route retu
 - [x] Apply the section 5 contract changes (the types stay in `extensions.ts`, served by `realExtensions.ts` or the mock).
 - [x] Happy path end to end on real Postgres: 99P0004 import, flag a stored answer, ST-0342 replies, adds a private note and marks reviewed, the student sees the reply and not the note.
 - [ ] The same path starting from a live Gemini chat answer (needs an LLM; run on a laptop with `GEMINI_API_KEY`, synthetic students only).
+
+## Added 2026-12-22 (Batch B)
+
+- `GET /student/current-courses` and `PUT /student/current-courses` `{ "course_codes": ["CSE142"] }`: what the student
+  says they are taking now (the SIS paste has no such list). `422 CURRENT_COURSES_INVALID` for an unknown, repeated or
+  already passed course; `404` without an import. A re-import keeps the list, minus the courses now passed.
+- `/student/plan/*` courses have `if_passed` (with status `CONDITIONAL`) and `reasons`.
+- `/student/degree-progress` has a `university_electives` group and course status `in_progress`. It and
+  `/student/summary` use the same calculation (`app/planning/audit/degree_groups.py`).
+- `/student/record/preview` has `credits_check` and `rows[].blocks_answers`; `/student/profile` has `credits_check`.
+- `academic_standing` and the required training weeks appear only when their bylaw rule is `APPROVED` in the data.
+
+## Added 2026-12-22 (Batches C, D and ideas)
+
+Run `alembic upgrade head` (migration `0007`).
+
+- `POST /chat` accepts `request_id` (UUID). The same id again returns the first answer (in-process memory, one API
+  worker); a failed turn is tried again. `ADVISOR_TURN_TIMEOUT_SECONDS` defaults to 50, under the 60 s web timeout.
+- `GET /chat/sessions/{id}` turns have `verdicts`, `language`, `grounding_status` and `receipt`
+  `{answered_at, record_date, data_version}`. Turns stored earlier have no verdicts.
+- `GET /sources/text?rule_id=|chunk_id=&source_id=&page=`: stored text of a citation; `text` is null when not stored.
+- With `LLM_PROVIDER=gemini`, `/chat` answers `403 CHAT_NOT_AVAILABLE` unless the student is synthetic (imported
+  university code starts with `99P`, or no import and a `DEV-`/`DEMO-` id).
+- Withdrawal, dismissal, failing, graduation, attendance, fees and similar questions show the quoted official text,
+  never the generated summary (`rag_summary.fallback_reason = IMPORTANT_TOPIC_QUOTED`).
+- `POST /cases/question` `{question, include_plan}`: straight to the advisor. `409` codes: `NO_ADVISOR_ASSIGNED`,
+  `OPEN_QUESTION_LIMIT` (5 waiting), `PLAN_NOT_SAVED`. Cases have `kind`, `receipt` and `plan`.
+- `GET`/`PUT /student/plan` `{course_codes}`: the saved draft plan.
+- `GET /advisor/students/{id}` has `courses` (terms, grades, current courses), null before an import.
+- `/student/plan/options` courses have `opens` (later courses that need this one); verdicts have `courses_to_pass`.

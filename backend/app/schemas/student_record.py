@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 ImportIssue = Literal[
     "UNKNOWN_CODE",
@@ -39,6 +39,34 @@ class ImportPreviewRow(BaseModel):
     issue: ImportIssue | None
     severity: Literal["info", "warning", "error"] | None = None
     attempts_count: int = 0
+    # True when this row makes the rest of the history uncertain.
+    blocks_answers: bool = False
+
+
+class CreditsCheck(BaseModel):
+    """SIS cumulative hours against the hours of the passed courses we read."""
+
+    sis_hours: int | float
+    counted_hours: int | float
+    matches: bool
+
+
+class CurrentCoursesRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    course_codes: list[str] = Field(max_length=10)
+
+
+class CurrentCourse(BaseModel):
+    code: str
+    name: str | None
+    credits: int | float | None
+
+
+class CurrentCourses(BaseModel):
+    """What the student says they are taking this term (the SIS paste has no such list)."""
+
+    courses: list[CurrentCourse]
 
 
 class ImportPlan(BaseModel):
@@ -74,6 +102,7 @@ class ImportPreview(BaseModel):
     terms_found: int
     issues_count: int
     history_coverage: Literal["COMPLETE", "PARTIAL"]
+    credits_check: CreditsCheck | None = None
     profile: ImportProfile
     terms: list[ImportTerm]
 
@@ -103,6 +132,7 @@ class StudentProfileExtras(BaseModel):
     academic_standing: Literal["NEW", "GOOD", "WARNING", "PROBATION"] | None
     standing_reason: StandingReason | None = None
     credits_in_progress: int | float | None
+    credits_check: CreditsCheck | None = None
     field_training: FieldTrainingProgress
 
 
@@ -134,12 +164,12 @@ class DegreeCourse(BaseModel):
     code: str
     name: str
     credits: int | float | None
-    status: Literal["passed", "not_taken"]
+    status: Literal["passed", "in_progress", "not_taken"]
     grade: str | None
 
 
 class DegreeGroup(BaseModel):
-    id: Literal["required", "technical_electives", "other"]
+    id: Literal["required", "university_electives", "technical_electives", "other"]
     unit: Literal["credits", "courses"]
     required: int | float | None
     earned: int | float

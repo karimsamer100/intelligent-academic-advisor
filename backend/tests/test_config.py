@@ -92,7 +92,7 @@ def test_defaults_are_sensible():
     assert settings.llm_model == "qwen3.5:9b-q4_K_M"
     assert settings.llm_timeout_seconds == pytest.approx(60.0)
     assert settings.llm_num_ctx == 8192
-    assert settings.advisor_turn_timeout_seconds is None
+    assert settings.advisor_turn_timeout_seconds == 50.0  # under the 60 s web client
     assert settings.advisor_tool_selection_max_tokens is None
     assert settings.advisor_repair_max_tokens is None
     assert settings.advisor_final_max_tokens is None

@@ -57,6 +57,7 @@ from app.orchestration.doc_summary import (
     SummaryFailure,
     ValidatedSummary,
     build_summary_user_message,
+    is_important_topic,
     parse_and_validate_summary,
 )
 from app.orchestration.document_evidence import select_document_excerpts
@@ -1115,6 +1116,8 @@ class AdvisorOrchestrator:
                     else "NEEDS_MORE_TOOLS_BUDGET_EXHAUSTED"
                 )
                 raise SummaryFailure(reason)
+            if not summary.insufficient and is_important_topic(_user_question(messages) or ""):
+                raise SummaryFailure("IMPORTANT_TOPIC_QUOTED")
             metadata = RagSummaryMetadata(
                 mode="on",
                 status="SERVED",

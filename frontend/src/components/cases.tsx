@@ -1,6 +1,7 @@
 import { useNavigate } from 'react-router-dom';
-import { type ChatLanguage, type RenderedCitation, type RenderedVerdict } from '../api';
+import { type ChatLanguage, type RenderedVerdict } from '../api';
 import { useI18n } from '../i18n/I18nProvider';
+import type { CitationRef } from '../lib/answer';
 import { messageLocale } from './chat';
 import { Icon } from './ui';
 
@@ -13,7 +14,7 @@ export interface AskAdvisorState {
   answer: string;
   language: ChatLanguage | null;
   verdicts: RenderedVerdict[];
-  citations: Array<Pick<RenderedCitation, 'source_id' | 'page'>>;
+  citations: CitationRef[];
 }
 
 /**
@@ -37,7 +38,7 @@ export function AskAdvisorReview({
   answer: string;
   language: ChatLanguage | null;
   verdicts?: RenderedVerdict[];
-  citations: Array<Pick<RenderedCitation, 'source_id' | 'page'>>;
+  citations: CitationRef[];
 }) {
   const { tIn, locale } = useI18n();
   const navigate = useNavigate();

@@ -5,7 +5,7 @@
  * Real mode calls the backend (./realExtensions.ts); mock mode serves the same
  * shapes from ./mock/extensions.ts.
  */
-import type { ChatLanguage, RenderedCitation, RenderedVerdictKind } from './types';
+import type { AnswerReceipt, ChatLanguage, RenderedCitation, RenderedVerdictKind } from './types';
 
 // ------------------------------------------------------------- sign-in / roles
 // POST /auth/sign-in returns a bearer token (AUTH_MODE=demo on the backend).
@@ -50,6 +50,18 @@ export interface StandingReason {
   term: string;
 }
 
+/** SIS cumulative hours against the hours of the passed courses the server read. */
+export interface CreditsCheck {
+  sis_hours: number;
+  counted_hours: number;
+  matches: boolean;
+}
+
+/** GET/PUT /student/current-courses: what the student says they are taking now. */
+export interface CurrentCourses {
+  courses: Array<{ code: string; name: string | null; credits: number | null }>;
+}
+
 export interface StudentProfileExtras {
   display_name: string;
   first_name: string;
@@ -60,6 +72,7 @@ export interface StudentProfileExtras {
   academic_standing: AcademicStanding | null;
   standing_reason?: StandingReason | null;
   credits_in_progress: number | null;
+  credits_check?: CreditsCheck | null;
   field_training: FieldTrainingProgress;
 }
 
@@ -70,12 +83,12 @@ export interface DegreeProgressCourse {
   code: string;
   name: string;
   credits: number | null;
-  status: 'passed' | 'not_taken';
+  status: 'passed' | 'in_progress' | 'not_taken';
   grade: string | null;
 }
 
 export interface DegreeProgressGroup {
-  id: 'required' | 'technical_electives' | 'other';
+  id: 'required' | 'university_electives' | 'technical_electives' | 'other';
   unit: 'credits' | 'courses';
   required: number | null;
   earned: number;
@@ -146,6 +159,8 @@ export interface ImportPreviewRow {
   issue: ImportIssue | null;
   severity?: 'info' | 'warning' | 'error' | null;
   attempts_count?: number;
+  /** True when this row makes the rest of the history uncertain. */
+  blocks_answers?: boolean;
 }
 
 export interface ImportProfile {
@@ -175,6 +190,7 @@ export interface ImportPreview {
   /** Rows with an issue, not counting info-only MISSING_GRADE. */
   issues_count: number;
   history_coverage: 'COMPLETE' | 'PARTIAL';
+  credits_check?: CreditsCheck | null;
   profile: ImportProfile;
   terms: ImportTerm[];
 }
@@ -228,6 +244,40 @@ export interface ReviewCase {
   advisor_reply: AdvisorReply | null;
   /** Every advisor reply, oldest first. Older servers may omit it. */
   advisor_replies?: AdvisorReply[];
+  /** QUESTION: written straight to the advisor, so assistant_answer is empty. */
+  kind?: 'ANSWER' | 'QUESTION';
+  receipt?: AnswerReceipt | null;
+  plan?: CasePlan | null;
+}
+
+/** The student's saved plan as the server checked it when it was sent. */
+export interface CasePlan {
+  checked_at: string;
+  status: string;
+  total_credit_hours: number | null;
+  max_credit_hours: number | null;
+  courses: PlanCourse[];
+}
+
+/** POST /cases/question. The server attaches the saved plan itself. */
+export interface AskAdvisorRequest {
+  question: string;
+  include_plan: boolean;
+}
+
+/** GET /sources/text: `text` is null when the original is not stored. */
+export interface SourceText {
+  source_id: string | null;
+  title: string | null;
+  page: number | string | null;
+  kind: 'RULE' | 'DOCUMENT' | null;
+  text: string | null;
+  course_code?: string | null;
+}
+
+/** GET/PUT /student/plan. */
+export interface SavedPlan {
+  course_codes: string[];
 }
 
 export interface AdvisorReply { text: string; sent_at: string; advisor_name: string }
@@ -245,6 +295,18 @@ export interface CreateReviewCaseRequest {
 
 export interface AdvisorStudentItem extends CaseStudentSnapshot {
   open_cases: number;
+}
+
+/** GET /advisor/students/{id}. `courses` is null before the first import. */
+export interface AdvisorStudentDetail {
+  student: AdvisorStudentItem;
+  cases: AdvisorCaseDetail[];
+  courses?: {
+    record_date: string;
+    history_coverage: string | null;
+    current: CurrentCourses['courses'];
+    terms: CourseHistoryTerm[];
+  } | null;
 }
 
 export interface AdvisorCaseDetail extends ReviewCase {
@@ -267,6 +329,12 @@ export interface PlanCourse {
   requires_human_review: boolean;
   /** Course codes still missing (prerequisites not passed). */
   missing: string[];
+  /** CONDITIONAL only: courses being taken now that must be passed first. */
+  if_passed?: string[];
+  /** Why, as backend reason codes. */
+  reasons?: string[];
+  /** Later courses that need this one passed first (plan options only). */
+  opens?: string[];
 }
 
 export interface PlanOptions {

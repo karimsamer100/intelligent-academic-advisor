@@ -9,11 +9,20 @@
 
 // ---------------------------------------------------------------- chat
 
-/** Body of POST /chat. Only these two fields: any extra field gives 422. */
+/** Body of POST /chat. Only these fields: any extra field gives 422. */
 export interface ChatRequest {
   message: string;
   /** Omit to start a new session; reuse the returned id for follow-ups. */
   session_id?: string;
+  /** Client-made id of this send: sending it again returns the same answer. */
+  request_id?: string;
+}
+
+/** What an answer was based on, fixed at the time it was given. */
+export interface AnswerReceipt {
+  answered_at: string;
+  record_date?: string | null;
+  data_version?: string | null;
 }
 
 export type ChatLanguage = 'ENGLISH' | 'ARABIC' | 'EGYPTIAN_ARABIC' | 'MIXED';
@@ -72,6 +81,8 @@ export interface RenderedVerdict {
   coverage: Record<string, string>;
   uncertainty: string[];
   citations: RenderedCitation[];
+  /** Courses still to be passed, from the Planning Engine. */
+  courses_to_pass?: string[];
 }
 
 /** Response of POST /chat. */
@@ -85,6 +96,7 @@ export interface ChatResponse {
   requires_human_review: boolean;
   verdicts: RenderedVerdict[];
   grounding_status: GroundingStatus;
+  receipt?: AnswerReceipt | null;
   /** Debug only (document turns). Ignored by the UI. */
   rag_summary?: Record<string, unknown> | null;
   /** Debug only (composition fell back). Ignored by the UI. */
@@ -105,7 +117,7 @@ export interface SessionListResponse {
   sessions: SessionSummaryItem[];
 }
 
-/** One stored turn of GET /chat/sessions/{id}. Has no `language` and no `verdicts`. */
+/** One stored turn of GET /chat/sessions/{id}. Turns stored before 2026-12-22 have no verdicts. */
 export interface SessionTurnItem {
   turn_index: number;
   user_message: string;
@@ -118,6 +130,10 @@ export interface SessionTurnItem {
   tools_used: string[];
   citations: Array<Record<string, unknown>>;
   provenance_attached: boolean;
+  language?: ChatLanguage | null;
+  grounding_status?: string | null;
+  verdicts?: RenderedVerdict[];
+  receipt?: AnswerReceipt | null;
 }
 
 export interface SessionDetailResponse {
@@ -178,12 +194,14 @@ export type KnownErrorCode =
   | 'CHAT_SESSION_BUSY' // 409
   | 'CHAT_SESSION_TURN_LIMIT' // 409
   | 'VALIDATION_ERROR' // 422
+  | 'CHAT_NOT_AVAILABLE' // 403
   | 'CHAT_STORAGE_UNAVAILABLE' // 503
   | 'STUDENT_NOT_FOUND' // 404 (GET /student/summary)
   | 'STUDENT_DATA_UNAVAILABLE' // 503: the record store failed, not a missing student
   | 'ACADEMIC_DATA_UNAVAILABLE' // 503
   | 'PLAN_DATA_UNAVAILABLE' // 503
   | 'REVIEW_CASE_REPLY_LIMIT' // 409
+  | 'NO_ADVISOR_ASSIGNED' // 409 (POST /cases: the student has no advisor yet)
   | 'DATABASE_UNAVAILABLE' // 503
   | 'INTERNAL_SERVER_ERROR'; // 500
 

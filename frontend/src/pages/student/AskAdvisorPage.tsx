@@ -3,12 +3,13 @@ import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { isApiError, type ReviewCase } from '../../api';
 import { TONES } from '../../components/chat';
 import type { AskAdvisorState } from '../../components/cases';
+import { SourceButtons } from '../../components/evidence';
 import { Screen, SCREEN_ICONS } from '../../components/screen';
 import { Glyph, initialsOf } from '../../components/shell';
 import { createReviewCase, useAssignedAdvisor } from '../../data';
 import { useI18n } from '../../i18n/I18nProvider';
 import { caseLabel } from '../../lib/format';
-import { kindLabelKey, kindTone, sourceName, uniqueCitations } from '../../lib/answer';
+import { kindLabelKey, kindTone, uniqueCitations } from '../../lib/answer';
 
 /** Full-screen "Ask my advisor": one send path, reached from a chat answer. */
 export function AskAdvisorPage() {
@@ -19,7 +20,7 @@ export function AskAdvisorPage() {
   const noteId = useId();
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<false | 'ask.error' | 'ask.errDup' | 'ask.errGone'>(false);
+  const [error, setError] = useState<false | 'ask.error' | 'ask.errDup' | 'ask.errGone' | 'ask.errNoAdvisor'>(false);
   const [sent, setSent] = useState<ReviewCase | null>(null);
 
   if (!state) return <Navigate to="/cases" replace />;
@@ -39,7 +40,8 @@ export function AskAdvisorPage() {
       setSent(created);
     } catch (err) {
       const status = isApiError(err) ? err.status : 0;
-      setError(status === 409 ? 'ask.errDup' : status === 404 ? 'ask.errGone' : 'ask.error');
+      if (isApiError(err) && err.code === 'NO_ADVISOR_ASSIGNED') setError('ask.errNoAdvisor');
+      else setError(status === 409 ? 'ask.errDup' : status === 404 ? 'ask.errGone' : 'ask.error');
     } finally {
       setBusy(false);
     }
@@ -119,16 +121,7 @@ export function AskAdvisorPage() {
             })}
           </ul>
         )}
-        {sources.length > 0 && (
-          <div className="flex flex-wrap gap-2">
-            {sources.map((c) => (
-              <span key={`${c.source_id}-${c.page}`} className="k-src">
-                <Glyph d={SCREEN_ICONS.doc} size={13} stroke={2} />
-                <span>{sourceName(c.source_id, locale)}</span>
-              </span>
-            ))}
-          </div>
-        )}
+        <SourceButtons citations={citations} />
         <p className="k-guide">{t('app.disclaimer')}</p>
       </section>
       <section className="k-card k-pad flex flex-col gap-4">

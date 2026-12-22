@@ -14,7 +14,9 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.orchestration.verdicts import RenderedCitation, RenderedVerdictKind
-from app.schemas.student_record import StandingReason
+from app.schemas.chat import AnswerReceipt
+from app.schemas.plan import PlanCourse
+from app.schemas.student_record import CourseHistoryTerm, CurrentCourse, StandingReason
 
 ReviewCaseStatus = Literal["SENT", "IN_REVIEW", "REVIEWED"]
 AcademicStanding = Literal["NEW", "GOOD", "WARNING", "PROBATION"]
@@ -37,6 +39,24 @@ class CreateReviewCaseRequest(BaseModel):
     @classmethod
     def _blank_is_none(cls, value: str | None) -> str | None:
         return value or None
+
+
+class AskAdvisorRequest(BaseModel):
+    """A question written straight to the advisor. The plan itself is never sent
+    by the client: the server attaches its own check of the saved one."""
+
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    question: str = Field(min_length=1, max_length=STUDENT_NOTE_MAX_CHARS)
+    include_plan: bool = False
+
+
+class CasePlan(BaseModel):
+    checked_at: datetime
+    status: str
+    total_credit_hours: int | float | None
+    max_credit_hours: int | float | None
+    courses: list[PlanCourse]
 
 
 class CaseStudentSnapshot(BaseModel):
@@ -84,6 +104,10 @@ class ReviewCase(BaseModel):
     advisor_reply: AdvisorReply | None
     # Every advisor reply, oldest first.
     advisor_replies: list[AdvisorReply] = []
+    # QUESTION: written straight to the advisor, so assistant_answer is empty.
+    kind: Literal["ANSWER", "QUESTION"] = "ANSWER"
+    receipt: AnswerReceipt | None = None
+    plan: CasePlan | None = None
 
 
 class AdvisorCaseDetail(ReviewCase):
@@ -96,9 +120,17 @@ class AdvisorStudentItem(CaseStudentSnapshot):
     open_cases: int
 
 
+class AdvisorStudentCourses(BaseModel):
+    record_date: datetime
+    history_coverage: str | None
+    current: list[CurrentCourse]
+    terms: list[CourseHistoryTerm]
+
+
 class AdvisorStudentDetail(BaseModel):
     student: AdvisorStudentItem
     cases: list[AdvisorCaseDetail]
+    courses: AdvisorStudentCourses | None = None
 
 
 class MarkReviewedRequest(BaseModel):

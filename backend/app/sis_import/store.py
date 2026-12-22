@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import threading
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any, Protocol, runtime_checkable
@@ -36,6 +37,12 @@ class ImportedRecordStore(Protocol):
         ...
 
     def has_active(self, student_id: str) -> bool: ...
+
+    def change(
+        self, student_id: str, edit: Callable[[dict[str, Any]], dict[str, Any]]
+    ) -> StoredImport | None:
+        """Edit what the student added by hand, keeping the import and its date."""
+        ...
 
 
 def _canonical(record: dict[str, Any]) -> str:
@@ -71,13 +78,26 @@ class InMemoryImportedRecordStore:
         with self._lock:
             return student_id in self._active
 
+    def change(
+        self, student_id: str, edit: Callable[[dict[str, Any]], dict[str, Any]]
+    ) -> StoredImport | None:
+        with self._lock:
+            found = self._active.get(student_id)
+            if found is None:
+                return None
+            record = json.loads(_canonical(edit(json.loads(_canonical(found.record)))))
+            self._active[student_id] = StoredImport(record, found.parser_version, found.imported_at)
+            return self._active[student_id]
+
 
 class SqlImportedRecordStore:
     def __init__(self, session_factory: sessionmaker[Session]) -> None:
         self._factory = session_factory
 
-    def _active_row(self, db: Session, student_id: str) -> StudentImportedRecordRow | None:
-        return db.execute(
+    def _active_row(
+        self, db: Session, student_id: str, *, lock: bool = False
+    ) -> StudentImportedRecordRow | None:
+        stmt = (
             select(StudentImportedRecordRow)
             .where(
                 StudentImportedRecordRow.student_id == student_id,
@@ -85,7 +105,8 @@ class SqlImportedRecordStore:
             )
             .order_by(StudentImportedRecordRow.id.desc())
             .limit(1)
-        ).scalar_one_or_none()
+        )
+        return db.execute(stmt.with_for_update() if lock else stmt).scalar_one_or_none()
 
     def get_active(self, student_id: str) -> StoredImport | None:
         try:
@@ -99,6 +120,20 @@ class SqlImportedRecordStore:
 
     def has_active(self, student_id: str) -> bool:
         return self.get_active(student_id) is not None
+
+    def change(
+        self, student_id: str, edit: Callable[[dict[str, Any]], dict[str, Any]]
+    ) -> StoredImport | None:
+        try:
+            with self._factory() as db:
+                row = self._active_row(db, student_id, lock=True)
+                if row is None:
+                    return None
+                row.parsed = json.loads(_canonical(edit(json.loads(_canonical(dict(row.parsed))))))
+                db.commit()
+                return StoredImport(dict(row.parsed), row.parser_version, row.imported_at)
+        except SQLAlchemyError:
+            raise RecordStoreUnavailableError() from None
 
     def save(self, student_id: str, record: dict[str, Any], parser_version: str) -> bool:
         try:

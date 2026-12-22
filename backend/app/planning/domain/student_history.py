@@ -118,6 +118,10 @@ class CourseAttempt:
             )
 
 
+# registration_status of a course the student added by hand (not from the SIS).
+STUDENT_DECLARED = "STUDENT_DECLARED"
+
+
 @dataclass(frozen=True, slots=True)
 class CurrentRegistration:
     """One current registration fact with an uninterpreted status."""

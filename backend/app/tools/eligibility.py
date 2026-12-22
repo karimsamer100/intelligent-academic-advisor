@@ -6,11 +6,13 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.planning.domain.context import EligibilityContext, EvaluationHorizon
 from app.planning.domain.course import CourseIdentity
 from app.planning.domain.eligibility import (
     EligibilityRequest,
     RuleSetStatus,
 )
+from app.planning.domain.student_history import STUDENT_DECLARED
 from app.planning.repositories.adapters.academic_data_source import (
     AcademicEligibilityDataSource,
 )
@@ -105,10 +107,18 @@ class CheckCourseEligibilityTool(AcademicTool[CheckCourseEligibilityArguments]):
         ):
             raise ToolAcademicDataIncompleteError(self.name)
 
+        # A student who told us this term's courses is asking about the next term, so a
+        # prerequisite they are taking now gives "allowed if you pass it", not "no".
+        declared = any(
+            r.registration_status == STUDENT_DECLARED for r in student.current_registrations
+        )
         request = EligibilityRequest(
             student=student,
             course=course,
             rule_set=rule_set,
+            context=EligibilityContext(
+                horizon=EvaluationHorizon.PROJECTED if declared else EvaluationHorizon.CURRENT
+            ),
         )
 
         result = self._planning_service.check_eligibility(request)

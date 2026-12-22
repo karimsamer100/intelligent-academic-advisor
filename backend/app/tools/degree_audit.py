@@ -6,6 +6,8 @@ from typing import Any, Protocol
 
 from pydantic import BaseModel, ConfigDict
 
+from app.planning.audit.degree_groups import degree_groups, pool_specs, remaining_credits
+from app.planning.domain.academic_state import AcademicHistoryCoverage
 from app.planning.domain.audit import DegreeAuditRequest
 from app.planning.domain.course import Program, Regulation
 from app.planning.domain.electives import ElectivePool
@@ -102,7 +104,45 @@ class DegreeAuditTool(AcademicTool[DegreeAuditArguments]):
             pools=pools,
         )
         result = self._planning_service.audit(request)
-        return project_degree_audit(result)
+        payload = project_degree_audit(result)
+        self._count_only_useful_credits(payload, student, pools)
+        return payload
+
+    def _count_only_useful_credits(
+        self, payload: dict[str, Any], student: Any, pools: tuple[ElectivePool, ...]
+    ) -> None:
+        """Raise ``credits.remaining`` when extra electives hide credits still needed.
+
+        A student can hold 144 hours and still miss a required group; the plain
+        total would then say 0 remaining while the progress page does not.
+        """
+
+        credits = payload.get("credits")
+        if (
+            not pools
+            or not isinstance(credits, dict)
+            or not isinstance(credits.get("remaining"), (int, float))
+            or student.history_coverage is not AcademicHistoryCoverage.COMPLETE
+            or student.passed_courses is None
+        ):
+            return
+        catalog = {
+            c.identity.course_code: float(c.credit_hours)
+            for c in self._academic_data.list_courses(
+                regulation=student.regulation, program=student.program
+            )
+            if c.identity.course_code != "-" and c.credit_hours is not None
+        }
+        groups = degree_groups(
+            catalog=catalog,
+            pools=pool_specs(pools),
+            passed=(c.course_code for c in student.passed_courses),
+        )
+        if not any(group.surplus for group in groups):
+            return
+        left = remaining_credits(groups)
+        if left is not None and left > credits["remaining"]:
+            credits["remaining"] = int(left) if float(left).is_integer() else left
 
 
 __all__ = [

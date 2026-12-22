@@ -6,12 +6,11 @@ import type {
   AdvisorRisk,
   DegreeRequirements,
   ImportIdentityCheck,
-  PlanAttachment,
   ThisTermCourse,
 } from '../unavailable';
 
-/** Same rule as src/api/client.ts: mock unless VITE_USE_MOCK is exactly 'false'. */
-export const isMock: boolean = String(import.meta.env.VITE_USE_MOCK ?? 'true').toLowerCase() !== 'false';
+/** Same switch as the API layer (src/api/client.ts), so the two can never disagree. */
+export { USE_MOCK as isMock } from '../../api/client';
 
 import { degreeSample } from './degree';
 
@@ -21,7 +20,6 @@ export const mockData: {
   warning?: Record<'en' | 'ar', { reason: string }>;
   thisTerm?: ThisTermCourse[];
   advisor?: Record<'en' | 'ar', AdvisorLabel>;
-  attachment?: PlanAttachment;
   identity?: ImportIdentityCheck;
 } = {
   degree: degreeSample,

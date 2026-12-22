@@ -476,6 +476,8 @@ class ChatOrchestration:
 
     orchestrator: TurnResponder
     usage: TurnUsage = field(default_factory=TurnUsage)
+    # What this answer is based on: {"record_date", "data_version"}.
+    receipt: dict[str, Any] = field(default_factory=dict)
 
 
 # ------------------------------------------------------------------- service
@@ -486,6 +488,48 @@ class ChatTurnResult:
     turn_status: Literal["completed", "failed"]
     language: str
     response: AdvisorResponse
+    receipt: dict[str, Any] | None = None
+
+
+# A repeated send is only useful for a few minutes after the first one.
+_REQUEST_MEMORY = 500
+
+
+class _RequestLog:
+    """Answers by (student, client request id), so one send is answered once.
+
+    In-process like the sign-in limiter: the deployment runs one API worker.
+    """
+
+    def __init__(self) -> None:
+        self._guard = threading.Lock()
+        self._running: set[tuple[str, str]] = set()
+        self._done: OrderedDict[tuple[str, str], ChatTurnResult] = OrderedDict()
+
+    def begin(self, key: tuple[str, str]) -> ChatTurnResult | None:
+        """The earlier answer, or None when this call must produce it."""
+
+        with self._guard:
+            if key in self._running:
+                raise ChatSessionBusyError()
+            found = self._done.get(key)
+            if found is None:
+                self._running.add(key)
+            return found
+
+    def end(self, key: tuple[str, str], result: ChatTurnResult | None) -> None:
+        with self._guard:
+            self._running.discard(key)
+            # A failed turn is not kept: sending it again must try again.
+            if result is not None and result.turn_status == "completed":
+                self._done[key] = result
+                while len(self._done) > _REQUEST_MEMORY:
+                    self._done.popitem(last=False)
+
+    def forget_session(self, session_id: str) -> None:
+        with self._guard:
+            for key in [k for k, v in self._done.items() if v.session_id == session_id]:
+                del self._done[key]
 
 
 class ChatService:
@@ -509,6 +553,7 @@ class ChatService:
         self._clock = clock
         self._profile_resolver = profile_resolver
         self._wall_clock = wall_clock
+        self._requests = _RequestLog()
 
     @classmethod
     def from_settings(
@@ -553,12 +598,43 @@ class ChatService:
     def delete_session(self, session_id: str, student_id: str) -> None:
         if not self._store.delete(session_id, student_id):
             raise ChatSessionNotFoundError()
+        self._requests.forget_session(session_id)
 
     @property
     def store(self) -> SessionStore:
         return self._store
 
     def respond(
+        self,
+        *,
+        student_id: str,
+        session_id: str | None,
+        message: str,
+        orchestration: ChatOrchestration,
+        request_id: str | None = None,
+    ) -> ChatTurnResult:
+        def run() -> ChatTurnResult:
+            return self._answer(
+                student_id=student_id,
+                session_id=session_id,
+                message=message,
+                orchestration=orchestration,
+            )
+
+        if request_id is None:
+            return run()
+        key = (student_id, request_id)
+        earlier = self._requests.begin(key)
+        if earlier is not None:
+            return earlier
+        result: ChatTurnResult | None = None
+        try:
+            result = run()
+            return result
+        finally:
+            self._requests.end(key, result)
+
+    def _answer(
         self,
         *,
         student_id: str,
@@ -611,7 +687,16 @@ class ChatService:
                 response = _safe_failure_response(message)
             language = detect_response_language(message).value
             failed = response.provider_failure
+            receipt: dict[str, Any] | None = None
             if not failed:
+                answered_at = self._wall_clock()
+                if response.rendered_verdicts:
+                    receipt = {
+                        "answered_at": answered_at.isoformat(),
+                        "record_date": None,
+                        "data_version": None,
+                        **orchestration.receipt,
+                    }
                 # Only completed turns enter history; failed turns are dropped.
                 note = build_assistant_note(response.tool_executions)
                 self._store.append_turn(
@@ -620,7 +705,7 @@ class ChatService:
                         turn_index=turn_index,
                         user_message=sanitize_user_text(message),
                         assistant_answer=response.text,
-                        created_at=self._wall_clock(),
+                        created_at=answered_at,
                         tool_notes={
                             "assistant_note": note,
                             "tools": _tool_note_entries(response.tool_executions),
@@ -628,7 +713,18 @@ class ChatService:
                             # returned by the chat API).
                             "case_digest": build_case_digest(response, language),
                         },
-                        metadata=build_turn_metadata(response),
+                        metadata={
+                            **build_turn_metadata(response),
+                            "language": language,
+                            "grounding_status": response.grounding.status,
+                            # The result cards exactly as shown, so an old
+                            # conversation still shows what was decided then.
+                            "verdicts": [
+                                v.model_dump(mode="json", exclude_none=True)
+                                for v in response.rendered_verdicts
+                            ],
+                            "receipt": receipt,
+                        },
                     ),
                 )
             logger.info(
@@ -650,6 +746,7 @@ class ChatService:
                 turn_status="failed" if failed else "completed",
                 language=language,
                 response=response,
+                receipt=receipt,
             )
         finally:
             session.lock.release()

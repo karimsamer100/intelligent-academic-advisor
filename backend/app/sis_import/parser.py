@@ -12,10 +12,13 @@ read is returned as a ``malformed`` row.
 
 from __future__ import annotations
 
+import math
 import re
 from dataclasses import dataclass, field, replace
 
 PARSER_VERSION = "sis-paste-2"
+MAX_GPA = 4.0
+MAX_COURSE_HOURS = 20  # far above any real course; larger is a corrupted row
 
 # Study-year order inside one academic year (Fall opens the year).
 SEASON_ORDER = {"fall": 0, "winter": 1, "spring": 2, "summer": 3}
@@ -284,9 +287,10 @@ def _unreadable_attempt(number: int, raw: str) -> ParsedAttempt:
 
 def _number(value: str) -> float | None:
     try:
-        return float(value)
+        number = float(value)
     except ValueError:
         return None
+    return number if math.isfinite(number) else None
 
 
 def _parse_course_row(number: int, raw: str) -> ParsedCourseRow | None:
@@ -310,7 +314,7 @@ def _parse_course_row(number: int, raw: str) -> ParsedCourseRow | None:
     last_grade, last_term = tail[1], normalize_term(tail[2])
     malformed = (
         hours is None
-        or hours < 0
+        or not 0 <= hours <= MAX_COURSE_HOURS
         or last_term is None
         or last_grade.strip().lower() != "succeeded"
         or not bylaw
@@ -343,6 +347,8 @@ def _parse_term_row(raw: str) -> ParsedTermRow | None:
     )
     if not (term and year and tg and cg and ph) or level.lower() not in _LEVELS:
         return None
+    if float(tg.group(1)) > MAX_GPA or float(cg.group(1)) > MAX_GPA:
+        return None  # an impossible GPA: the row is reported as unreadable, not trusted
     return ParsedTermRow(
         term=term,
         study_year=f"{year.group(1)}/{year.group(2)}",

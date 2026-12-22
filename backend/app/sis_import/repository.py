@@ -18,10 +18,12 @@ from app.planning.domain.academic_state import AcademicHistoryCoverage, Registra
 from app.planning.domain.course import CourseIdentity, Program, Regulation
 from app.planning.domain.student import StudentState
 from app.planning.domain.student_history import (
+    STUDENT_DECLARED,
     AcademicSnapshot,
     AttemptOutcome,
     AttemptPurpose,
     CourseAttempt,
+    CurrentRegistration,
 )
 from app.planning.repositories.adapters.student_json_repository import (
     StudentRepositoryDataError,
@@ -102,17 +104,30 @@ def build_student_state(student_id: str, record: dict[str, Any]) -> StudentState
         if latest
         else None
     )
+    registrations = tuple(
+        CurrentRegistration(
+            student_id=student_id,
+            course=CourseIdentity(regulation, program, code),
+            term="Current",
+            academic_year=int(latest["term"].split()[1]) if latest else 0,
+            registration_status=STUDENT_DECLARED,
+        )
+        for code in record.get("current_courses") or []
+    )
     result = StudentStateBuilder().build(
         StudentStateBuildInput(
             student_id=student_id,
             regulation=regulation,
             program=program,
             course_attempts=tuple(attempts),
-            current_registrations=(),
+            current_registrations=registrations,
             academic_snapshot=snapshot,
             history_coverage=AcademicHistoryCoverage(record["history_coverage"]),
-            # The SIS paste does not show current registrations: never COMPLETE.
-            registration_coverage=RegistrationCoverage.UNAVAILABLE,
+            # The SIS paste does not show current registrations; the student can add
+            # them by hand, so the list is never COMPLETE.
+            registration_coverage=(
+                RegistrationCoverage.PARTIAL if registrations else RegistrationCoverage.UNAVAILABLE
+            ),
         )
     )
     if result.student_state is None:

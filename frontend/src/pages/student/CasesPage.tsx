@@ -1,12 +1,12 @@
 import { Link, useParams } from 'react-router-dom';
 import type { ReviewCase } from '../../api';
 import { AnswerText } from '../../components/chat';
+import { AttachedPlan, Receipt, SourceButtons } from '../../components/evidence';
 import { EmptyCard, SCREEN_ICONS, Screen } from '../../components/screen';
 import { Glyph, initialsOf, useIsDesktop } from '../../components/shell';
 import { ErrorBlock } from '../../components/ui';
 import { useAssignedAdvisor, useMyCases } from '../../data';
 import { useI18n } from '../../i18n/I18nProvider';
-import { sourceName, uniqueCitations } from '../../lib/answer';
 import { caseLabel, num, repliesOf } from '../../lib/format';
 
 type CaseState = 'replied' | 'waiting' | 'closed';
@@ -63,10 +63,10 @@ function CaseDetail({ kase }: { kase: ReviewCase }) {
   const advisor = useAssignedAdvisor(locale);
   const st = stateOf(kase);
   const s = kase.student;
-  const sources = uniqueCitations(kase.citations);
+  const direct = kase.kind === 'QUESTION';
   const advisorName = kase.advisor_reply?.advisor_name ?? advisor.data?.name ?? t('mc.advGeneric');
   const snap = [
-    t('mc.snapQ'),
+    direct ? null : t('mc.snapQ'),
     s.credits_completed !== null && s.gpa !== null
       ? t('mc.snapRecord', { credits: num(s.credits_completed, fmtNumber), gpa: fmtNumber(s.gpa, 2) })
       : s.gpa !== null
@@ -94,8 +94,9 @@ function CaseDetail({ kase }: { kase: ReviewCase }) {
         {kase.student_note && (
           <p dir="auto" className="k-small k-muted m-0 whitespace-pre-wrap text-start">{t('mc.yourNote', { note: kase.student_note })}</p>
         )}
+        {kase.plan && <AttachedPlan plan={kase.plan} />}
       </div>
-      <div className="c-step">
+      {!direct && <div className="c-step">
         <div className="who">
           <span aria-hidden="true" className="relative grid shrink-0 place-items-center rounded-[7px] bg-primary text-white" style={{ width: 26, height: 26 }}>
             <Glyph d="M3 9.5 12 5l9 4.5-9 4.5zM7 11.5V16c1.5 1.4 3.2 2 5 2s3.5-.6 5-2v-4.5" size={15} stroke={2.1} />
@@ -104,17 +105,9 @@ function CaseDetail({ kase }: { kase: ReviewCase }) {
           <small>{t('mc.guidance')}</small>
         </div>
         <AnswerText answer={kase.assistant_answer} language={kase.answer_language} />
-        {sources.length > 0 && (
-          <div className="flex flex-wrap gap-2">
-            {sources.map((c) => (
-              <span key={`${c.source_id}-${c.page}`} className="k-src">
-                <Glyph d={SCREEN_ICONS.doc} size={13} stroke={2} />
-                <span>{sourceName(c.source_id, locale)}{c.page != null ? `${locale === 'ar' ? '، ' : ', '}${t('chat.page', { page: c.page })}` : ''}</span>
-              </span>
-            ))}
-          </div>
-        )}
-      </div>
+        <SourceButtons citations={kase.citations} />
+        <Receipt receipt={kase.receipt} />
+      </div>}
       <div className="c-step">
         <div className="who"><span>{t('mc.sentT')}</span></div>
         <ul className="c-snap">
@@ -182,16 +175,17 @@ export function CasesPage() {
   if (cases.length === 0)
     return (
       <Screen title={t('mc.title')} sub={t('mc.sub')}>
-        <EmptyCard glyph={SCREEN_ICONS.person} title={t('mc.emptyT')} text={t('mc.emptyP')} cta={t('mc.emptyCta')} to="/" state={{ fresh: Date.now() }} />
+        <EmptyCard glyph={SCREEN_ICONS.person} title={t('mc.emptyT')} text={t('mc.emptyP')} cta={t('mc.emptyCta')} to="/cases/ask" />
       </Screen>
     );
 
+  const askButton = <Link className="k-btn" to="/cases/ask">{t('ad.cta')}</Link>;
   const picked = cases.find((c) => c.case_id === caseId) ?? null;
   const selected = picked ?? (desktop ? cases[0] : null);
 
   if (!desktop) {
     return (
-      <Screen title={t('mc.title')} sub={picked ? undefined : t('mc.sub')}>
+      <Screen title={t('mc.title')} sub={picked ? undefined : t('mc.sub')} actions={askButton}>
         {picked ? (
           <>
             <Link to="/cases" className="k-btn2 self-start" style={{ minHeight: 40 }}>
@@ -209,7 +203,7 @@ export function CasesPage() {
   }
 
   return (
-    <Screen title={t('mc.title')} sub={t('mc.sub')}>
+    <Screen title={t('mc.title')} sub={t('mc.sub')} actions={askButton}>
       <div className="grid items-start gap-[18px]" style={{ gridTemplateColumns: '340px 1fr' }}>
         <CaseList cases={cases} selectedId={selected?.case_id ?? null} />
         <div className="flex flex-col gap-3">

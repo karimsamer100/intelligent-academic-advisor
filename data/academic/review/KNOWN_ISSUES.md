@@ -36,4 +36,8 @@ answer with a limit instead of failing closed. No 2018 source states R18 load li
 R18-023..027 apply the same numbers to CESS by the project owner's decision and are
 approved the same way. Planning stays non-authoritative (authoritative=false).
 
+Standing and training: R23-035 (academic warning, CGPA below 2.0), R23-016
+(8 training weeks) and R18-013 (12 training weeks) are APPROVED by the project
+owner (karim, 2026-12-22) in the same way.
+
 Do not change a BLOCKED record to APPROVED without a named reviewer and date.

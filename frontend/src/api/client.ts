@@ -5,8 +5,21 @@ export const API_BASE_URL: string = (
   import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000/api/v1'
 ).replace(/\/+$/, '');
 
-/** true when VITE_USE_MOCK=true: every call is served by ./mock instead of the network. */
-export const USE_MOCK: boolean = String(import.meta.env.VITE_USE_MOCK ?? 'true').toLowerCase() === 'true';
+/**
+ * Mock or real backend.  VITE_USE_MOCK=true / false decides when it is set.
+ * When it is not set, `npm run dev` uses the mock (no backend needed) but a
+ * production build (`npm run build`) talks to the real backend: a build never
+ * shows sample data unless someone asked for it explicitly.
+ */
+export function resolveUseMock(flag: string | undefined, isProductionBuild: boolean): boolean {
+  const value = (flag ?? '').trim().toLowerCase();
+  if (value === 'true') return true;
+  if (value === 'false') return false;
+  return !isProductionBuild;
+}
+
+/** true: every call is served by ./mock instead of the network. */
+export const USE_MOCK: boolean = resolveUseMock(import.meta.env.VITE_USE_MOCK, import.meta.env.PROD);
 
 /** Chat turns can take up to ~10 s; the handoff asks for a ~60 s cap. */
 export const CHAT_TIMEOUT_MS = 60_000;

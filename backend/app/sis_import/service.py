@@ -11,8 +11,11 @@ from dataclasses import dataclass
 from typing import Any, Protocol
 
 from app.core.exceptions import AcademicDataUnavailableError
+from app.planning.audit.degree_groups import PoolSpec, degree_groups, pool_specs
 from app.planning.domain.course import Program, Regulation
 from app.sis_import.errors import (
+    CurrentCoursesInvalidError,
+    PlanCoursesInvalidError,
     SisIdentityMismatchError,
     SisPasteInvalidError,
     SisPasteTooLargeError,
@@ -55,6 +58,18 @@ class CourseCatalog(Protocol):
 
     def required_training_weeks(self, regulation: Regulation, program_code: str) -> int | None: ...
 
+    def elective_pools(self, regulation: Regulation, program_code: str) -> tuple[PoolSpec, ...]: ...
+
+
+def _approved(rule: Any) -> bool:
+    """Only an approved rule without open conflicts may produce a statement about a student."""
+
+    return (
+        rule.approval_status == "APPROVED"
+        and rule.planner_usable is True
+        and not rule.conflict_ids
+    )
+
 
 class AcademicDataCatalog:
     """Catalog backed by the already-loaded academic data adapter (read-only)."""
@@ -92,7 +107,7 @@ class AcademicDataCatalog:
             found = {
                 (r.rule_id, dict(r.conditions).get("cumulative_gpa_lt"))
                 for r in rules
-                if r.program == scope
+                if r.program == scope and _approved(r)
             }
             if not found:
                 continue
@@ -103,29 +118,19 @@ class AcademicDataCatalog:
             return None  # conflicting or malformed: no verdict
         return None
 
-    def technical_electives(self, regulation: Regulation, program_code: str) -> tuple[frozenset[str], int | None, bool] | None:
-        """``(course codes, required count, approved)`` of the program's technical-elective pool."""
+    def elective_pools(self, regulation: Regulation, program_code: str) -> tuple[PoolSpec, ...]:
+        """The program's technical and university elective pools."""
 
         try:
             program = Program(program_code)
         except ValueError:
-            return None
+            return ()
         try:
             pools = self._data.list_elective_pools(regulation=regulation, program=program)
         except Exception:  # noqa: BLE001
             logger.exception("academic data unavailable while reading elective pools")
             raise AcademicDataUnavailableError() from None
-        for pool in pools:
-            if pool.pool_type.value == "PROGRAM_TECHNICAL_ELECTIVES":
-                codes = frozenset(c.course_code for c in pool.allowed_courses) | frozenset(
-                    pool.allowed_external_codes
-                )
-                return codes, pool.required_course_count, pool.approval_status.value in {
-                    "APPROVED",
-                    "ACADEMICALLY_REVIEWED",
-                    "SOURCE_VERIFIED",
-                }
-        return None
+        return pool_specs(pools)
 
     def required_training_weeks(self, regulation: Regulation, program_code: str) -> int | None:
         lister = getattr(self._data, "list_academic_rules", None)
@@ -137,7 +142,7 @@ class AcademicDataCatalog:
             return None
         for scope in (program_code, "ALL_FOE"):
             values = {
-                r.result_value("required_weeks") for r in rules if r.program == scope
+                r.result_value("required_weeks") for r in rules if r.program == scope and _approved(r)
             }
             values.discard(None)
             if len(values) == 1:
@@ -160,6 +165,9 @@ class RowResult:
     earlier: tuple[dict[str, Any], ...] = ()  # earlier attempts, newest first (known grades only)
     attempts_count: int = 0
     unknown_grade: bool = False  # an attempt token we could not read (row still imported)
+    # A clean passed row whose code and name match nothing in the catalog.  It cannot
+    # be one of the courses we decide on, so only this row needs review.
+    isolated: bool = False
 
     @property
     def imported(self) -> bool:
@@ -225,7 +233,24 @@ class ValidatedImport:
     @property
     def history_coverage(self) -> str:
         # Fail closed: an unplaceable or unreadable attempt could hide a failure.
-        return "PARTIAL" if self.issues_count or self.parsed.malformed_term_rows else "COMPLETE"
+        # A readable course we simply do not model does not hide anything else.
+        isolated = sum(1 for r in self.rows if r.isolated)
+        blocking = self.issues_count - isolated
+        return "PARTIAL" if blocking or self.parsed.malformed_term_rows else "COMPLETE"
+
+    @property
+    def credits_check(self) -> dict[str, Any] | None:
+        """SIS cumulative hours against the hours of the passed courses in the paste."""
+
+        latest = self.latest_term
+        if latest is None or latest.cumulative_hours is None:
+            return None
+        counted = sum(float(r.row.hours or 0) for r in self.rows if r.imported or r.isolated)
+        return {
+            "sis_hours": _num(latest.cumulative_hours),
+            "counted_hours": _num(counted),
+            "matches": abs(counted - float(latest.cumulative_hours)) < 0.01,
+        }
 
     @property
     def latest_term(self) -> ParsedTermRow | None:
@@ -265,9 +290,14 @@ class SisImportService:
         program_code = PROGRAM_NAME_TO_CODE.get(name_key)
         if regulation is None or program_code is None:
             raise SisProgramUnsupportedError()
-        known = self._catalog.courses_for(regulation, program_code)
-        if not known:
+        catalog = self._catalog.courses_for(regulation, program_code)
+        if not catalog:
             raise SisProgramUnsupportedError()
+        # University electives can be listed in a pool without a catalog entry.
+        known = set(catalog).union(
+            *(pool.codes for pool in self._catalog.elective_pools(regulation, program_code))
+        )
+        catalog_names = {_name_key(name) for name, _ in catalog.values()}
         if expected_university_id is not None and (
             profile.university_id.strip().upper() != expected_university_id.strip().upper()
         ):
@@ -311,6 +341,10 @@ class SisImportService:
                     earlier=earlier,
                     attempts_count=count,
                     unknown_grade=unknown,
+                    # Same name under another code may be a renamed course: not isolated.
+                    isolated=issue == "UNKNOWN_CODE"
+                    and bool(_name_key(row.name))
+                    and _name_key(row.name) not in catalog_names,
                 )
             )
         return ValidatedImport(
@@ -328,6 +362,7 @@ class SisImportService:
             "terms_found": len(v.parsed.terms),
             "issues_count": v.issues_count,
             "history_coverage": v.history_coverage,
+            "credits_check": v.credits_check,
             "profile": {
                 "name": profile.english_name,
                 "name_ar": profile.arabic_name,
@@ -378,6 +413,7 @@ class SisImportService:
             "issue": issue,
             "severity": severity,
             "attempts_count": r.attempts_count,
+            "blocks_answers": (r.issue is not None and not r.isolated) or r.unknown_grade,
         }
 
     @staticmethod
@@ -392,6 +428,7 @@ class SisImportService:
             "issue": "ORPHAN_ATTEMPT",
             "severity": "error",
             "attempts_count": 0,
+            "blocks_answers": True,
         }
 
     def _catalog_name(self, v: ValidatedImport, code: str) -> str | None:
@@ -443,13 +480,87 @@ class SisImportService:
             ],
             "history_coverage": v.history_coverage,
             "excluded_rows": v.issues_count,
+            "credits_check": v.credits_check,
+            "unrecognized_courses": [
+                {"code": r.code, "name": r.name, "hours": _num(r.row.hours), "term": r.row.term}
+                for r in v.rows
+                if r.isolated
+            ],
+            "current_courses": [],
+            "planned_courses": [],
         }
 
     def confirm(
         self, student_id: str, text: str, *, expected_university_id: str | None = None
     ) -> bool:
         v = self.validate(text, expected_university_id=expected_university_id)
-        return self._store.save(student_id, self.build_record(v), PARSER_VERSION)
+        record = self.build_record(v)
+        previous = self._store.get_active(student_id)
+        if previous is not None and _same_plan(previous.record, record):
+            # Courses the student said they are taking now stay, unless they are passed.
+            passed = {c["code"] for c in record["courses"]}
+            for key in ("current_courses", "planned_courses"):
+                record[key] = [c for c in previous.record.get(key, []) if c not in passed]
+        return self._store.save(student_id, record, PARSER_VERSION)
+
+    # -------------------------------------------------------- current courses
+    def current_courses(self, student_id: str) -> dict[str, Any]:
+        record = self._record(student_id)
+        catalog = self._catalog.courses_for(Regulation(record["regulation"]), record["program"])
+        return {
+            "courses": [
+                {
+                    "code": code,
+                    "name": catalog[code][0] if code in catalog else None,
+                    "credits": _num(catalog[code][1]) if code in catalog else None,
+                }
+                for code in record.get("current_courses", [])
+            ]
+        }
+
+    def set_current_courses(self, student_id: str, codes: list[str]) -> dict[str, Any]:
+        """Replace the courses the student says they are taking this term."""
+
+        record = self._record(student_id)
+        catalog = self._catalog.courses_for(Regulation(record["regulation"]), record["program"])
+        by_key = {code.casefold(): code for code in catalog}
+        wanted = [by_key.get(normalize_course_code(code).casefold()) for code in codes]
+        passed = {c["code"] for c in record.get("courses", [])}
+        if None in wanted or len(set(wanted)) != len(wanted) or passed.intersection(wanted):
+            raise CurrentCoursesInvalidError()
+        self._edit(student_id, "current_courses", sorted(wanted))
+        return self.current_courses(student_id)
+
+    def _edit(self, student_id: str, key: str, codes: list[str]) -> None:
+        if self._store.change(student_id, lambda record: {**record, key: codes}) is None:
+            raise StudentRecordNotFoundError()
+
+    # ------------------------------------------------------------- saved plan
+    def saved_plan(self, student_id: str) -> dict[str, Any]:
+        return {"course_codes": list(self._record(student_id).get("planned_courses") or [])}
+
+    def save_plan(self, student_id: str, codes: list[str]) -> dict[str, Any]:
+        """Keep the student's draft plan; it is checked again each time it is read."""
+
+        record = self._record(student_id)
+        catalog = self._catalog.courses_for(Regulation(record["regulation"]), record["program"])
+        by_key = {code.casefold(): code for code in catalog}
+        wanted = [by_key.get(normalize_course_code(code).casefold()) for code in codes]
+        if None in wanted or len(set(wanted)) != len(wanted):
+            raise PlanCoursesInvalidError()
+        self._edit(student_id, "planned_courses", wanted)
+        return self.saved_plan(student_id)
+
+    def courses_for_advisor(self, student_id: str) -> dict[str, Any] | None:
+        stored = self._store.get_active(student_id)
+        if stored is None:
+            return None
+        return {
+            "record_date": stored.imported_at,
+            "history_coverage": stored.record.get("history_coverage"),
+            "current": self.current_courses(student_id)["courses"],
+            "terms": self.course_history(student_id),
+        }
 
     # ------------------------------------------------------------ read models
     def _record(self, student_id: str) -> dict[str, Any]:
@@ -482,7 +593,8 @@ class SisImportService:
             "gpa": latest["cumulative_gpa"] if latest else None,
             "academic_standing": standing,
             "standing_reason": standing_reason,
-            "credits_in_progress": None,
+            "credits_in_progress": self._credits_in_progress(record),
+            "credits_check": record.get("credits_check"),
             "field_training": {
                 "status": status,
                 "opens_at_credits": None,
@@ -490,6 +602,13 @@ class SisImportService:
                 "weeks_required": weeks_required,
             },
         }
+
+    def _credits_in_progress(self, record: dict[str, Any]) -> int | float | None:
+        current = record.get("current_courses") or []
+        if not current:
+            return None
+        catalog = self._catalog.courses_for(Regulation(record["regulation"]), record["program"])
+        return _num(sum(catalog[code][1] for code in current if code in catalog))
 
     def _standing(
         self, record: dict[str, Any], terms: list[dict[str, Any]]
@@ -501,13 +620,12 @@ class SisImportService:
 
         rule_lookup = getattr(self._catalog, "academic_warning_rule", None)
         rule = rule_lookup(Regulation(record["regulation"]), record["program"]) if rule_lookup else None
-        main_terms = [
-            t for t in terms
-            if t["term"].split()[0] in {"Fall", "Spring"} and t.get("cumulative_gpa") is not None
-        ]
+        main_terms = [t for t in terms if t["term"].split()[0] in {"Fall", "Spring"}]
         if rule is None or not main_terms:
             return None, None
         latest = max(main_terms, key=lambda t: term_sort_key(t["term"], t["study_year"]))
+        if latest.get("cumulative_gpa") is None:
+            return None, None  # an older term's GPA must not stand in for the latest one
         rule_id, threshold = rule
         gpa = float(latest["cumulative_gpa"])
         reason = {"rule_id": rule_id, "cumulative_gpa": gpa, "threshold": threshold, "term": latest["term"]}
@@ -519,62 +637,53 @@ class SisImportService:
         record = self._record(student_id)
         regulation = Regulation(record["regulation"])
         catalog = self._catalog.courses_for(regulation, record["program"])
-        pool_lookup = getattr(self._catalog, "technical_electives", None)
-        pool = pool_lookup(regulation, record["program"]) if pool_lookup else None
-        elective_codes, elective_count, elective_ok = pool if pool else (frozenset(), None, False)
-
+        pools = self._catalog.elective_pools(regulation, record["program"])
         taken = {c["code"]: c for c in record.get("courses", [])}
+        current = set(record.get("current_courses") or [])
+        hours = {code: float(credit) for code, (_, credit) in catalog.items()}
 
-        def row(code: str, name: str, credits: float | None) -> dict[str, Any]:
+        def row(code: str) -> dict[str, Any]:
             course = taken.get(code)
+            name, credit = catalog.get(code, (code, None))
+            if course and code not in catalog:
+                name, credit = course.get("name") or code, course.get("hours")
             return {
                 "code": code,
                 "name": name,
-                "credits": _num(credits),
-                "status": "passed" if course else "not_taken",
+                "credits": _num(credit),
+                "status": "passed" if course else "in_progress" if code in current else "not_taken",
                 "grade": course.get("grade") if course else None,
             }
 
-        required = [
-            row(code, name, hours)
-            for code, (name, hours) in sorted(catalog.items())
-            if code not in elective_codes
-        ]
-        electives = [
-            row(code, catalog.get(code, (taken[code].get("name") or code, None))[0], taken[code].get("hours"))
-            for code in sorted(taken)
-            if code in elective_codes
-        ]
-        other = [
-            row(code, taken[code].get("name") or code, taken[code].get("hours"))
-            for code in sorted(taken)
-            if code not in catalog and code not in elective_codes
-        ]
-
-        def credits(rows: list[dict[str, Any]], status: str | None = None) -> int | float:
-            return _num(sum(
-                float(r["credits"] or 0) for r in rows if status is None or r["status"] == status
-            )) or 0
-
-        groups = [
+        groups: list[dict[str, Any]] = []
+        for group in degree_groups(catalog=hours, pools=pools, passed=taken, current=current):
+            # Electives list only what the student took: the full pool is in the planner.
+            codes = (
+                group.codes
+                if group.id == "required"
+                else [c for c in group.codes if c in taken or c in current]
+            )
+            groups.append(
+                {
+                    "id": group.id,
+                    "unit": group.unit,
+                    "required": _num(group.required),
+                    "earned": _num(group.earned),
+                    "in_progress": _num(group.in_progress),
+                    "requires_review": not group.reviewed or group.required is None,
+                    "courses": [row(code) for code in codes],
+                }
+            )
+        placed = set(catalog).union(*(pool.codes for pool in pools))
+        other = [row(code) for code in sorted(taken) if code not in placed] + [
             {
-                "id": "required",
-                "unit": "credits",
-                "required": credits(required),
-                "earned": credits(required, "passed"),
-                "in_progress": 0,
-                "requires_review": False,
-                "courses": required,
-            },
-            {
-                "id": "technical_electives",
-                "unit": "courses",
-                "required": elective_count,
-                "earned": len(electives),
-                "in_progress": 0,
-                "requires_review": not elective_ok or elective_count is None,
-                "courses": electives,
-            },
+                "code": c["code"],
+                "name": c.get("name") or c["code"],
+                "credits": c.get("hours"),
+                "status": "passed",
+                "grade": None,
+            }
+            for c in record.get("unrecognized_courses", [])
         ]
         if other:
             groups.append(
@@ -582,7 +691,7 @@ class SisImportService:
                     "id": "other",
                     "unit": "credits",
                     "required": None,
-                    "earned": credits(other),
+                    "earned": _num(sum(float(r["credits"] or 0) for r in other)) or 0,
                     "in_progress": 0,
                     "requires_review": True,
                     "courses": other,
@@ -641,6 +750,14 @@ class SisImportService:
             )
         history.sort(key=lambda item: item[0], reverse=True)
         return [item for _, item in history]
+
+
+def _name_key(name: str | None) -> str:
+    return "".join(ch for ch in (name or "").casefold() if ch.isalnum())
+
+
+def _same_plan(a: dict[str, Any], b: dict[str, Any]) -> bool:
+    return (a.get("regulation"), a.get("program")) == (b.get("regulation"), b.get("program"))
 
 
 def _all_identical(rows: list[ParsedCourseRow]) -> bool:
