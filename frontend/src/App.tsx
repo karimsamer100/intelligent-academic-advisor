@@ -13,6 +13,7 @@ import { MorePage } from './pages/student/MorePage';
 import { PlanPage } from './pages/student/PlanPage';
 import { RecordPage } from './pages/student/RecordPage';
 import { AskAdvisorPage } from './pages/student/AskAdvisorPage';
+import { AskDirectPage } from './pages/student/AskDirectPage';
 import { CasesPage } from './pages/student/CasesPage';
 import { ProgressPage } from './pages/student/ProgressPage';
 
@@ -44,6 +45,7 @@ export function App() {
         <Route path="history" element={<Navigate to="/record" replace />} />
         <Route path="cases" element={<CasesPage />} />
         <Route path="cases/new" element={<AskAdvisorPage />} />
+        <Route path="cases/ask" element={<AskDirectPage />} />
         <Route path="cases/:caseId" element={<CasesPage />} />
         <Route path="profile" element={<Navigate to="/cases" replace />} />
         <Route path="import" element={<ImportPage />} />

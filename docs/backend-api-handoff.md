@@ -162,3 +162,22 @@ Unassigned students and cases return the same 404 as missing ones. No route retu
   `/student/summary` use the same calculation (`app/planning/audit/degree_groups.py`).
 - `/student/record/preview` has `credits_check` and `rows[].blocks_answers`; `/student/profile` has `credits_check`.
 - `academic_standing` and the required training weeks appear only when their bylaw rule is `APPROVED` in the data.
+
+## Added 2026-12-22 (Batches C, D and ideas)
+
+Run `alembic upgrade head` (migration `0007`).
+
+- `POST /chat` accepts `request_id` (UUID). The same id again returns the first answer (in-process memory, one API
+  worker); a failed turn is tried again. `ADVISOR_TURN_TIMEOUT_SECONDS` defaults to 50, under the 60 s web timeout.
+- `GET /chat/sessions/{id}` turns have `verdicts`, `language`, `grounding_status` and `receipt`
+  `{answered_at, record_date, data_version}`. Turns stored earlier have no verdicts.
+- `GET /sources/text?rule_id=|chunk_id=&source_id=&page=`: stored text of a citation; `text` is null when not stored.
+- With `LLM_PROVIDER=gemini`, `/chat` answers `403 CHAT_NOT_AVAILABLE` unless the student is synthetic (imported
+  university code starts with `99P`, or no import and a `DEV-`/`DEMO-` id).
+- Withdrawal, dismissal, failing, graduation, attendance, fees and similar questions show the quoted official text,
+  never the generated summary (`rag_summary.fallback_reason = IMPORTANT_TOPIC_QUOTED`).
+- `POST /cases/question` `{question, include_plan}`: straight to the advisor. `409` codes: `NO_ADVISOR_ASSIGNED`,
+  `OPEN_QUESTION_LIMIT` (5 waiting), `PLAN_NOT_SAVED`. Cases have `kind`, `receipt` and `plan`.
+- `GET`/`PUT /student/plan` `{course_codes}`: the saved draft plan.
+- `GET /advisor/students/{id}` has `courses` (terms, grades, current courses), null before an import.
+- `/student/plan/options` courses have `opens` (later courses that need this one); verdicts have `courses_to_pass`.

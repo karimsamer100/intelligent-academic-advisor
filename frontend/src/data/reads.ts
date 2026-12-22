@@ -20,6 +20,11 @@ export const usePlanOptions = () => useAsync(() => ext.getPlanOptions());
 
 export const useCurrentCourses = () => useAsync(() => ext.getCurrentCourses());
 
+export const useSavedPlan = () => useAsync(() => ext.getSavedPlan());
+
+/** Original text of one citation. Not a hook: the source dialog drives it. */
+export const getSourceText = (ref: Record<string, string | number | null | undefined>) => ext.getSourceText(ref);
+
 export const useMyCases = () => useAsync(() => ext.listMyReviewCases());
 
 export const useAdvisorCases = () => useAsync(() => ext.listAdvisorCases());

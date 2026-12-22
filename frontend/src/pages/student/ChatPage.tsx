@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
-import { isApiError, type ChatResponse, type SessionTurnItem } from '../../api';
+import { isApiError, type ChatResponse, type GroundingStatus, type SessionTurnItem } from '../../api';
 import { getSession, sendChat } from '../../data';
 import { AskAdvisorReview } from '../../components/cases';
 import { AssistantMessage, Composer, FullNotice, UserMessage, WaitingIndicator } from '../../components/chat';
@@ -14,6 +14,7 @@ import type { MessageKey } from '../../i18n/en';
 import { looseCitations } from '../../lib/answer';
 import { errorKey } from '../../lib/format';
 import { dropChatCache, readChatCache, writeChatCache } from '../../lib/chatCache';
+import { newId } from '../../lib/newId';
 import { useAuth } from '../../auth/AuthProvider';
 
 /** One exchange on screen: a live reply (full ChatResponse) or a stored history turn. */
@@ -41,7 +42,7 @@ function bannerFor(error: unknown, message: string): Banner {
   const code = isApiError(error) ? error.code : '';
   if (code === 'CHAT_SESSION_TURN_LIMIT') return { key, tone: 'review', newChat: true };
   if (code === 'CHAT_SESSION_BUSY') return { key, tone: 'review' };
-  if (code === 'CHAT_IDENTITY_UNAVAILABLE' || code === 'VALIDATION_ERROR') return { key, tone: 'danger' };
+  if (code === 'CHAT_IDENTITY_UNAVAILABLE' || code === 'CHAT_NOT_AVAILABLE' || code === 'VALIDATION_ERROR') return { key, tone: 'danger' };
   if (code === 'CHAT_STORAGE_UNAVAILABLE') return { key, tone: 'danger', retry: message };
   return { key, tone: 'danger', retry: message };
 }
@@ -67,6 +68,9 @@ export function ChatPage() {
   const [settle, setSettle] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
   const inFlight = useRef(false);
+  // A retry of the same text after an error is the same send, so it keeps its id
+  // and the server never answers (or stores) it twice.
+  const lastSend = useRef<{ message: string; session?: string; id: string } | null>(null);
   const owner = useAuth().account?.account_id;
 
   // Open a conversation (or reset for a new one).
@@ -136,7 +140,11 @@ export function ChatPage() {
         setPending(message);
         setBanner(null);
         setDraft('');
-        const response = await sendChat(sessionId ? { session_id: sessionId, message } : { message });
+        const again = lastSend.current;
+        const id = again && again.message === message && again.session === sessionId ? again.id : newId();
+        lastSend.current = { message, session: sessionId, id };
+        const response = await sendChat({ message, ...(sessionId ? { session_id: sessionId } : {}), request_id: id });
+        if (response.turn_status === 'completed') lastSend.current = null;
         const turn: DisplayTurn = { kind: 'live', key: `l${response.session_id}-${response.turn_index}`, question: message, response };
         setTurns((prev) => {
           const next = [...prev, turn];
@@ -222,6 +230,7 @@ export function ChatPage() {
                       grounding={r.grounding_status}
                       verdicts={r.verdicts}
                       citations={citations}
+                      receipt={r.receipt}
                       onRetry={() => send(item.question)}
                       retryDisabled={busy || locked}
                       footer={
@@ -234,18 +243,23 @@ export function ChatPage() {
                 );
               }
               const h = item.turn;
-              const citations = looseCitations(h.citations);
+              const verdicts = h.verdicts ?? [];
+              const language = h.language ?? null;
+              const citations = verdicts.length ? verdicts.flatMap((v) => v.citations ?? []) : looseCitations(h.citations);
               return (
                 <div key={item.key} className="contents">
                   <UserMessage text={h.user_message} />
                   <AssistantMessage
                     answer={h.assistant_answer}
-                    language={null}
+                    language={language}
                     requiresReview={h.requires_human_review}
+                    grounding={(h.grounding_status ?? undefined) as GroundingStatus | undefined}
+                    verdicts={verdicts}
                     citations={citations}
+                    receipt={h.receipt}
                     footer={
                       sessionId ? (
-                        <AskAdvisorReview quiet={!h.requires_human_review} sessionId={sessionId} turnIndex={h.turn_index} question={h.user_message} answer={h.assistant_answer} language={null} citations={citations} />
+                        <AskAdvisorReview quiet={!h.requires_human_review} sessionId={sessionId} turnIndex={h.turn_index} question={h.user_message} answer={h.assistant_answer} language={language} verdicts={verdicts} citations={citations} />
                       ) : null
                     }
                   />

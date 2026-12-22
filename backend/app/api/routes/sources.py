@@ -42,5 +42,6 @@ def source_text(
             "page": rule["page"],
             "kind": "RULE",
             "text": rule["text"],
+            "course_code": rule["course_code"],
         }
     return {"source_id": source_id, "title": library.title(source_id), "page": page, "kind": None, "text": None}

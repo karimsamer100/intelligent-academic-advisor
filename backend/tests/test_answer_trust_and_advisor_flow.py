@@ -264,3 +264,15 @@ def test_options_say_which_later_courses_each_one_opens(demo: Harness) -> None: 
         waits = by_code[later]["missing"] + by_code[later]["if_passed"]
         # An unmet prerequisite is always listed on the later course (unless its data needs review).
         assert code in waits or by_code[later]["requires_human_review"]
+
+
+def test_a_blocked_course_says_what_to_pass(demo: Harness) -> None:  # noqa: F811
+    s1 = imported(demo)
+    options = demo.client.get("/api/v1/student/plan/options", headers=s1).json()["courses"]
+    blocked = next(c for c in options if c["status"] == "NOT_ELIGIBLE" and c["missing"])
+    # The chat test double has no real engine, so render the real tool result.
+    from app.orchestration.verdicts import _courses_to_pass
+
+    items = [{"type": "PREREQUISITE", "course_code": c} for c in blocked["missing"]]
+    assert _courses_to_pass(items, items) == blocked["missing"]
+    assert _courses_to_pass([{"type": "CREDITS"}]) == []

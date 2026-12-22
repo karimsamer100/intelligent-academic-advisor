@@ -11,7 +11,10 @@ class SourceText(BaseModel):
     source_id: str | None
     title: str | None
     page: int | str | None
-    # RULE: the text stored with the rule. DOCUMENT: the indexed document text.
+    # RULE: the rule as recorded from the page (a prerequisite table cell is kept
+    # as a short expression). DOCUMENT: the document's own words.
     kind: Literal["RULE", "DOCUMENT"] | None
     # None when the original text is not stored; the document and page still help.
     text: str | None
+    # The course a prerequisite rule belongs to.
+    course_code: str | None = None

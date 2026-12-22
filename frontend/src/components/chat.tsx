@@ -1,8 +1,9 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
-import type { ChatLanguage, GroundingStatus, RenderedCitation, RenderedVerdict, TurnStatus } from '../api';
+import type { AnswerReceipt, ChatLanguage, GroundingStatus, RenderedVerdict, TurnStatus } from '../api';
 import { useI18n } from '../i18n/I18nProvider';
-import { answerDir, kindLabelKey, kindTone, sourceName, splitGovernance, uniqueCitations, type Tone } from '../lib/answer';
+import { answerDir, kindLabelKey, kindTone, splitGovernance, uniqueCitations, type CitationRef, type Tone } from '../lib/answer';
 import type { Locale } from '../i18n/I18nProvider';
+import { Receipt, SourceButtons } from './evidence';
 import { Glyph } from './shell';
 
 export const MAX_MESSAGE_CHARS = 2000;
@@ -108,6 +109,9 @@ function VerdictChecks({ verdicts, locale }: { verdicts: RenderedVerdict[]; loca
               {v.uncertainty.map((u) => (
                 <p key={u} dir="auto" className="why" style={{ color: '#7F4A00' }}>{u}</p>
               ))}
+              {!!v.courses_to_pass?.length && (
+                <p className="why">{tIn(locale, 'chat.change', { codes: v.courses_to_pass.join(locale === 'ar' ? '، ' : ', ') })}</p>
+              )}
               <span className={`o2-src${src === 'adv' ? ' adv' : ''}`}>
                 <Glyph d={src === 'rec' ? ICONS.record : src === 'doc' ? ICONS.doc : ICONS.person} size={13} stroke={2} />
                 {tIn(locale, `chat.src.${src}`)}
@@ -120,30 +124,6 @@ function VerdictChecks({ verdicts, locale }: { verdicts: RenderedVerdict[]; loca
   );
 }
 
-function SourcesDetails({ citations, locale }: { citations: Array<Pick<RenderedCitation, 'source_id' | 'page'>>; locale: Locale }) {
-  const { tIn } = useI18n();
-  const list = uniqueCitations(citations);
-  if (!list.length) return null;
-  return (
-    <details className="o2-srcs">
-      <summary>
-        <span className="o2-flip inline-flex">
-          <Glyph d={ICONS.chev} size={14} stroke={2.2} />
-        </span>
-        {tIn(locale, 'chat.sources')} ({list.length})
-      </summary>
-      <ol>
-        {list.map((c) => (
-          <li key={`${c.source_id}-${c.page}`}>
-            {sourceName(c.source_id, locale)}
-            {c.page !== null && c.page !== undefined && `${locale === 'ar' ? '، ' : ', '}${tIn(locale, 'chat.page', { page: c.page })}`}
-          </li>
-        ))}
-      </ol>
-    </details>
-  );
-}
-
 export interface AssistantMessageProps {
   answer: string;
   language: ChatLanguage | null;
@@ -151,7 +131,8 @@ export interface AssistantMessageProps {
   requiresReview: boolean;
   grounding?: GroundingStatus;
   verdicts?: RenderedVerdict[];
-  citations: Array<Pick<RenderedCitation, 'source_id' | 'page'>>;
+  citations: CitationRef[];
+  receipt?: AnswerReceipt | null;
   onRetry?: () => void;
   retryDisabled?: boolean;
   footer?: ReactNode;
@@ -164,11 +145,12 @@ export function AssistantMessage({
   grounding,
   verdicts = [],
   citations,
+  receipt,
   onRetry,
   retryDisabled,
   footer,
 }: AssistantMessageProps) {
-  const { t, locale: ui } = useI18n();
+  const { t, tIn, locale: ui } = useI18n();
   const ml = messageLocale(language, ui);
   const failed = turnStatus === 'failed';
   const dir = answerDir(language);
@@ -195,52 +177,42 @@ export function AssistantMessage({
       <AnswerText answer={answer} language={language} />
       {!failed && <VerdictChecks verdicts={verdicts} locale={ml} />}
       {footer}
-      {!failed && <SourcesDetails citations={citations} locale={ml} />}
+      {!failed && uniqueCitations(citations).length > 0 && (
+        <div className="flex flex-col gap-1.5">
+          <p className="k-lab m-0">{tIn(ml, 'chat.sources')}</p>
+          <SourceButtons citations={citations} locale={ml} />
+        </div>
+      )}
+      {!failed && <Receipt receipt={receipt} locale={ml} />}
     </article>
   );
 }
 
-const WAIT_STEPS = ['chat.waiting.s1', 'chat.waiting.s2', 'chat.waiting.s3'] as const;
+/** After this long the waiting line says the answer is slow. */
+const SLOW_MS = 12_000;
 
-/** No streaming: a calm waiting state while the one request is in flight. */
+/** One request, no streaming: say what is true (it is working), not made-up steps. */
 export function WaitingIndicator({ question }: { question: string }) {
   const { tIn, locale: ui } = useI18n();
   const ml: Locale = /[؀-ۿ]/.test(question) ? 'ar' : /[A-Za-z]/.test(question) ? 'en' : ui;
-  const [step, setStep] = useState(0);
+  const [slow, setSlow] = useState(false);
   useEffect(() => {
-    const timer = window.setInterval(() => setStep((s) => Math.min(s + 1, WAIT_STEPS.length - 1)), 1600);
-    return () => window.clearInterval(timer);
+    const timer = window.setTimeout(() => setSlow(true), SLOW_MS);
+    return () => window.clearTimeout(timer);
   }, []);
   return (
     <div className="o2-a aa-in" dir={ml === 'ar' ? 'rtl' : 'ltr'} lang={ml} role="status" aria-live="polite">
       <AssistantHeader
         locale={ml}
         extra={
-          <>
-            <span>{tIn(ml, 'chat.waiting.title')}</span>
-            <span aria-hidden="true" className="inline-flex gap-[3px]">
-              {[0, 1, 2].map((i) => (
-                <span key={i} className="aa-dot rounded-full bg-primary" style={{ width: 5, height: 5 }} />
-              ))}
-            </span>
-          </>
+          <span aria-hidden="true" className="inline-flex gap-[3px]">
+            {[0, 1, 2].map((i) => (
+              <span key={i} className="aa-dot rounded-full bg-primary" style={{ width: 5, height: 5 }} />
+            ))}
+          </span>
         }
       />
-      <ol className="o2-steps">
-        {WAIT_STEPS.map((key, i) => (
-          <li key={key} style={{ color: i > step ? '#5A657D' : '#162139' }}>
-            {i < step ? (
-              <Glyph d={ICONS.check} size={14} stroke={2} />
-            ) : i === step ? (
-              <span className="aa-skel" aria-hidden="true" style={{ width: 14, height: 14, borderRadius: '50%', border: '2px solid #223050' }} />
-            ) : (
-              <span aria-hidden="true" style={{ width: 14, height: 14, borderRadius: '50%', border: '1.5px solid #BBC3D5' }} />
-            )}
-            <span>{tIn(ml, key)}</span>
-          </li>
-        ))}
-      </ol>
-      <p className="o2-cap">{tIn(ml, 'chat.waiting.note')}</p>
+      <p className="m-0">{tIn(ml, slow ? 'chat.waiting.slow' : 'chat.waiting.title')}</p>
     </div>
   );
 }

@@ -64,29 +64,32 @@ export function sourceName(sourceId: string, locale: 'en' | 'ar'): string {
   return sourceId.replace(/^SRC-/, '').replace(/_(PDF|DOCX?)$/i, '').replace(/_/g, ' ');
 }
 
-/** Distinct (source, page) pairs, in order. */
-export function uniqueCitations(citations: Array<Pick<RenderedCitation, 'source_id' | 'page'>>) {
-  const seen = new Set<string>();
-  const out: Array<{ source_id: string; page: number | string | null }> = [];
+export type CitationRef = Pick<RenderedCitation, 'source_id' | 'page' | 'rule_id' | 'chunk_id'>;
+
+/** Distinct (source, page) pairs, in order, each with every rule or chunk cited there. */
+export function uniqueCitations(citations: CitationRef[]) {
+  const out = new Map<string, { source_id: string; page: number | string | null; refs: Array<{ rule_id?: string; chunk_id?: string }> }>();
   for (const c of citations) {
     if (!c || typeof c.source_id !== 'string') continue;
     const page = c.page ?? null;
     const key = `${c.source_id}|${page ?? ''}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    out.push({ source_id: c.source_id, page });
+    const item = out.get(key) ?? { source_id: c.source_id, page, refs: [] };
+    out.set(key, item);
+    const ref = c.chunk_id ? { chunk_id: c.chunk_id } : c.rule_id ? { rule_id: c.rule_id } : null;
+    if (ref && !item.refs.some((r) => r.rule_id === (ref as { rule_id?: string }).rule_id && r.chunk_id === (ref as { chunk_id?: string }).chunk_id)) item.refs.push(ref);
   }
-  return out;
+  return [...out.values()];
 }
 
 /** History turns carry citations as loose objects; keep only well-formed ones. */
-export function looseCitations(items: Array<Record<string, unknown>>) {
-  return uniqueCitations(
-    items
-      .filter((c) => typeof c.source_id === 'string')
-      .map((c) => ({
-        source_id: c.source_id as string,
-        page: typeof c.page === 'number' || typeof c.page === 'string' ? c.page : null,
-      })),
-  );
+export function looseCitations(items: Array<Record<string, unknown>>): CitationRef[] {
+  const text = (v: unknown) => (typeof v === 'string' ? v : null);
+  return items
+    .filter((c) => typeof c.source_id === 'string')
+    .map((c) => ({
+      source_id: c.source_id as string,
+      page: typeof c.page === 'number' || typeof c.page === 'string' ? c.page : null,
+      rule_id: text(c.rule_id),
+      chunk_id: text(c.chunk_id),
+    }));
 }

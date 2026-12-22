@@ -68,11 +68,6 @@ export interface AdvisorLabel {
   name: string;
 }
 
-export interface PlanAttachment {
-  term: string;
-  lines: string[];
-}
-
 export interface ImportIdentityCheck {
   matches: boolean;
 }
@@ -175,8 +170,6 @@ export function useAssignedAdvisor(locale: 'en' | 'ar'): Unavailable<AdvisorLabe
   return fromBackend({ data: state.data ? { name: state.data.display_name } : undefined, loading: state.loading, error: state.error });
 }
 
-// TODO(backend): the plan attached to a question sent to the advisor.
-export const usePlanAttachment = (): Unavailable<PlanAttachment> => gated(mockData.attachment);
 
 // The real backend refuses a paste for another student (422 SIS_IDENTITY_MISMATCH),
 // so any preview it returns already matches the signed-in account.

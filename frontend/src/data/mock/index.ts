@@ -6,7 +6,6 @@ import type {
   AdvisorRisk,
   DegreeRequirements,
   ImportIdentityCheck,
-  PlanAttachment,
   ThisTermCourse,
 } from '../unavailable';
 
@@ -21,7 +20,6 @@ export const mockData: {
   warning?: Record<'en' | 'ar', { reason: string }>;
   thisTerm?: ThisTermCourse[];
   advisor?: Record<'en' | 'ar', AdvisorLabel>;
-  attachment?: PlanAttachment;
   identity?: ImportIdentityCheck;
 } = {
   degree: degreeSample,

@@ -5,7 +5,7 @@
  * Real mode calls the backend (./realExtensions.ts); mock mode serves the same
  * shapes from ./mock/extensions.ts.
  */
-import type { ChatLanguage, RenderedCitation, RenderedVerdictKind } from './types';
+import type { AnswerReceipt, ChatLanguage, RenderedCitation, RenderedVerdictKind } from './types';
 
 // ------------------------------------------------------------- sign-in / roles
 // POST /auth/sign-in returns a bearer token (AUTH_MODE=demo on the backend).
@@ -244,6 +244,40 @@ export interface ReviewCase {
   advisor_reply: AdvisorReply | null;
   /** Every advisor reply, oldest first. Older servers may omit it. */
   advisor_replies?: AdvisorReply[];
+  /** QUESTION: written straight to the advisor, so assistant_answer is empty. */
+  kind?: 'ANSWER' | 'QUESTION';
+  receipt?: AnswerReceipt | null;
+  plan?: CasePlan | null;
+}
+
+/** The student's saved plan as the server checked it when it was sent. */
+export interface CasePlan {
+  checked_at: string;
+  status: string;
+  total_credit_hours: number | null;
+  max_credit_hours: number | null;
+  courses: PlanCourse[];
+}
+
+/** POST /cases/question. The server attaches the saved plan itself. */
+export interface AskAdvisorRequest {
+  question: string;
+  include_plan: boolean;
+}
+
+/** GET /sources/text: `text` is null when the original is not stored. */
+export interface SourceText {
+  source_id: string | null;
+  title: string | null;
+  page: number | string | null;
+  kind: 'RULE' | 'DOCUMENT' | null;
+  text: string | null;
+  course_code?: string | null;
+}
+
+/** GET/PUT /student/plan. */
+export interface SavedPlan {
+  course_codes: string[];
 }
 
 export interface AdvisorReply { text: string; sent_at: string; advisor_name: string }
@@ -261,6 +295,18 @@ export interface CreateReviewCaseRequest {
 
 export interface AdvisorStudentItem extends CaseStudentSnapshot {
   open_cases: number;
+}
+
+/** GET /advisor/students/{id}. `courses` is null before the first import. */
+export interface AdvisorStudentDetail {
+  student: AdvisorStudentItem;
+  cases: AdvisorCaseDetail[];
+  courses?: {
+    record_date: string;
+    history_coverage: string | null;
+    current: CurrentCourses['courses'];
+    terms: CourseHistoryTerm[];
+  } | null;
 }
 
 export interface AdvisorCaseDetail extends ReviewCase {
@@ -287,6 +333,8 @@ export interface PlanCourse {
   if_passed?: string[];
   /** Why, as backend reason codes. */
   reasons?: string[];
+  /** Later courses that need this one passed first (plan options only). */
+  opens?: string[];
 }
 
 export interface PlanOptions {

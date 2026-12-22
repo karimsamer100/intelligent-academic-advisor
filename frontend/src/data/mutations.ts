@@ -1,13 +1,19 @@
 /** Mutations. Each wraps one api/ext call. */
-import { ApiError, api, ext, type ChatRequest, type CreateReviewCaseRequest } from '../api';
+import { ApiError, api, ext, type AskAdvisorRequest, type ChatRequest, type CreateReviewCaseRequest } from '../api';
 
+import { dropChatCache } from '../lib/chatCache';
 import { isMock } from './mock';
 
 export const sendChat = (body: ChatRequest, signal?: AbortSignal) => api.sendChat(body, signal);
-export const deleteSession = (sessionId: string) => api.deleteSession(sessionId);
+export const deleteSession = async (sessionId: string) => {
+  await api.deleteSession(sessionId);
+  dropChatCache(sessionId);
+};
 
 export const checkPlan = (courseCodes: string[]) => ext.checkPlan(courseCodes);
 export const setCurrentCourses = (courseCodes: string[]) => ext.setCurrentCourses(courseCodes);
+export const savePlan = (courseCodes: string[]) => ext.savePlan(courseCodes);
+export const askAdvisor = (req: AskAdvisorRequest) => ext.askAdvisor(req);
 export const createReviewCase = (req: CreateReviewCaseRequest) => ext.createReviewCase(req);
 export const previewImport = async (text: string) => {
   // Mock mode only: lets the designed "unreadable" and "other student" states be reached.

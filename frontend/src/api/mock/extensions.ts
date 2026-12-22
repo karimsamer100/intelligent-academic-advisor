@@ -5,7 +5,9 @@
 import { ApiError } from '../client';
 import type {
   AdvisorCaseDetail,
+  AdvisorStudentDetail,
   AdvisorStudentItem,
+  AskAdvisorRequest,
   AssignedAdvisor,
   DegreeProgress,
   AuthAccount,
@@ -18,7 +20,9 @@ import type {
   PlanCourse,
   PlanOptions,
   ReviewCase,
+  SavedPlan,
   SignInRequest,
+  SourceText,
   StudentProfileExtras,
 } from '../extensions';
 import { MOCK_ADVISOR, MOCK_ADVISOR_STUDENTS, MOCK_STUDENTS } from './data';
@@ -165,6 +169,23 @@ export async function confirmImport(text: string): Promise<void> {
 
 // ------------------------------------------------------------- review cases (student)
 
+function mockSnapshot(s: ReturnType<typeof currentMockStudent>): ReviewCase['student'] {
+  return {
+    student_id: s.summary.student_id,
+    university_id: s.extras.university_id,
+    display_name: s.extras.display_name,
+    first_name: s.extras.first_name,
+    regulation: s.summary.regulation,
+    program: s.summary.program,
+    level: s.extras.level,
+    gpa: s.extras.gpa,
+    academic_standing: s.extras.academic_standing,
+    credits_completed: s.summary.credits.completed,
+    credits_required: s.summary.credits.required,
+    credits_in_progress: s.extras.credits_in_progress,
+  };
+}
+
 export async function createReviewCase(req: CreateReviewCaseRequest): Promise<ReviewCase> {
   await delay(900);
   requireRole('student');
@@ -185,20 +206,7 @@ export async function createReviewCase(req: CreateReviewCaseRequest): Promise<Re
     created_at: new Date().toISOString(),
     opened_at: null,
     reviewed_at: null,
-    student: {
-      student_id: s.summary.student_id,
-      university_id: s.extras.university_id,
-      display_name: s.extras.display_name,
-      first_name: s.extras.first_name,
-      regulation: s.summary.regulation,
-      program: s.summary.program,
-      level: s.extras.level,
-      gpa: s.extras.gpa,
-      academic_standing: s.extras.academic_standing,
-      credits_completed: s.summary.credits.completed,
-      credits_required: s.summary.credits.required,
-      credits_in_progress: s.extras.credits_in_progress,
-    },
+    student: mockSnapshot(s),
     issue: turn.user_message,
     review_reasons: live ? [...new Set(live.verdicts.flatMap((v) => v.uncertainty))] : [],
     assistant_answer: turn.assistant_answer,
@@ -211,6 +219,46 @@ export async function createReviewCase(req: CreateReviewCaseRequest): Promise<Re
   };
   mockState.cases.unshift(Object.assign(created, { source: key }));
   return stripPrivate(created);
+}
+
+export async function askAdvisor(req: AskAdvisorRequest): Promise<ReviewCase> {
+  await delay(600);
+  requireRole('student');
+  const s = currentMockStudent();
+  if (req.include_plan && !mockSavedPlan.length) throw new ApiError(409, 'PLAN_NOT_SAVED', 'No saved plan');
+  const checked = req.include_plan ? await checkPlan(mockSavedPlan) : null;
+  const created: AdvisorCaseDetail = {
+    case_id: `C-${String(mockState.nextCaseNumber++).padStart(4, '0')}`,
+    status: 'SENT',
+    created_at: new Date().toISOString(),
+    opened_at: null,
+    reviewed_at: null,
+    student: mockSnapshot(s),
+    issue: req.question,
+    review_reasons: [],
+    assistant_answer: '',
+    answer_language: null,
+    results: [],
+    citations: [],
+    student_note: null,
+    advisor_reply: null,
+    private_note: '',
+    kind: 'QUESTION',
+    plan: checked && {
+      checked_at: new Date().toISOString(),
+      status: checked.status,
+      total_credit_hours: checked.load.total_credit_hours,
+      max_credit_hours: checked.load.max_credit_hours,
+      courses: checked.courses,
+    },
+  };
+  mockState.cases.unshift(created);
+  return stripPrivate(created);
+}
+
+export async function getSourceText(ref: Record<string, string | number | null | undefined>): Promise<SourceText> {
+  await delay(200);
+  return { source_id: String(ref.source_id ?? ''), title: null, page: ref.page ?? null, kind: null, text: null };
 }
 
 export async function listMyReviewCases(): Promise<ReviewCase[]> {
@@ -274,11 +322,11 @@ export async function listAdvisorStudents(): Promise<AdvisorStudentItem[]> {
   }));
 }
 
-export async function getAdvisorStudent(studentId: string): Promise<{ student: AdvisorStudentItem; cases: AdvisorCaseDetail[] }> {
+export async function getAdvisorStudent(studentId: string): Promise<AdvisorStudentDetail> {
   const all = await listAdvisorStudents();
   const student = all.find((s) => s.student_id === studentId);
   if (!student) throw new ApiError(404, 'STUDENT_NOT_FOUND', 'Student record not found.');
-  return { student, cases: mockState.cases.filter((c) => c.student.student_id === studentId).map((c) => structuredClone(c)) };
+  return { student, cases: mockState.cases.filter((c) => c.student.student_id === studentId).map((c) => structuredClone(c)), courses: null };
 }
 
 // ------------------------------------------------------------- plan board
@@ -296,6 +344,19 @@ const MOCK_PLAN: PlanCourse[] = [
 ];
 
 let mockCurrent: string[] = [];
+let mockSavedPlan: string[] = [];
+
+export async function getSavedPlan(): Promise<SavedPlan> {
+  await delay(100);
+  requireRole('student');
+  return { course_codes: [...mockSavedPlan] };
+}
+
+export async function savePlan(courseCodes: string[]): Promise<SavedPlan> {
+  await delay(150);
+  mockSavedPlan = [...courseCodes];
+  return { course_codes: [...mockSavedPlan] };
+}
 
 export async function getCurrentCourses(): Promise<CurrentCourses> {
   await delay(150);

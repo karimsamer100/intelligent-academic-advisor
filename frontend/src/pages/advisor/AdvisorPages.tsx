@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
-import type { ReviewCase } from '../../api';
+import type { AdvisorStudentDetail, ReviewCase } from '../../api';
 import { AdvisorShell, useAdvisorData } from '../../components/AdvisorLayout';
 import { caseWhy, levelText, RecordAside, RiskBadge, TONE, useRisk } from '../../components/advisorParts';
 import { EmptyCard, SCREEN_ICONS } from '../../components/screen';
@@ -34,7 +34,7 @@ function WhyChip({ c }: { c: ReviewCase }) {
   return (
     <span className="k-chip" style={{ color: tone.fg, background: tone.bg, borderColor: tone.line, whiteSpace: 'normal', height: 'auto', minHeight: 26, padding: '4px 10px', maxWidth: '100%' }}>
       <span style={{ color: tone.icon, display: 'inline-flex', flex: 'none' }}><Glyph d={c.review_reasons.length ? SCREEN_ICONS.flag : SCREEN_ICONS.doc} size={14} stroke={2} /></span>
-      <span dir="auto">{reviewReasonText(caseWhy(c, t('case.reasonDefault')))}</span>
+      <span dir="auto">{reviewReasonText(caseWhy(c, t(c.kind === 'QUESTION' ? 'av.direct' : 'case.reasonDefault')))}</span>
     </span>
   );
 }
@@ -257,6 +257,53 @@ export function AdvisorStudentsPage() {
   );
 }
 
+/** Courses and grades from the student's imported record, newest term first. */
+function StudentCourses({ detail }: { detail: AdvisorStudentDetail }) {
+  const { t, locale, fmtDate, fmtNumber } = useI18n();
+  const c = detail.courses;
+  return (
+    <section className="flex flex-col gap-3" aria-labelledby="st-c">
+      <div>
+        <h2 id="st-c" className="m-0 text-xl font-semibold">{t('av.coursesT')}</h2>
+        <p className="k-muted k-small m-0">
+          {c ? t('av.coursesDate', { date: fmtDate(c.record_date) }) : t('av.coursesNone', { name: detail.student.first_name })}
+          {c && c.history_coverage !== 'COMPLETE' && ` ${t('av.partial')}`}
+        </p>
+      </div>
+      {c && c.current.length > 0 && (
+        <div className="k-card k-pad flex flex-col gap-2">
+          <p className="k-lab">{t('av.nowT')}</p>
+          <div className="flex flex-wrap gap-2">
+            {c.current.map((x) => <span key={x.code} className="k-src"><strong dir="ltr">{x.code}</strong> <span dir="auto">{x.name}</span></span>)}
+          </div>
+        </div>
+      )}
+      {c?.terms.filter((term) => term.courses.length > 0).map((term) => (
+        <div key={term.term_id} className="k-card" style={{ overflow: 'hidden' }}>
+          <table className="k-tbl ev-term">
+            <caption>
+              <strong>{locale === 'ar' ? term.label_ar : term.label_en}</strong>
+              {term.term_gpa !== null && <span className="k-muted k-small">{t('av.termGpa', { gpa: fmtNumber(term.term_gpa, 2) })}</span>}
+            </caption>
+            <thead className="sr-only"><tr><th>{t('av.course')}</th><th>{t('av.grade')}</th></tr></thead>
+            <tbody>
+              {term.courses.map((x) => (
+                <tr key={x.code}>
+                  <td>
+                    <strong dir="ltr">{x.code}</strong> <span dir="auto">{(locale === 'ar' && x.name_ar) || x.name_en}</span>
+                    {!!x.attempts?.length && <span className="k-muted k-small" style={{ display: 'block' }}>{t('av.earlier', { list: x.attempts.map((a) => `${a.grade} (${a.term})`).join(', ') })}</span>}
+                  </td>
+                  <td className="k-num" dir="ltr">{x.grade ?? '—'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ))}
+    </section>
+  );
+}
+
 /** One student: their record next to the cases they sent. */
 export function AdvisorStudentPage() {
   const { t, fmtDate } = useI18n();
@@ -293,6 +340,7 @@ export function AdvisorStudentPage() {
                 ))}
               </section>
             )}
+            <StudentCourses detail={data.data} />
             <p className="k-guide">{t('adv.studentPrivacy', { name: s.first_name })}</p>
           </div>
         </div>

@@ -5,12 +5,13 @@ import { AdvisorShell, useAdvisorData } from '../../components/AdvisorLayout';
 import { RecordAside, RecordLink, TONE } from '../../components/advisorParts';
 import { AnswerText } from '../../components/chat';
 import { TONES } from '../../components/chat';
+import { AttachedPlan, Receipt, SourceButtons } from '../../components/evidence';
 import { EmptyCard, SCREEN_ICONS } from '../../components/screen';
 import { Glyph, initialsOf } from '../../components/shell';
 import { ErrorBlock } from '../../components/ui';
 import { replyToCase, reviewReasonText, savePrivateNote, setCaseReviewed, useAdvisorCase } from '../../data';
 import { useI18n } from '../../i18n/I18nProvider';
-import { kindLabelKey, kindTone, sourceName, uniqueCitations } from '../../lib/answer';
+import { kindLabelKey, kindTone } from '../../lib/answer';
 import { caseLabel, repliesOf, waitingAge } from '../../lib/format';
 
 export function AdvisorCasePage() {
@@ -67,7 +68,6 @@ export function AdvisorCasePage() {
     setNoteSaved(true);
   };
   const done = kase?.status === 'REVIEWED';
-  const sources = kase ? uniqueCitations(kase.citations) : [];
   const stTone = done ? TONE.ok : TONE.review;
 
   return (
@@ -114,7 +114,8 @@ export function AdvisorCasePage() {
                   </div>
                 )}
               </div>
-              <div className="v-sec">
+              {kase.plan && <div className="v-sec"><AttachedPlan plan={kase.plan} /></div>}
+              {kase.kind !== 'QUESTION' && <div className="v-sec">
                 <div className="flex items-center gap-2.5">
                   <span aria-hidden="true" className="grid shrink-0 place-items-center rounded-[7px] bg-primary text-white" style={{ width: 26, height: 26 }}>
                     <Glyph d="M3 9.5 12 5l9 4.5-9 4.5zM7 11.5V16c1.5 1.4 3.2 2 5 2s3.5-.6 5-2v-4.5" size={15} stroke={2.1} />
@@ -142,17 +143,9 @@ export function AdvisorCasePage() {
                   <summary className="k-link" style={{ fontSize: 14, cursor: 'pointer' }}>{t('av.answerT')}</summary>
                   <div className="mt-2.5"><AnswerText answer={kase.assistant_answer} language={kase.answer_language} /></div>
                 </details>
-                {sources.length > 0 && (
-                  <div className="flex flex-wrap gap-2">
-                    {sources.map((c) => (
-                      <span key={`${c.source_id}-${c.page}`} className="k-src">
-                        <Glyph d={SCREEN_ICONS.doc} size={13} stroke={2} />
-                        <span>{sourceName(c.source_id, locale)}{c.page != null ? `${locale === 'ar' ? '، ' : ', '}${t('chat.page', { page: c.page })}` : ''}</span>
-                      </span>
-                    ))}
-                  </div>
-                )}
-              </div>
+                <SourceButtons citations={kase.citations} />
+                <Receipt receipt={kase.receipt} />
+              </div>}
             </article>
 
             {repliesOf(kase).length > 0 && (

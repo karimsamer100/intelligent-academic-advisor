@@ -43,7 +43,8 @@ class SourceLibrary:
                         "text": str(item[text_key]).strip(),
                         "source_id": item.get("source_id"),
                         "page": item.get("source_page"),
-                        "approved": item.get("approval_status") == "APPROVED",
+                        # "R23:CAIE:CSE482" -> "CSE482"; None for a general rule.
+                        "course_code": str(item.get("course_id") or "").rsplit(":", 1)[-1] or None,
                     }
         digest = hashlib.sha256()
         for path in sorted(folder.glob("*.json")):
