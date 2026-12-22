@@ -130,7 +130,12 @@ export function RecordPage() {
           </section>
         );
       })}
-      <p className="k-guide">{t('rec.foot')}</p>
+      {extras?.credits_check && !extras.credits_check.matches && (
+        <p className="k-small" style={{ margin: 0, color: '#7F4A00' }}>
+          {t('imp.hoursDiff', { sis: fmtNumber(extras.credits_check.sis_hours), n: fmtNumber(extras.credits_check.counted_hours) })}
+        </p>
+      )}
+      <p className="k-guide">{t('imp.unverified')} {t('rec.foot')}</p>
     </Screen>
   );
 }

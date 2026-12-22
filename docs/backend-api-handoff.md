@@ -151,3 +151,14 @@ Unassigned students and cases return the same 404 as missing ones. No route retu
 - [x] Apply the section 5 contract changes (the types stay in `extensions.ts`, served by `realExtensions.ts` or the mock).
 - [x] Happy path end to end on real Postgres: 99P0004 import, flag a stored answer, ST-0342 replies, adds a private note and marks reviewed, the student sees the reply and not the note.
 - [ ] The same path starting from a live Gemini chat answer (needs an LLM; run on a laptop with `GEMINI_API_KEY`, synthetic students only).
+
+## Added 2026-12-22 (Batch B)
+
+- `GET /student/current-courses` and `PUT /student/current-courses` `{ "course_codes": ["CSE142"] }`: what the student
+  says they are taking now (the SIS paste has no such list). `422 CURRENT_COURSES_INVALID` for an unknown, repeated or
+  already passed course; `404` without an import. A re-import keeps the list, minus the courses now passed.
+- `/student/plan/*` courses have `if_passed` (with status `CONDITIONAL`) and `reasons`.
+- `/student/degree-progress` has a `university_electives` group and course status `in_progress`. It and
+  `/student/summary` use the same calculation (`app/planning/audit/degree_groups.py`).
+- `/student/record/preview` has `credits_check` and `rows[].blocks_answers`; `/student/profile` has `credits_check`.
+- `academic_standing` and the required training weeks appear only when their bylaw rule is `APPROVED` in the data.

@@ -17,6 +17,7 @@ from app.repositories.review_case_store import (
 )
 from app.services.review_case_service import _read_digest
 from tests.test_chat_api import Harness, _tool_turn
+from tests.test_sis_import import expected_standing
 
 ROOT = Path(__file__).resolve().parents[2]
 SAMPLE = (Path(__file__).parent / "fixtures" / "sis_export_sample.txt").read_text(encoding="utf-8")
@@ -115,8 +116,9 @@ def test_snapshot_uses_the_import_when_there_is_one(demo: Harness) -> None:
     assert snap["university_id"] == "99P0001"
     assert snap["gpa"] == 2.95 and snap["level"] == "Sophomore"
     # GPA 2.95 is above the bylaw's academic-warning line (R23-035: < 2.0).
-    assert snap["academic_standing"] == "GOOD" and snap["credits_in_progress"] is None
-    assert snap["standing_reason"]["rule_id"] == "R23-035"
+    assert snap["academic_standing"] == expected_standing("GOOD") and snap["credits_in_progress"] is None
+    if snap["academic_standing"] is not None:
+        assert snap["standing_reason"]["rule_id"] == "R23-035"
     assert snap["regulation"] == "R23"
 
 

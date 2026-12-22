@@ -7,6 +7,7 @@ export const sendChat = (body: ChatRequest, signal?: AbortSignal) => api.sendCha
 export const deleteSession = (sessionId: string) => api.deleteSession(sessionId);
 
 export const checkPlan = (courseCodes: string[]) => ext.checkPlan(courseCodes);
+export const setCurrentCourses = (courseCodes: string[]) => ext.setCurrentCourses(courseCodes);
 export const createReviewCase = (req: CreateReviewCaseRequest) => ext.createReviewCase(req);
 export const previewImport = async (text: string) => {
   // Mock mode only: lets the designed "unreadable" and "other student" states be reached.

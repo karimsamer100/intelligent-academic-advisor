@@ -19,6 +19,8 @@ from app.core.exceptions import AppError
 from app.schemas.student_record import (
     AssignedAdvisor,
     CourseHistoryTerm,
+    CurrentCourses,
+    CurrentCoursesRequest,
     DegreeProgress,
     ImportPreview,
     SisPasteRequest,
@@ -125,6 +127,36 @@ def student_degree_progress(
     service: SisImportServiceDependency,
 ) -> Any:
     return service.degree_progress(student_id)
+
+
+@router.get(
+    "/student/current-courses",
+    response_model=CurrentCourses,
+    summary="Courses the student says they are taking this term",
+    responses={404: {"model": ErrorResponse, "description": "No confirmed import"}},
+)
+def student_current_courses(
+    student_id: CurrentStudentIdDependency,
+    service: SisImportServiceDependency,
+) -> Any:
+    return service.current_courses(student_id)
+
+
+@router.put(
+    "/student/current-courses",
+    response_model=CurrentCourses,
+    summary="Replace the courses the student is taking this term",
+    responses={
+        404: {"model": ErrorResponse, "description": "No confirmed import"},
+        422: {"model": ErrorResponse, "description": "Unknown, repeated or already passed course"},
+    },
+)
+def set_student_current_courses(
+    body: CurrentCoursesRequest,
+    student_id: CurrentStudentIdDependency,
+    service: SisImportServiceDependency,
+) -> Any:
+    return service.set_current_courses(student_id, body.course_codes)
 
 
 class AdvisorNotAssignedError(AppError):

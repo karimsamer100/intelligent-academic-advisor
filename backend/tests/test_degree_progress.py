@@ -6,10 +6,12 @@ from typing import Any
 
 import pytest
 
+from app.planning.audit.degree_groups import PoolSpec, degree_groups, remaining_credits
 from app.planning.domain.course import Regulation
 from app.sis_import.service import SisImportService
 from app.sis_import.store import InMemoryImportedRecordStore
 from tests.test_chat_api import Harness
+from tests.test_review_cases import ROOT
 from tests.test_sis_import import SAMPLE, STUDENTS_JSON, SECRET, headers
 
 
@@ -31,8 +33,10 @@ class Catalog:
     def academic_warning_rule(self, regulation, program_code):
         return self.warning
 
-    def technical_electives(self, regulation, program_code):
-        return frozenset({"CSE324", "CSE345"}), 7, False
+    def elective_pools(self, regulation, program_code):
+        return (
+            PoolSpec("technical_electives", frozenset({"CSE324", "CSE345"}), 7, reviewed=False),
+        )
 
 
 def record(*, terms: list[dict[str, Any]], courses: list[dict[str, Any]]) -> dict[str, Any]:
@@ -146,3 +150,81 @@ def test_degree_progress_api_on_real_academic_data(demo: Harness) -> None:
 def test_assigned_advisor(demo: Harness) -> None:
     r = demo.client.get("/api/v1/student/advisor", headers=headers(demo, "99P0001"))
     assert r.status_code == 200 and r.json() == {"display_name": "Dr. Demo Advisor One"}
+
+
+# ------------------------------------------------- one calculation, real data
+def _import_demo(demo: Harness, account: str) -> dict[str, str]:
+    h = headers(demo, account)
+    text = (ROOT / "data/students/demo_sis" / f"{account}.txt").read_text(encoding="utf-8")
+    assert demo.client.post("/api/v1/student/record/confirm", json={"text": text}, headers=h).status_code == 204
+    return h
+
+
+def test_groups_add_up_to_the_plan_and_match_the_overview(demo: Harness) -> None:
+    """R23 CAIE is 117 core + 3 ASU electives (6 h) + 7 technical electives (21 h) = 144."""
+
+    h = _import_demo(demo, "99P0002")
+    groups = {g["id"]: g for g in demo.client.get("/api/v1/student/degree-progress", headers=h).json()["groups"]}
+    assert (groups["required"]["required"], groups["required"]["earned"]) == (117, 117)
+    assert (groups["university_electives"]["required"], groups["university_electives"]["earned"]) == (3, 0)
+    # Twelve technical electives were passed; only seven count.
+    assert (groups["technical_electives"]["required"], groups["technical_electives"]["earned"]) == (7, 7)
+    credits = demo.client.get("/api/v1/student/summary", headers=h).json()["credits"]
+    assert credits == {"completed": 153, "required": 144, "remaining": 6}
+
+
+def test_two_electives_from_one_pool_do_not_fill_another() -> None:
+    pools = (
+        PoolSpec("university_electives", frozenset({"A1", "A2"}), 1),
+        PoolSpec("university_electives", frozenset({"B1"}), 1),
+    )
+    groups = degree_groups(catalog={"C": 3.0}, pools=pools, passed={"A1", "A2", "C"})
+    asu = groups[1]
+    assert (asu.required, asu.earned) == (2, 1)
+    assert remaining_credits(groups) is None  # the pool has no hours in the data: never guessed
+
+
+# ------------------------------------------------------------ current courses
+CURRENT = "/api/v1/student/current-courses"
+
+
+def _option(demo: Harness, h: dict[str, str], code: str) -> dict[str, Any] | None:
+    courses = demo.client.get("/api/v1/student/plan/options", headers=h).json()["courses"]
+    return next((c for c in courses if c["code"] == code), None)
+
+
+def test_current_course_opens_the_next_one_conditionally(demo: Harness) -> None:
+    h = _import_demo(demo, "99P0003")
+    blocked = next(
+        c for c in demo.client.get("/api/v1/student/plan/options", headers=h).json()["courses"]
+        if c["status"] == "NOT_ELIGIBLE" and len(c["missing"]) == 1
+        and (_option(demo, h, c["missing"][0]) or {}).get("status") == "ELIGIBLE"
+    )
+    prerequisite = blocked["missing"][0]
+    r = demo.client.put(CURRENT, json={"course_codes": [prerequisite.lower()]}, headers=h)
+    assert r.status_code == 200 and [c["code"] for c in r.json()["courses"]] == [prerequisite]
+
+    now = _option(demo, h, blocked["code"])
+    assert now is not None and now["status"] == "CONDITIONAL" and now["if_passed"] == [prerequisite]
+    assert _option(demo, h, prerequisite) is None  # already taking it
+    check = demo.client.post(
+        "/api/v1/student/plan/check", json={"course_codes": [blocked["code"]]}, headers=h
+    ).json()
+    assert check["status"] == "CONDITIONAL" and check["courses"][0]["if_passed"] == [prerequisite]
+    assert demo.client.get("/api/v1/student/profile", headers=h).json()["credits_in_progress"] > 0
+    # Importing again keeps the list, because the course is still not passed.
+    _import_demo(demo, "99P0003")
+    assert [c["code"] for c in demo.client.get(CURRENT, headers=h).json()["courses"]] == [prerequisite]
+
+
+@pytest.mark.parametrize("codes", [["XXX999"], ["PHM111"], ["CSE341", "cse341"]])
+def test_bad_current_courses_are_refused(demo: Harness, codes: list[str]) -> None:
+    h = _import_demo(demo, "99P0003")
+    r = demo.client.put(CURRENT, json={"course_codes": codes}, headers=h)
+    assert r.status_code == 422 and r.json()["error"]["code"] == "CURRENT_COURSES_INVALID"
+
+
+def test_missing_latest_gpa_does_not_fall_back_to_an_older_term() -> None:
+    latest = term("Spring 2025", "2024/2025", 1.0) | {"cumulative_gpa": None}
+    rec = record(terms=[term("Fall 2024", "2024/2025", 3.0), latest], courses=[])
+    assert service(rec).profile("S-1")["academic_standing"] is None

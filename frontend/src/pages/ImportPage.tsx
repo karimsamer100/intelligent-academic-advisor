@@ -1,6 +1,6 @@
 import { useId, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { isApiError, type ImportPreview } from '../api';
+import { isApiError, type ImportIssue, type ImportPreview } from '../api';
 import { useAuth } from '../auth/AuthProvider';
 import { SCREEN_ICONS, Screen } from '../components/screen';
 import { Glyph } from '../components/shell';
@@ -32,7 +32,9 @@ export function ImportPage() {
   const navigate = useNavigate();
   const fieldId = useId();
   const [text, setText] = useState('');
-  const [preview, setPreview] = useState<ImportPreview | null>(null);
+  // The exact text behind the preview on screen: this, and nothing newer, is what gets saved.
+  const [checked, setChecked] = useState<{ text: string; preview: ImportPreview } | null>(null);
+  const preview = checked?.preview ?? null;
   const [problem, setProblem] = useState<Problem | null>(null);
   const [busy, setBusy] = useState<'check' | 'save' | null>(null);
 
@@ -40,7 +42,9 @@ export function ImportPage() {
     setBusy('check');
     setProblem(null);
     try {
-      setPreview(await previewImport(text));
+      const sent = text;
+      const found = await previewImport(sent);
+      setChecked({ text: sent, preview: found });
     } catch (err) {
       const code = isApiError(err) ? String(err.code) : '';
       if (code === 'SIS_IDENTITY_MISMATCH') setProblem({ kind: 'other' });
@@ -54,10 +58,10 @@ export function ImportPage() {
   };
 
   const save = async () => {
-    if (!preview) return;
+    if (!checked) return;
     setBusy('save');
     try {
-      await confirmImport(text);
+      await confirmImport(checked.text);
       refresh();
       reloadRecord();
       navigate('/', { replace: true, state: { fresh: Date.now() } });
@@ -135,6 +139,7 @@ export function ImportPage() {
               dir="ltr"
               className="k-ta i-ta text-start"
               value={text}
+              readOnly={busy !== null}
               onChange={(e) => setText(e.target.value)}
               placeholder={t('imp.taPh')}
               aria-describedby={problem ? `${fieldId}-h i-err` : `${fieldId}-h`}
@@ -175,8 +180,28 @@ export function ImportPage() {
               <div className="k-fact"><p className="k-lab">{t('imp.fCourses')}</p><strong className="k-n2">{fmtNumber(courses)}</strong></div>
             </div>
             {preview.issues_count > 0 && (
-              <p className="k-why" style={{ color: '#7F4A00' }}>{t('import.issues', { n: fmtNumber(preview.issues_count) })}</p>
+              <div className="flex flex-col gap-2">
+                <p className="k-why" style={{ color: '#7F4A00' }}>{t('import.issues', { n: fmtNumber(preview.issues_count) })}</p>
+                <ul className="i-terms" style={{ border: '1px solid #E7CB9D', borderRadius: 12 }}>
+                  {rows.filter((r) => r.issue && r.issue !== 'MISSING_GRADE').map((r) => (
+                    <li key={`${r.line}-${r.code}`} style={{ display: 'block' }}>
+                      <strong dir="ltr" style={{ fontWeight: 600 }}>{r.code}</strong>
+                      {r.name && <span dir="auto"> {r.name}</span>}
+                      <span className="k-small" style={{ display: 'block', color: '#353B49' }}>{t(`imp.is.${r.issue as Exclude<ImportIssue, 'MISSING_GRADE'>}`)}</span>
+                    </li>
+                  ))}
+                </ul>
+                <p className="k-small" style={{ margin: 0, color: '#353B49' }}>
+                  {t(preview.history_coverage === 'PARTIAL' ? 'imp.effectAll' : 'imp.effectRow')}
+                </p>
+              </div>
             )}
+            {preview.credits_check && !preview.credits_check.matches && (
+              <p className="k-small" style={{ margin: 0, color: '#7F4A00' }}>
+                {t('imp.hoursDiff', { sis: fmtNumber(preview.credits_check.sis_hours), n: fmtNumber(preview.credits_check.counted_hours) })}
+              </p>
+            )}
+            <p className="k-small" style={{ margin: 0, color: '#353B49' }}>{t('imp.unverified')}</p>
           </div>
           <ul className="i-terms" style={{ borderTop: '1px solid #E3E6EE' }}>
             {[...byTerm].map(([term, n]) => (
@@ -200,7 +225,7 @@ export function ImportPage() {
           {problem && <div className="k-pad"><ProblemBox title={t('err.generic')} text={t('imp.guide')} /></div>}
           <div className="flex flex-wrap gap-2.5" style={{ padding: '16px 20px', borderTop: '1px solid #E3E6EE' }}>
             <button type="button" className="k-btn" onClick={save} disabled={busy !== null}>{busy === 'save' ? t('import.saving') : t('imp.save')}</button>
-            <button type="button" className="k-btn2" onClick={() => { setPreview(null); setProblem(null); }} disabled={busy !== null}>{t('imp.pasteAgain')}</button>
+            <button type="button" className="k-btn2" onClick={() => { setChecked(null); setProblem(null); }} disabled={busy !== null}>{t('imp.pasteAgain')}</button>
           </div>
         </section>
       )}

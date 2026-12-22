@@ -17,6 +17,10 @@ class PlanCourse(BaseModel):
     requires_human_review: bool
     # Course codes still missing (prerequisites not passed), if any.
     missing: list[str]
+    # CONDITIONAL only: courses being taken now that must be passed first.
+    if_passed: list[str] = []
+    # Why, as codes (e.g. PREREQUISITE_NOT_MET, MISSING_REQUIRED_DATA).
+    reasons: list[str] = []
 
 
 class PlanOptionsResponse(BaseModel):

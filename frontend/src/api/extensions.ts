@@ -50,6 +50,18 @@ export interface StandingReason {
   term: string;
 }
 
+/** SIS cumulative hours against the hours of the passed courses the server read. */
+export interface CreditsCheck {
+  sis_hours: number;
+  counted_hours: number;
+  matches: boolean;
+}
+
+/** GET/PUT /student/current-courses: what the student says they are taking now. */
+export interface CurrentCourses {
+  courses: Array<{ code: string; name: string | null; credits: number | null }>;
+}
+
 export interface StudentProfileExtras {
   display_name: string;
   first_name: string;
@@ -60,6 +72,7 @@ export interface StudentProfileExtras {
   academic_standing: AcademicStanding | null;
   standing_reason?: StandingReason | null;
   credits_in_progress: number | null;
+  credits_check?: CreditsCheck | null;
   field_training: FieldTrainingProgress;
 }
 
@@ -70,12 +83,12 @@ export interface DegreeProgressCourse {
   code: string;
   name: string;
   credits: number | null;
-  status: 'passed' | 'not_taken';
+  status: 'passed' | 'in_progress' | 'not_taken';
   grade: string | null;
 }
 
 export interface DegreeProgressGroup {
-  id: 'required' | 'technical_electives' | 'other';
+  id: 'required' | 'university_electives' | 'technical_electives' | 'other';
   unit: 'credits' | 'courses';
   required: number | null;
   earned: number;
@@ -146,6 +159,8 @@ export interface ImportPreviewRow {
   issue: ImportIssue | null;
   severity?: 'info' | 'warning' | 'error' | null;
   attempts_count?: number;
+  /** True when this row makes the rest of the history uncertain. */
+  blocks_answers?: boolean;
 }
 
 export interface ImportProfile {
@@ -175,6 +190,7 @@ export interface ImportPreview {
   /** Rows with an issue, not counting info-only MISSING_GRADE. */
   issues_count: number;
   history_coverage: 'COMPLETE' | 'PARTIAL';
+  credits_check?: CreditsCheck | null;
   profile: ImportProfile;
   terms: ImportTerm[];
 }
@@ -267,6 +283,10 @@ export interface PlanCourse {
   requires_human_review: boolean;
   /** Course codes still missing (prerequisites not passed). */
   missing: string[];
+  /** CONDITIONAL only: courses being taken now that must be passed first. */
+  if_passed?: string[];
+  /** Why, as backend reason codes. */
+  reasons?: string[];
 }
 
 export interface PlanOptions {

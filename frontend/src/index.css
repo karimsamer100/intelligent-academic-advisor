@@ -561,6 +561,8 @@ textarea::placeholder,input::placeholder{color:#5A657D;opacity:1}
 .pb-x:hover{background:#ECEEF3;color:#162139}
 .pb-chip{height:22px;padding:0 8px;font-size:12px}
 .pb-more{display:inline-flex;align-items:center;gap:6px;margin:14px 18px 0;min-height:36px;padding:0 12px;border:1px dashed #C3C9D6;border-radius:10px;background:transparent;font-size:13px;color:#353B49}
+.pb-now-x{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:8px;color:#5A657D}
+.pb-now-x:hover{background:#E3E6EE;color:#A62D24}
 .pb-more:hover{border-color:#5A3B66;color:#5A3B66}
 .pb-res{display:flex;flex-direction:column;gap:4px;padding:12px 14px;border:1px solid;border-radius:12px}
 .pb-res ul{margin:4px 0 0;padding-inline-start:18px;font-size:13px}

@@ -18,6 +18,8 @@ export const useCourseHistory = () => useAsync(() => ext.getCourseHistory());
 
 export const usePlanOptions = () => useAsync(() => ext.getPlanOptions());
 
+export const useCurrentCourses = () => useAsync(() => ext.getCurrentCourses());
+
 export const useMyCases = () => useAsync(() => ext.listMyReviewCases());
 
 export const useAdvisorCases = () => useAsync(() => ext.listAdvisorCases());

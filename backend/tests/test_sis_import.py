@@ -32,6 +32,16 @@ SAMPLE = FIXTURE.read_text(encoding="utf-8")
 PARTIAL_SAMPLE = SAMPLE.replace("ASUx11\tUG2023", "ZZZ911\tUG2023").replace(
     "ASUx48\tUG2023", "ZZZ948\tUG2023"
 )
+
+
+def expected_standing(value: str) -> str | None:
+    """The standing is shown only once the bylaw warning rule is approved in the data."""
+
+    rules = json.loads((ROOT / "data/academic/normalized/academic_rules.json").read_text(encoding="utf-8"))
+    rule = next(r for r in rules if r["rule_id"] == "R23-035")
+    return value if rule["approval_status"] == "APPROVED" else None
+
+
 SECRET = "unit-test-secret-" + "x" * 32
 
 # Fake PII present in the fixture.  None of it may ever leave the parser.
@@ -64,6 +74,9 @@ class FakeCatalog:
         if (regulation, program_code) == (Regulation.R23, "CAIE"):
             return dict(self.codes)
         return {}
+
+    def elective_pools(self, regulation, program_code):
+        return ()
 
     def required_training_weeks(self, regulation, program_code):
         return 8 if regulation is Regulation.R23 else None
@@ -202,7 +215,18 @@ def test_conflicting_duplicates_are_all_excluded() -> None:
 
 def test_clean_import_is_complete_and_partial_when_issues() -> None:
     assert svc().validate(make_paste([row("CSE121")])).history_coverage == "COMPLETE"
-    assert svc().validate(make_paste([row("NOPE1")])).history_coverage == "PARTIAL"
+    # A readable course we do not model affects only itself ...
+    assert svc().validate(make_paste([row("NOPE1", name="Pottery")])).history_coverage == "COMPLETE"
+    # ... unless its name is a known course (maybe renamed) or cannot be read.
+    renamed = make_paste([row("NOPE1", name="introduction to logic-design")])
+    assert svc().validate(renamed).history_coverage == "PARTIAL"
+    assert svc().validate(make_paste([row("NOPE1", name="")])).history_coverage == "PARTIAL"
+
+
+@pytest.mark.parametrize("hours", ["nan", "inf", "900"])
+def test_impossible_hours_are_not_imported(hours: str) -> None:
+    preview = svc().preview(make_paste([row("CSE121", hours=hours)]))
+    assert preview["rows"][0]["issue"] == "MALFORMED_ROW" and preview["history_coverage"] == "PARTIAL"
 
 
 @pytest.mark.parametrize(
@@ -240,16 +264,19 @@ def test_r18_plan_never_borrows_r23_courses() -> None:
 
 def test_preview_contract_shape_and_no_grade() -> None:
     preview = svc().preview(make_paste([row("CSE121", name="Introduction to Logic Design", hours="2")]))
-    assert set(preview) == {"rows", "terms_found", "issues_count", "history_coverage", "profile", "terms"}
+    assert set(preview) == {"rows", "terms_found", "issues_count", "history_coverage", "credits_check", "profile", "terms"}
     assert [dict(r, line=0) for r in preview["rows"]] == [
         {"line": 0, "code": "CSE121", "name": "Introduction to Logic Design",
          "term": "Spring 2024", "grade": None, "credits": 2,
-         "issue": "MISSING_GRADE", "severity": "info", "attempts_count": 0}  # v1: no sub-table
+         "issue": "MISSING_GRADE", "severity": "info", "attempts_count": 0, "blocks_answers": False}  # v1: no sub-table
     ]
     assert preview["rows"][0]["line"] > 0
     assert preview["profile"]["plan"]["program_code"] == "CAIE"
     assert preview["profile"]["cumulative_gpa"] == 3.15 and preview["profile"]["level"] == "Freshmen"
     assert preview["terms"][0]["passed_hours"] == 8
+    # The SIS total does not match the one course in this paste: the student is told.
+    check = preview["credits_check"]
+    assert check["counted_hours"] == 2 and check["matches"] is False
 
 
 def test_identity_mismatch_is_refused_without_echo() -> None:
@@ -267,10 +294,12 @@ def test_confirm_stores_only_the_whitelist() -> None:
     for value in PII:
         assert value not in blob
     assert [c["code"] for c in record["courses"]] == ["CSE121"]  # the unknown code is not imported
-    assert record["history_coverage"] == "PARTIAL" and record["excluded_rows"] == 1
+    assert record["history_coverage"] == "COMPLETE" and record["excluded_rows"] == 1
+    assert [c["code"] for c in record["unrecognized_courses"]] == ["NOPE1"]
     assert set(record) == {
         "parser_version", "regulation", "program", "profile", "courses", "terms",
-        "history_coverage", "excluded_rows",
+        "history_coverage", "excluded_rows", "credits_check", "unrecognized_courses",
+        "current_courses",
     }
     # same paste again: idempotent; a changed paste supersedes
     assert service.confirm("S-1", make_paste([row("CSE121", hours="2"), row("NOPE1")])) is False
@@ -370,10 +399,13 @@ def test_profile_and_course_history(demo: Harness) -> None:
     assert profile["display_name"] == "Test Student Alpha" and profile["first_name"] == "Test"
     assert profile["university_id"] == "99P0001" and profile["level"] == "Sophomore"
     assert profile["gpa"] == 2.95
-    assert profile["academic_standing"] == "GOOD" and profile["credits_in_progress"] is None
+    assert profile["academic_standing"] == expected_standing("GOOD") and profile["credits_in_progress"] is None
     reason = profile["standing_reason"]
-    assert reason["rule_id"] == "R23-035" and reason["threshold"] == 2.0
-    assert reason["cumulative_gpa"] == 2.95
+    if profile["academic_standing"] is None:
+        assert reason is None
+    else:
+        assert reason["rule_id"] == "R23-035" and reason["threshold"] == 2.0
+        assert reason["cumulative_gpa"] == 2.95
     ft = profile["field_training"]
     assert ft["weeks_completed"] == 4 and ft["opens_at_credits"] is None
     assert ft["weeks_required"] in (None, 8) and ft["status"] in (None, "DONE")
@@ -839,7 +871,8 @@ def test_v2_stored_record_shape_and_planning_attempts() -> None:
     assert record["parser_version"] == "sis-paste-2"
     assert set(record) == {
         "parser_version", "regulation", "program", "profile", "courses", "terms",
-        "history_coverage", "excluded_rows",
+        "history_coverage", "excluded_rows", "credits_check", "unrecognized_courses",
+        "current_courses",
     }
     assert record["courses"][0]["grade"] == "B" and record["courses"][0]["grade_source"] == "sis"
     assert record["courses"][0]["attempts"] == [

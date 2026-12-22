@@ -95,17 +95,21 @@ export function toDegreeRequirements(p: DegreeProgress, t: T, fmt: (n: number) =
     required: g.required,
     earned: g.earned,
     inProgress: g.in_progress,
-    courses: g.courses.map((c) => ({ code: c.code, name: c.name, status: c.status === 'passed' ? 'passed' : 'no', grade: c.grade })),
+    courses: g.courses.map((c) => ({ code: c.code, name: c.name, status: c.status === 'passed' ? 'passed' : c.status === 'in_progress' ? 'now' : 'no', grade: c.grade })),
   }));
   const nextSteps: DegreeStep[] = [];
   const req = p.groups.find((g) => g.id === 'required');
   if (req) {
-    const left = req.courses.filter((c) => c.status === 'not_taken').length;
+    const left = req.courses.filter((c) => c.status !== 'passed').length;
     nextSteps.push(
       left
         ? { title: t('dp.n.reqT', { n: fmt(left) }), text: t('dp.n.reqP', { ch: fmt(Math.max(0, (req.required ?? 0) - req.earned)) }) }
         : { title: t('dp.n.reqDoneT'), text: t('dp.n.reqDoneP') },
     );
+  }
+  const asu = p.groups.find((g) => g.id === 'university_electives');
+  if (asu && asu.required !== null && asu.required > asu.earned) {
+    nextSteps.push({ title: t('dp.n.asuT', { n: fmt(asu.required - asu.earned) }), text: t('dp.n.teP', { n: fmt(asu.required) }) });
   }
   const te = p.groups.find((g) => g.id === 'technical_electives');
   if (te && te.required !== null) {

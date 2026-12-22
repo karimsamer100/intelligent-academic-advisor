@@ -11,6 +11,7 @@ import type {
   AuthAccount,
   CourseHistoryTerm,
   CreateReviewCaseRequest,
+  CurrentCourses,
   ImportPreview,
   ImportPreviewRow,
   PlanCheckResult,
@@ -294,16 +295,39 @@ const MOCK_PLAN: PlanCourse[] = [
   { code: 'CSE342', name: 'Database Systems', credit_hours: 3, status: 'NOT_ELIGIBLE', requires_human_review: false, missing: ['CSE241', 'CSE231'] },
 ];
 
+let mockCurrent: string[] = [];
+
+export async function getCurrentCourses(): Promise<CurrentCourses> {
+  await delay(150);
+  requireRole('student');
+  const found = MOCK_PLAN.filter((c) => mockCurrent.includes(c.code));
+  return { courses: found.map((c) => ({ code: c.code, name: c.name, credits: c.credit_hours })) };
+}
+
+export async function setCurrentCourses(courseCodes: string[]): Promise<CurrentCourses> {
+  mockCurrent = [...courseCodes];
+  return getCurrentCourses();
+}
+
+/** Like the backend: a course whose missing prerequisites are all being taken now is conditional. */
+function mockPlan(): PlanCourse[] {
+  return MOCK_PLAN.filter((c) => !mockCurrent.includes(c.code)).map((c) =>
+    c.missing.length && c.missing.every((m) => mockCurrent.includes(m))
+      ? { ...c, status: 'CONDITIONAL', if_passed: c.missing }
+      : c,
+  );
+}
+
 export async function getPlanOptions(): Promise<PlanOptions> {
   await delay(300);
   requireRole('student');
-  return { regulation: 'R23', program: 'CAIE', max_courses: 8, authoritative: false, notice: PLAN_NOTICE, courses: structuredClone(MOCK_PLAN) };
+  return { regulation: 'R23', program: 'CAIE', max_courses: 8, authoritative: false, notice: PLAN_NOTICE, courses: structuredClone(mockPlan()) };
 }
 
 export async function checkPlan(courseCodes: string[]): Promise<PlanCheckResult> {
   await delay(500);
   requireRole('student');
-  const courses = courseCodes.map((code) => MOCK_PLAN.find((c) => c.code === code));
+  const courses = courseCodes.map((code) => mockPlan().find((c) => c.code === code));
   if (!courseCodes.length || courses.some((c) => !c) || new Set(courseCodes).size !== courseCodes.length) {
     throw new ApiError(422, 'PLAN_COURSES_INVALID', 'Unknown or repeated course');
   }

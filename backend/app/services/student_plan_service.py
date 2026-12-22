@@ -105,6 +105,8 @@ class StudentPlanService:
                         for m in result.get("missing_requirements") or []
                         if isinstance(m, dict) and m.get("course_code")
                     ],
+                    "if_passed": _codes(result.get("conditions")),
+                    "reasons": _reasons(result),
                 }
             )
         items.sort(key=lambda i: (_status_rank(i["status"]), i["code"]))
@@ -146,12 +148,26 @@ class StudentPlanService:
                         for m in c.get("missing_requirements") or []
                         if isinstance(m, dict) and m.get("course_code")
                     ],
+                    "if_passed": _codes(c.get("conditions")),
+                    "reasons": _reasons(c),
                 }
                 for c in result.get("courses") or []
             ],
             "reasons": list(result.get("reasons") or []),
             "notice": PLAN_NOTICE,
         }
+
+
+# Data-status notes that are true for every course; the page notice already says so.
+_GENERAL_REASONS = {"UNAPPROVED_RULE", "UNVERIFIED_RULE"}
+
+
+def _codes(items: Any) -> list[str]:
+    return [i["course_code"] for i in items or [] if isinstance(i, dict) and i.get("course_code")]
+
+
+def _reasons(result: dict[str, Any]) -> list[str]:
+    return [r for r in result.get("reasons") or [] if r not in _GENERAL_REASONS]
 
 
 def _status_rank(status: str) -> int:

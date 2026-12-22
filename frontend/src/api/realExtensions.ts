@@ -9,6 +9,7 @@ import type {
   AuthAccount,
   CourseHistoryTerm,
   CreateReviewCaseRequest,
+  CurrentCourses,
   ImportPreview,
   PlanCheckResult,
   DegreeProgress,
@@ -77,6 +78,9 @@ export const realExtensions = {
   confirmImport: (text: string) => request<void>('/student/record/confirm', { method: 'POST', body: { text } }),
 
   getPlanOptions: () => request<PlanOptions>('/student/plan/options'),
+  getCurrentCourses: () => request<CurrentCourses>('/student/current-courses'),
+  setCurrentCourses: (courseCodes: string[]) =>
+    request<CurrentCourses>('/student/current-courses', { method: 'PUT', body: { course_codes: courseCodes } }),
   getDegreeProgress: () => request<DegreeProgress>('/student/degree-progress'),
   getAssignedAdvisor: () => request<AssignedAdvisor>('/student/advisor'),
   checkPlan: (courseCodes: string[]) =>

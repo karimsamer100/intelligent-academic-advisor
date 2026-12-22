@@ -5,7 +5,7 @@ import { EmptyCard, SCREEN_ICONS, Screen } from '../../components/screen';
 import { Glyph } from '../../components/shell';
 import { useStudentData } from '../../components/StudentLayout';
 import { ErrorBlock } from '../../components/ui';
-import { checkPlan, usePlanOptions } from '../../data';
+import { checkPlan, setCurrentCourses, useCurrentCourses, usePlanOptions } from '../../data';
 import { useI18n } from '../../i18n/I18nProvider';
 import { regulationYear } from '../../lib/format';
 
@@ -17,7 +17,7 @@ const NO = { fg: '#A62D24', bg: '#FBEDEB', line: '#E9BDB7', icon: '#C0362C' };
 const DEFAULT_SLOTS = 6;
 
 type Tr = ReturnType<typeof useI18n>['t'];
-type Group = 'ok' | 'review' | 'no';
+type Group = 'ok' | 'cond' | 'review' | 'no';
 
 function hoursLabel(t: Tr, fmtNumber: (v: number) => string, n: number): string {
   return n === 1 ? t('pl.hour1') : t('pl.hours', { n: fmtNumber(n) });
@@ -25,11 +25,20 @@ function hoursLabel(t: Tr, fmtNumber: (v: number) => string, n: number): string 
 
 function groupOf(status: string): Group {
   if (status === 'ELIGIBLE') return 'ok';
+  if (status === 'CONDITIONAL') return 'cond';
   // UNSUPPORTED means the engine cannot decide (missing data), not "not allowed".
   if (status === 'NOT_ELIGIBLE') return 'no';
   return 'review';
 }
-const TONE_OF: Record<Group, typeof OK> = { ok: OK, review: WAIT, no: NO };
+const TONE_OF: Record<Group, typeof OK> = { ok: OK, cond: WAIT, review: WAIT, no: NO };
+
+/** One line saying why a course is not simply open. */
+function whyText(t: Tr, c: PlanCourse): string {
+  if (c.if_passed?.length) return t('pb.ifPassed', { codes: c.if_passed.join(', ') });
+  if (c.missing.length) return t('pb.needs', { codes: c.missing.join(', ') });
+  if (groupOf(c.status) === 'review') return t(c.reasons?.includes('UNSUPPORTED_RULE') ? 'pb.why.unsupported' : 'pb.why.data');
+  return '';
+}
 
 function StatusChip({ status, t }: { status: string; t: Tr }) {
   const g = groupOf(status);
@@ -51,8 +60,11 @@ export function PlanPage() {
   const { t, fmtNumber } = useI18n();
   const { summary } = useStudentData();
   const options = usePlanOptions();
+  const current = useCurrentCourses();
   const [slots, setSlots] = useState<Array<string | null>>(() => Array(DEFAULT_SLOTS).fill(null));
-  const [picking, setPicking] = useState<number | null>(null);
+  const [picking, setPicking] = useState<number | 'now' | null>(null);
+  const [savingNow, setSavingNow] = useState(false);
+  const [nowError, setNowError] = useState(false);
   const [result, setResult] = useState<PlanCheckResult | null>(null);
   const [checking, setChecking] = useState(false);
   const [checkError, setCheckError] = useState(false);
@@ -73,6 +85,23 @@ export function PlanPage() {
   };
   const put = (index: number, code: string) => update(slots.map((s, i) => (i === index ? code : s)));
   const clear = (index: number) => update(slots.map((s, i) => (i === index ? null : s)));
+
+  const nowCodes = (current.data?.courses ?? []).map((c) => c.code);
+  const saveNow = async (codes: string[]) => {
+    setSavingNow(true);
+    setNowError(false);
+    try {
+      await setCurrentCourses(codes);
+      // What is open next term depends on this list, so the board is read again.
+      update(slots.map((s) => (s && codes.includes(s) ? null : s)));
+      current.reload();
+      options.reload();
+    } catch {
+      setNowError(true);
+    } finally {
+      setSavingNow(false);
+    }
+  };
 
   const runCheck = async () => {
     // A reply for a plan the student has since edited is dropped, never shown.
@@ -138,6 +167,30 @@ export function PlanPage() {
 
   return (
     <Screen title={t('pb.title')} sub={t('pb.sub', { reg })} side={side} bar={bar}>
+      {current.data && (
+        <section className="k-card k-pad flex flex-col gap-2.5" aria-labelledby="pb-now">
+          <h2 className="k-sec" id="pb-now">{t('pb.nowT')}</h2>
+          <p className="k-small" style={{ margin: 0, color: '#353B49' }}>{t('pb.nowP')}</p>
+          <div className="flex flex-wrap gap-2">
+            {current.data.courses.map((c) => (
+              <span key={c.code} className="k-src">
+                <strong dir="ltr" style={{ fontWeight: 600 }}>{c.code}</strong>
+                <span dir="auto">{c.name}</span>
+                <button type="button" className="pb-now-x" disabled={savingNow} aria-label={t('pb.nowRemove', { name: c.name ?? c.code })} onClick={() => saveNow(nowCodes.filter((x) => x !== c.code))}>
+                  <Glyph d="M6 6l12 12M18 6L6 18" size={12} stroke={2.2} />
+                </button>
+              </span>
+            ))}
+            {nowCodes.length < 10 && (
+              <button type="button" className="pb-more" style={{ margin: 0 }} disabled={savingNow || !options.data} onClick={() => setPicking('now')}>
+                <Glyph d="M12 5v14M5 12h14" size={14} stroke={2} />
+                <span>{t('pb.nowAdd')}</span>
+              </button>
+            )}
+          </div>
+          {nowError && <p role="alert" className="k-small" style={{ color: NO.fg, margin: 0 }}>{t('pb.nowErr')}</p>}
+        </section>
+      )}
       <section className="pb-col" aria-labelledby="pb-term">
         <header className="pb-head">
           <h2 id="pb-term">{t('pb.term')}</h2>
@@ -159,7 +212,7 @@ export function PlanPage() {
               return (
                 <li key={i}>
                   {c ? (
-                    <div className={`pb-card pb-${groupOf((flag ?? c).status)}`}>
+                    <div className={`pb-card pb-${groupOf((flag ?? c).status) === 'cond' ? 'review' : groupOf((flag ?? c).status)}`}>
                       <button type="button" className="pb-x" aria-label={t('pl.remove', { name: c.name ?? c.code })} onClick={() => clear(i)}>
                         <Glyph d="M6 6l12 12M18 6L6 18" size={14} stroke={2.2} />
                       </button>
@@ -169,6 +222,7 @@ export function PlanPage() {
                         <StatusChip status={(flag ?? c).status} t={t} />
                         {c.credit_hours != null && <span>{hoursText(c.credit_hours)}</span>}
                       </span>
+                      {whyText(t, flag ?? c) && <span className="k-small k-muted">{whyText(t, flag ?? c)}</span>}
                     </div>
                   ) : (
                     <button type="button" className="pb-empty" onClick={() => setPicking(i)} aria-label={t('pb.addTo', { n: fmtNumber(i + 1) })}>
@@ -192,8 +246,10 @@ export function PlanPage() {
         <CoursePicker
           courses={options.data.courses}
           taken={new Set(slots.filter((s): s is string => s !== null))}
+          any={picking === 'now'}
           onPick={(code) => {
-            put(picking, code);
+            if (picking === 'now') void saveNow([...nowCodes, code]);
+            else put(picking, code);
             setPicking(null);
           }}
           onClose={() => setPicking(null)}
@@ -206,9 +262,10 @@ export function PlanPage() {
 }
 
 function CheckResult({ result, t, fmtNumber }: { result: PlanCheckResult; t: Tr; fmtNumber: (n: number) => string }) {
-  const g: Group = result.status === 'VALID' ? 'ok' : result.status === 'INVALID' ? 'no' : 'review';
+  const g: Group = result.status === 'VALID' ? 'ok' : result.status === 'INVALID' ? 'no' : result.status === 'CONDITIONAL' ? 'cond' : 'review';
   const tone = TONE_OF[g];
   const problems = result.courses.filter((c) => c.status !== 'ELIGIBLE');
+  const overLoad = result.reasons.includes('LOAD_LIMIT_EXCEEDED');
   const { total_credit_hours: total, max_credit_hours: maxH } = result.load;
   return (
     <div className="pb-res" role="status" style={{ color: tone.fg, background: tone.bg, borderColor: tone.line }}>
@@ -216,12 +273,13 @@ function CheckResult({ result, t, fmtNumber }: { result: PlanCheckResult; t: Tr;
       <span className="k-small">
         {maxH != null ? t('pb.loadMax', { n: fmtNumber(total ?? 0), m: fmtNumber(maxH) }) : t('pb.loadUnknown', { n: fmtNumber(total ?? 0) })}
       </span>
+      {overLoad && <span className="k-small">{t('pb.overload')}</span>}
       {problems.length > 0 && (
         <ul>
           {problems.map((c) => (
             <li key={c.code}>
               <span dir="ltr" style={{ fontWeight: 600 }}>{c.code}</span> · {t(`pb.st.${groupOf(c.status)}` as 'pb.st.ok')}
-              {c.missing.length > 0 && <> · {t('pb.needs', { codes: c.missing.join(', ') })}</>}
+              {whyText(t, c) && <> · {whyText(t, c)}</>}
             </li>
           ))}
         </ul>
@@ -233,6 +291,7 @@ function CheckResult({ result, t, fmtNumber }: { result: PlanCheckResult; t: Tr;
 function CoursePicker({
   courses,
   taken,
+  any = false,
   onPick,
   onClose,
   t,
@@ -240,6 +299,8 @@ function CoursePicker({
 }: {
   courses: PlanCourse[];
   taken: Set<string>;
+  /** Picking what the student already takes: the SIS allowed it, so nothing is blocked. */
+  any?: boolean;
   onPick: (code: string) => void;
   onClose: () => void;
   t: Tr;
@@ -253,7 +314,7 @@ function CoursePicker({
   }, []);
   const q = query.trim().toLowerCase();
   const shown = courses.filter((c) => !q || c.code.toLowerCase().includes(q) || (c.name ?? '').toLowerCase().includes(q));
-  const groups: Group[] = ['ok', 'review', 'no'];
+  const groups: Group[] = ['ok', 'cond', 'review', 'no'];
 
   return (
     <dialog ref={ref} className="pb-dlg" aria-labelledby="pb-dlg-t" onClose={onClose} onClick={(e) => e.target === ref.current && ref.current?.close()}>
@@ -277,7 +338,7 @@ function CoursePicker({
                 <h3>{t(`pb.g.${g}` as 'pb.g.ok')} <span className="k-muted">{fmtNumber(list.length)}</span></h3>
                 {list.map((c) => {
                   const inPlan = taken.has(c.code);
-                  const disabled = inPlan || g === 'no';
+                  const disabled = inPlan || (g === 'no' && !any);
                   return (
                     <button key={c.code} type="button" className="pb-opt" disabled={disabled} onClick={() => onPick(c.code)}>
                       <span className="pb-opt-main">
@@ -285,7 +346,7 @@ function CoursePicker({
                         <span dir="auto">{c.name}</span>
                       </span>
                       <span className="pb-opt-side">
-                        {inPlan ? t('pb.inPlan') : g === 'no' && c.missing.length ? t('pb.needs', { codes: c.missing.join(', ') }) : c.credit_hours != null ? hoursLabel(t, fmtNumber, c.credit_hours) : ''}
+                        {inPlan ? t('pb.inPlan') : (g === 'no' || g === 'cond') && whyText(t, c) ? whyText(t, c) : c.credit_hours != null ? hoursLabel(t, fmtNumber, c.credit_hours) : ''}
                       </span>
                     </button>
                   );
