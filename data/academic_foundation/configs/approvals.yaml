@@ -574,6 +574,24 @@ approvals:
   approved_at: '2026-12-21'
   note: Registration load limits (Bylaw 2023 Brief-ICHEP p.12, Article 22) approved by the project owner for planning use; R18 limits adopted from the FoE 2023 rule (owner decision 2026-12-21). Answers
     stay non-authoritative and require academic-advisor approval.
+- entity_type: ACADEMIC_RULE
+  entity_id: R23-035
+  status: APPROVED
+  approved_by: karim (project owner review)
+  approved_at: '2026-12-22'
+  note: Academic warning below CGPA 2.0 (Bylaw 2023 Brief-ICHEP p.15) approved by the project owner for planning use. Answers stay non-authoritative.
+- entity_type: ACADEMIC_RULE
+  entity_id: R23-016
+  status: APPROVED
+  approved_by: karim (project owner review)
+  approved_at: '2026-12-22'
+  note: Field training of 8 weeks (Bylaw 2023 Brief-ICHEP p.13) approved by the project owner for planning use. Answers stay non-authoritative.
+- entity_type: ACADEMIC_RULE
+  entity_id: R18-013
+  status: APPROVED
+  approved_by: karim (project owner review)
+  approved_at: '2026-12-22'
+  note: Field training of 12 weeks (CESS Bylaw 2018 p.11) approved by the project owner for planning use. Answers stay non-authoritative.
 conflict_resolutions:
 - conflict_id: CF-2023-001
   status: RESOLVED

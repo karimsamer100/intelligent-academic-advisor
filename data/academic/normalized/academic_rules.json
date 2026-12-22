@@ -392,13 +392,14 @@
     "section_if_known": null,
     "extraction_method": "CURATED_RULE_STRUCTURING",
     "verification_status": "SOURCE_VERIFIED",
-    "approval_status": "SOURCE_VERIFIED",
-    "approved_by": null,
-    "approved_at": null,
+    "approval_status": "APPROVED",
+    "approved_by": "karim (project owner review)",
+    "approved_at": "2026-12-22",
     "critical_for_planner": true,
-    "planner_usable": false,
+    "planner_usable": true,
     "conflict_ids": [],
-    "notes": null
+    "notes": null,
+    "approval_note": "Field training of 12 weeks (CESS Bylaw 2018 p.11) approved by the project owner for planning use. Answers stay non-authoritative."
   },
   {
     "rule_id": "R18-014",
@@ -1162,13 +1163,14 @@
     "section_if_known": null,
     "extraction_method": "CURATED_RULE_STRUCTURING",
     "verification_status": "SOURCE_VERIFIED",
-    "approval_status": "SOURCE_VERIFIED",
-    "approved_by": null,
-    "approved_at": null,
+    "approval_status": "APPROVED",
+    "approved_by": "karim (project owner review)",
+    "approved_at": "2026-12-22",
     "critical_for_planner": true,
-    "planner_usable": false,
+    "planner_usable": true,
     "conflict_ids": [],
-    "notes": null
+    "notes": null,
+    "approval_note": "Field training of 8 weeks (Bylaw 2023 Brief-ICHEP p.13) approved by the project owner for planning use. Answers stay non-authoritative."
   },
   {
     "rule_id": "R23-017",
@@ -1762,13 +1764,14 @@
     "section_if_known": null,
     "extraction_method": "CURATED_RULE_STRUCTURING",
     "verification_status": "SOURCE_VERIFIED",
-    "approval_status": "SOURCE_VERIFIED",
-    "approved_by": null,
-    "approved_at": null,
+    "approval_status": "APPROVED",
+    "approved_by": "karim (project owner review)",
+    "approved_at": "2026-12-22",
     "critical_for_planner": true,
-    "planner_usable": false,
+    "planner_usable": true,
     "conflict_ids": [],
-    "notes": null
+    "notes": null,
+    "approval_note": "Academic warning below CGPA 2.0 (Bylaw 2023 Brief-ICHEP p.15) approved by the project owner for planning use. Answers stay non-authoritative."
   },
   {
     "rule_id": "R23-036",
