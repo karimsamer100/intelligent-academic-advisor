@@ -44,6 +44,7 @@ def chat(
         session_id=str(payload.session_id) if payload.session_id else None,
         message=payload.message,
         orchestration=orchestration,
+        request_id=str(payload.request_id) if payload.request_id else None,
     )
     response = result.response
     return ChatResponse(
@@ -55,6 +56,7 @@ def chat(
         requires_human_review=response.requires_human_review,
         verdicts=list(response.rendered_verdicts),
         grounding_status=response.grounding.status,
+        **({"receipt": result.receipt} if result.receipt else {}),
         # Only present on official-document turns (response_model_exclude_unset).
         **(
             {"rag_summary": response.rag_summary.model_dump(exclude_none=True)}

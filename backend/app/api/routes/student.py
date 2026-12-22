@@ -12,7 +12,7 @@ from app.api.deps import (
     StudentPlanServiceDependency,
     StudentSummaryServiceDependency,
 )
-from app.schemas.plan import PlanCheckRequest, PlanCheckResponse, PlanOptionsResponse
+from app.schemas.plan import PlanCheckRequest, PlanCheckResponse, PlanOptionsResponse, SavedPlan
 from app.schemas.common import ErrorResponse
 from app.schemas.student import StudentSummaryResponse
 from app.core.exceptions import AppError
@@ -179,6 +179,32 @@ def student_advisor(
     if advisor is None:
         raise AdvisorNotAssignedError()
     return {"display_name": advisor.display_name}
+
+
+@router.get(
+    "/student/plan",
+    response_model=SavedPlan,
+    summary="My saved next-term plan (course codes only)",
+    responses={404: {"model": ErrorResponse, "description": "No confirmed import"}},
+)
+def saved_plan(student_id: CurrentStudentIdDependency, service: SisImportServiceDependency) -> Any:
+    return service.saved_plan(student_id)
+
+
+@router.put(
+    "/student/plan",
+    response_model=SavedPlan,
+    summary="Save my next-term plan",
+    responses={
+        404: {"model": ErrorResponse, "description": "No confirmed import"},
+        422: {"model": ErrorResponse, "description": "Unknown or repeated course"},
+    },
+)
+def save_plan(
+    body: SavedPlan, student_id: CurrentStudentIdDependency, service: SisImportServiceDependency
+) -> Any:
+    return service.save_plan(student_id, body.course_codes)
+
 
 _PLAN_ERRORS: dict[int | str, dict[str, Any]] = {
     401: {"model": ErrorResponse, "description": "Missing or invalid token (demo mode)"},

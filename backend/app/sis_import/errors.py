@@ -35,6 +35,12 @@ class StudentRecordNotFoundError(AppError):
     message = "No imported student record was found."
 
 
+class PlanCoursesInvalidError(AppError):
+    status_code = 422
+    code = "PLAN_COURSES_INVALID"
+    message = "The plan has an unknown, repeated or malformed course code."
+
+
 class CurrentCoursesInvalidError(AppError):
     status_code = 422
     code = "CURRENT_COURSES_INVALID"

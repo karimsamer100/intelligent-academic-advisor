@@ -13,7 +13,13 @@ import logging
 from typing import Any
 
 from app.core.exceptions import AppError, StudentDataUnavailableError
+from app.planning.domain.expressions import (
+    AndExpression,
+    CourseCompletedExpression,
+    CoursePassedExpression,
+)
 from app.planning.repositories.student_repository import StudentRepositoryError
+from app.sis_import.errors import PlanCoursesInvalidError
 from app.services.student_summary_service import StudentNotFoundError
 from app.tools.context import ToolExecutionContext
 from app.tools.eligibility import CheckCourseEligibilityTool
@@ -30,12 +36,6 @@ PLAN_NOTICE = (
 
 # Courses the student already has, so the board never offers them.
 _HIDDEN_STATUSES = {"ALREADY_COMPLETED", "CURRENTLY_REGISTERED"}
-
-
-class PlanCoursesInvalidError(AppError):
-    status_code = 422
-    code = "PLAN_COURSES_INVALID"
-    message = "The plan has an unknown, repeated or malformed course code."
 
 
 class PlanDataUnavailableError(AppError):
@@ -78,6 +78,7 @@ class StudentPlanService:
         have = {c.course_code for c in (state.passed_courses or ())} | {
             c.course_code for c in (state.current_courses or ())
         }
+        opens = self._opens(courses, have)
         items: list[dict[str, Any]] = []
         for course in courses:
             code = course.identity.course_code
@@ -107,6 +108,7 @@ class StudentPlanService:
                     ],
                     "if_passed": _codes(result.get("conditions")),
                     "reasons": _reasons(result),
+                    "opens": opens.get(code, []),
                 }
             )
         items.sort(key=lambda i: (_status_rank(i["status"]), i["code"]))
@@ -118,6 +120,22 @@ class StudentPlanService:
             "notice": PLAN_NOTICE,
             "courses": items,
         }
+
+    def _opens(self, courses: Any, have: set[str]) -> dict[str, list[str]]:
+        """Courses still ahead that name each course as a direct prerequisite."""
+
+        found: dict[str, list[str]] = {}
+        for course in courses:
+            target = course.identity.course_code
+            if target in have:
+                continue
+            rules = self._academic_data.get_eligibility_rules(course.identity).value
+            if rules is None:
+                continue
+            for code in sorted({c for rule in rules.rules for c in _required_codes(rule.expression)}):
+                if code != target:
+                    found.setdefault(code, []).append(target)
+        return found
 
     def check(self, student_id: str, course_codes: list[str]) -> dict[str, Any]:
         self._state(student_id)
@@ -160,6 +178,16 @@ class StudentPlanService:
 
 # Data-status notes that are true for every course; the page notice already says so.
 _GENERAL_REASONS = {"UNAPPROVED_RULE", "UNVERIFIED_RULE"}
+
+
+def _required_codes(expression: Any) -> set[str]:
+    """Courses that must be passed; an either/or prerequisite names none of them."""
+
+    if isinstance(expression, AndExpression):
+        return {c for part in expression.children for c in _required_codes(part)}
+    if isinstance(expression, (CoursePassedExpression, CourseCompletedExpression)):
+        return {expression.course.course_code}
+    return set()
 
 
 def _codes(items: Any) -> list[str]:

@@ -5,7 +5,7 @@ from typing import Any
 from fastapi import APIRouter
 
 from app.api.deps import CurrentStudentIdDependency, ReviewCaseServiceDependency
-from app.schemas.cases import CreateReviewCaseRequest, ReviewCase
+from app.schemas.cases import AskAdvisorRequest, CreateReviewCaseRequest, ReviewCase
 from app.schemas.common import ErrorResponse
 
 router = APIRouter(tags=["cases"])
@@ -34,6 +34,23 @@ def create_case(
         turn_index=body.turn_index,
         student_note=body.student_note,
     )
+
+
+@router.post(
+    "/cases/question",
+    response_model=ReviewCase,
+    status_code=201,
+    summary="Ask my advisor directly, optionally with my saved plan",
+    responses={
+        409: {"model": ErrorResponse, "description": "NO_ADVISOR_ASSIGNED, OPEN_QUESTION_LIMIT or PLAN_NOT_SAVED"},
+    },
+)
+def ask_advisor(
+    body: AskAdvisorRequest,
+    student_id: CurrentStudentIdDependency,
+    service: ReviewCaseServiceDependency,
+) -> Any:
+    return service.ask(student_id, question=body.question, include_plan=body.include_plan)
 
 
 @router.get(

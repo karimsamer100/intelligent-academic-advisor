@@ -28,6 +28,7 @@ ALLOWED_RESPONSE_KEYS = {
     "turn_index",
     "turn_status",
     "answer",
+    "receipt",
     "language",
     "requires_human_review",
     "verdicts",

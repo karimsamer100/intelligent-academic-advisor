@@ -37,6 +37,22 @@ class ReviewCaseReplyLimitError(AppError):
     message = "This case already has the maximum number of replies."
 
 
+# Direct questions a student may have waiting at once.
+MAX_OPEN_QUESTIONS = 5
+
+
+class OpenQuestionLimitError(AppError):
+    status_code = 409
+    code = "OPEN_QUESTION_LIMIT"
+    message = "Too many questions are still waiting for an answer."
+
+
+class PlanNotSavedError(AppError):
+    status_code = 409
+    code = "PLAN_NOT_SAVED"
+    message = "There is no saved plan to send."
+
+
 class ReviewCaseNotFoundError(AppError):
     status_code = 404
     code = "CASE_NOT_FOUND"
@@ -71,6 +87,8 @@ class ReviewCaseService:
         advisor_accounts: list[DemoAccount],
         profile_provider: Callable[[str], dict[str, Any] | None],
         summary_provider: Callable[[str], dict[str, Any] | None],
+        plan_provider: Callable[[str], dict[str, Any] | None] = lambda _sid: None,
+        courses_provider: Callable[[str], dict[str, Any] | None] = lambda _sid: None,
         clock: Callable[[], datetime] = _now,
         require_assigned_advisor: bool = False,
     ) -> None:
@@ -82,6 +100,8 @@ class ReviewCaseService:
         self._advisors = advisor_accounts
         self._profile = profile_provider
         self._summary = summary_provider
+        self._plan = plan_provider
+        self._courses = courses_provider
         self._clock = clock
 
     # ------------------------------------------------------------ snapshot
@@ -111,7 +131,56 @@ class ReviewCaseService:
             "credits_in_progress": profile.get("credits_in_progress"),
         }
 
+    def _advisor_for(self, student_id: str) -> DemoAccount | None:
+        advisor = next(
+            (a for a in sorted(self._advisors, key=lambda a: a.account_id)
+             if student_id in a.assigned_student_ids),
+            None,
+        )
+        if advisor is None and self._require_advisor:
+            # Refuse rather than store a case no advisor queue would show.
+            raise NoAdvisorAssignedError()
+        return advisor
+
     # ------------------------------------------------------------- student
+    def ask(self, student_id: str, *, question: str, include_plan: bool) -> dict[str, Any]:
+        """A question written straight to the advisor, without a chat answer."""
+
+        advisor = self._advisor_for(student_id)
+        waiting = [
+            r for r in self._store.list_for_student(student_id)
+            if r.kind == "QUESTION" and r.status in OPEN_STATUSES and not r.advisor_replies
+        ]
+        if len(waiting) >= MAX_OPEN_QUESTIONS:
+            raise OpenQuestionLimitError()
+        plan = self._plan(student_id) if include_plan else None
+        if include_plan and plan is None:
+            raise PlanNotSavedError()
+        case_id = str(uuid.uuid4())
+        record = CaseRecord(
+            case_id=case_id,
+            student_id=student_id,
+            advisor_id=advisor.account_id if advisor else None,
+            status="SENT",
+            created_at=self._clock(),
+            snapshot=self.snapshot(student_id),
+            issue=question,
+            assistant_answer="",
+            answer_language=None,
+            review_reasons=[],
+            results=[],
+            citations=[],
+            student_note=None,
+            kind="QUESTION",
+            plan=plan,
+            # No chat turn: the case points at itself, so it stays unique.
+            source_session_id=case_id,
+            source_turn_index=0,
+        )
+        self._store.add(record)
+        logger.info("direct question created", extra={"case_id": case_id})
+        return _public(record)
+
     def create(
         self,
         student_id: str,
@@ -126,14 +195,8 @@ class ReviewCaseService:
         if turn is None:
             raise ChatSessionNotFoundError()
         digest = _read_digest(turn.tool_notes, turn.metadata)
-        advisor = next(
-            (a for a in sorted(self._advisors, key=lambda a: a.account_id)
-             if student_id in a.assigned_student_ids),
-            None,
-        )
-        if advisor is None and self._require_advisor:
-            # Refuse rather than store a case no advisor queue would show.
-            raise NoAdvisorAssignedError()
+        advisor = self._advisor_for(student_id)
+        receipt = turn.metadata.get("receipt")
         record = CaseRecord(
             case_id=str(uuid.uuid4()),
             student_id=student_id,
@@ -148,6 +211,7 @@ class ReviewCaseService:
             results=digest["results"],
             citations=digest["citations"],
             student_note=student_note,
+            receipt=receipt if isinstance(receipt, dict) else None,
             source_session_id=detail.session_id,
             source_turn_index=turn.turn_index,
         )
@@ -173,48 +237,62 @@ class ReviewCaseService:
             _detail(r) for r in self._store.list_for_students(self._assigned(advisor))
         ]
 
+    def _change(
+        self,
+        advisor: DemoAccount,
+        case_id: str,
+        edit: Callable[[CaseRecord], CaseRecord],
+    ) -> dict[str, Any]:
+        self._case_for(advisor, case_id)  # 404 unless this advisor's student
+        changed = self._store.change(case_id, edit)
+        if changed is None:
+            raise ReviewCaseNotFoundError()
+        return _detail(changed)
+
     def open_case(self, advisor: DemoAccount, case_id: str) -> dict[str, Any]:
         record = self._case_for(advisor, case_id)
-        if record.status == "SENT":
-            record = replace(record, status="IN_REVIEW", opened_at=self._clock())
-            self._store.save(record)
-        return _detail(record)
+        if record.status != "SENT":
+            return _detail(record)
+        now = self._clock()
+
+        def edit(r: CaseRecord) -> CaseRecord:
+            return replace(r, status="IN_REVIEW", opened_at=now) if r.status == "SENT" else r
+
+        return self._change(advisor, case_id, edit)
 
     def set_reviewed(self, advisor: DemoAccount, case_id: str, reviewed: bool) -> dict[str, Any]:
-        record = self._case_for(advisor, case_id)
-        opened = record.opened_at or self._clock()
-        if reviewed:
-            record = replace(
-                record,
-                status="REVIEWED",
-                opened_at=opened,
-                reviewed_at=record.reviewed_at or self._clock(),
-            )
-        else:
-            record = replace(record, status="IN_REVIEW", opened_at=opened, reviewed_at=None)
-        self._store.save(record)
-        return _detail(record)
+        now = self._clock()
+
+        def edit(r: CaseRecord) -> CaseRecord:
+            opened = r.opened_at or now
+            if reviewed:
+                return replace(
+                    r, status="REVIEWED", opened_at=opened, reviewed_at=r.reviewed_at or now
+                )
+            return replace(r, status="IN_REVIEW", opened_at=opened, reviewed_at=None)
+
+        return self._change(advisor, case_id, edit)
 
     def reply(self, advisor: DemoAccount, case_id: str, text: str) -> dict[str, Any]:
-        record = self._case_for(advisor, case_id)
         now = self._clock()
         reply = {"text": text, "sent_at": now.isoformat(), "advisor_name": advisor.display_name}
-        if len(record.advisor_replies) >= MAX_ADVISOR_REPLIES:
-            raise ReviewCaseReplyLimitError()
-        # A new reply adds to the thread; the earlier ones stay visible.
-        record = replace(
-            record,
-            advisor_reply=reply,
-            advisor_replies=[*record.advisor_replies, reply],
-            status="IN_REVIEW" if record.status == "SENT" else record.status,
-            opened_at=record.opened_at or now,
-        )
-        self._store.save(record)
-        return _detail(record)
+
+        def edit(r: CaseRecord) -> CaseRecord:
+            if len(r.advisor_replies) >= MAX_ADVISOR_REPLIES:
+                raise ReviewCaseReplyLimitError()
+            # A new reply adds to the thread; the earlier ones stay visible.
+            return replace(
+                r,
+                advisor_reply=reply,
+                advisor_replies=[*r.advisor_replies, reply],
+                status="IN_REVIEW" if r.status == "SENT" else r.status,
+                opened_at=r.opened_at or now,
+            )
+
+        return self._change(advisor, case_id, edit)
 
     def set_note(self, advisor: DemoAccount, case_id: str, note: str) -> None:
-        record = self._case_for(advisor, case_id)
-        self._store.save(replace(record, private_note=note))
+        self._change(advisor, case_id, lambda r: replace(r, private_note=note))
 
     def _open_counts(self, advisor: DemoAccount) -> tuple[dict[str, int], list[CaseRecord]]:
         cases = self._store.list_for_students(self._assigned(advisor))
@@ -238,6 +316,8 @@ class ReviewCaseService:
         return {
             "student": {**self.snapshot(student_id), "open_cases": counts.get(student_id, 0)},
             "cases": [_detail(c) for c in cases if c.student_id == student_id],
+            # None when the student has not imported a record yet.
+            "courses": self._courses(student_id),
         }
 
 
@@ -292,6 +372,9 @@ def _public(record: CaseRecord) -> dict[str, Any]:
         "student_note": record.student_note,
         "advisor_reply": record.advisor_reply,
         "advisor_replies": record.advisor_replies,
+        "kind": record.kind,
+        "receipt": record.receipt,
+        "plan": record.plan,
     }
 
 

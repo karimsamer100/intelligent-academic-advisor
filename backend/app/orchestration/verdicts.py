@@ -122,6 +122,8 @@ class RenderedVerdict(BaseModel):
     coverage: dict[str, str] = Field(default_factory=dict)
     uncertainty: list[str] = Field(default_factory=list)
     citations: list[RenderedCitation] = Field(default_factory=list)
+    # Courses still to be passed, copied from the Planning result.
+    courses_to_pass: list[str] = Field(default_factory=list)
 
 
 class AcceptedSupplementaryExplanation(BaseModel):
@@ -844,7 +846,17 @@ def _render_eligibility(
         coverage={"rule_set": fact.rule_set_status},
         uncertainty=_deduplicate(uncertainty),
         citations=citations,
+        courses_to_pass=(
+            []
+            if fact.status in {"ALREADY_COMPLETED", "CURRENTLY_REGISTERED"}
+            else _courses_to_pass(fact.missing_requirements, fact.conditions)
+        ),
     )
+
+
+def _courses_to_pass(*groups: list[dict[str, str]]) -> list[str]:
+    codes = [_string_value(item.get("course_code")) for group in groups for item in group]
+    return _deduplicate([code for code in codes if code])
 
 
 def _render_course_information(
@@ -1136,6 +1148,10 @@ def _render_semester_basket(
             "load": fact.load.status,
         },
         uncertainty=_deduplicate(uncertainty),
+        courses_to_pass=_courses_to_pass(
+            *(c.missing_requirements for c in fact.courses),
+            *(c.conditions for c in fact.courses),
+        ),
         citations=citations,
     )
 

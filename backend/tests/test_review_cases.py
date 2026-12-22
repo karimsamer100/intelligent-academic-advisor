@@ -213,6 +213,7 @@ def test_no_route_returns_the_full_chat(demo: Harness) -> None:
         "case_id", "status", "created_at", "opened_at", "reviewed_at", "student", "issue",
         "review_reasons", "assistant_answer", "answer_language", "results", "citations",
         "student_note", "advisor_reply", "advisor_replies", "private_note",
+        "kind", "receipt", "plan",
     }
 
 
@@ -353,7 +354,7 @@ def test_advisor_students_and_student_detail(one_case) -> None:
     ]
     assert set(students[0]) >= {"university_id", "display_name", "gpa", "credits_completed", "open_cases"}
     detail = demo.client.get(f"{ADV_STUDENTS}/DEMO-STUDENT-001", headers=adv).json()
-    assert set(detail) == {"student", "cases"}
+    assert set(detail) == {"student", "cases", "courses"}
     assert [c["case_id"] for c in detail["cases"]] == [case["case_id"]]
     assert detail["student"]["open_cases"] == 1
     demo.client.post(f"{ADV_CASES}/{case['case_id']}/reviewed", json={"reviewed": True}, headers=adv)
@@ -437,9 +438,10 @@ def test_store_contract(make) -> None:
     assert {r.case_id for r in store.list_for_student("S1")} == {"c1", "c3"}
     assert {r.case_id for r in store.list_for_students(frozenset({"S2"}))} == {"c2"}
     assert store.list_for_students(frozenset()) == []
-    saved = replace(store.get("c1"), status="IN_REVIEW", private_note="n",
-                    advisor_reply={"text": "t", "sent_at": "x", "advisor_name": "d"})
-    store.save(saved)
+    store.change("c1", lambda r: replace(r, private_note="n"))
+    store.change("c1", lambda r: replace(r, status="IN_REVIEW", issue="changed",
+                                         advisor_reply={"text": "t", "sent_at": "x", "advisor_name": "d"}))
+    assert store.change("missing", lambda r: r) is None
     got = store.get("c1")
     assert (got.status, got.private_note, got.advisor_reply["text"]) == ("IN_REVIEW", "n", "t")
     assert got.issue == "q" and got.citations == [{"source_id": "X"}]  # copy fields never change
@@ -467,11 +469,13 @@ def test_migrations_0005_0006_up_down_and_models_match() -> None:
     assert (mig.revision, mig.down_revision) == ("0005", "0004")
     mig6 = _load_migration("*0006*.py")
     assert (mig6.revision, mig6.down_revision) == ("0006", "0005")
+    mig7 = _load_migration("*0007*.py")
     engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
     with engine.begin() as conn:
         with Operations.context(MigrationContext.configure(conn)):
             mig.upgrade()
             mig6.upgrade()
+            mig7.upgrade()
         assert "review_cases" in inspect(conn).get_table_names()
         diff = compare_metadata(MigrationContext.configure(conn), Base.metadata)
         assert [d for d in diff if "review_cases" in repr(d)] == []
@@ -481,17 +485,20 @@ def test_migrations_0005_0006_up_down_and_models_match() -> None:
             "reviewed_at", "snapshot", "issue", "assistant_answer", "answer_language",
             "review_reasons", "results", "citations", "student_note", "advisor_reply",
             "advisor_replies", "private_note", "source_session_id", "source_turn_index",
+            "kind", "receipt", "plan",
         }
         assert not cols["status"]["nullable"] and cols["advisor_reply"]["nullable"]
         assert not cols["advisor_replies"]["nullable"]
         with Operations.context(MigrationContext.configure(conn)):
+            mig7.downgrade()
+            assert "kind" not in {c["name"] for c in inspect(conn).get_columns("review_cases")}
             mig6.downgrade()
             assert "advisor_replies" not in {c["name"] for c in inspect(conn).get_columns("review_cases")}
             mig.downgrade()
         assert "review_cases" not in inspect(conn).get_table_names()
 
 
-def test_alembic_head_is_0006_and_single() -> None:
+def test_alembic_head_is_0007_and_single() -> None:
     versions = Path(__file__).resolve().parents[1] / "alembic" / "versions"
     revs: dict[str, str | None] = {}
     for path in versions.glob("*.py"):
@@ -499,7 +506,7 @@ def test_alembic_head_is_0006_and_single() -> None:
         rev = re.search(r'^revision[^=]*=\s*"(\w+)"', text, re.M).group(1)
         down = re.search(r'^down_revision[^=]*=\s*(?:"(\w+)"|None)', text, re.M).group(1)
         revs[rev] = down
-    assert set(revs) - {d for d in revs.values() if d} == {"0006"} and revs["0006"] == "0005"
+    assert set(revs) - {d for d in revs.values() if d} == {"0007"} and revs["0007"] == "0006"
 
 
 # ------------------------------------------------- batch A (GPT audit F13, F07)

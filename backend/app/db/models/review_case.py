@@ -45,6 +45,9 @@ class ReviewCaseRow(Base):
     advisor_reply: Mapped[dict[str, Any] | None] = mapped_column(JSONType)
     advisor_replies: Mapped[list[Any]] = mapped_column(JSONType, nullable=False, server_default="[]", default=list)
     private_note: Mapped[str] = mapped_column(Text, nullable=False, server_default="")
+    kind: Mapped[str] = mapped_column(String(20), nullable=False, server_default="ANSWER", default="ANSWER")
+    receipt: Mapped[dict[str, Any] | None] = mapped_column(JSONType)
+    plan: Mapped[dict[str, Any] | None] = mapped_column(JSONType)
     # Where the copy came from (never returned by the API).
     source_session_id: Mapped[str] = mapped_column(String(36), nullable=False)
     source_turn_index: Mapped[int] = mapped_column(Integer, nullable=False)

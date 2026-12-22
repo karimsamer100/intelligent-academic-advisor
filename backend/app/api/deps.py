@@ -1,13 +1,18 @@
 """FastAPI dependency wiring: route -> service -> retriever -> database."""
 
-from typing import Annotated
+from collections.abc import Callable
+from datetime import datetime, timezone
+from typing import Annotated, Any
 
 from fastapi import Depends, Request
+from sqlalchemy import select
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.rate_limit import SignInLimiter
 from app.db.session import get_db
+from app.core.exceptions import AppError, StudentDataUnavailableError
 from app.llm.context_budget import ContextBudgetPolicy
 from app.llm.interface import LLMProvider
 from app.llm.providers import build_llm_provider
@@ -23,6 +28,7 @@ from app.orchestration.orchestrator import AdvisorOrchestrator
 from app.orchestration.orchestrator import AdvisorOrchestrationLimits
 from app.rag import provider as rag_provider
 from app.rag.interface import Retriever
+from app.rag.models.orm import RagChunk, RagSource
 from app.repositories.health_repository import HealthRepository
 from app.services.health_service import HealthService
 from app.services.chat_service import (
@@ -40,14 +46,16 @@ from app.services.auth_service import (
     load_demo_accounts,
 )
 from app.services.llm_service import LLMService
+from app.services.source_library import SourceLibrary, get_source_library
 from app.repositories.review_case_store import (
     InMemoryReviewCaseStore,
     ReviewCaseStore,
     SqlReviewCaseStore,
 )
 from app.services.review_case_service import ReviewCaseService
-from app.sis_import.errors import RecordStoreUnavailableError
+from app.sis_import.errors import RecordStoreUnavailableError, StudentRecordNotFoundError
 from app.sis_import.service import AcademicDataCatalog, SisImportService
+from app.sis_import.store import StoredImport
 from app.services.student_plan_service import StudentPlanService
 from app.services.student_summary_service import StudentSummaryService
 from app.planning.repositories.adapters.semester_load_policy_adapter import (
@@ -266,6 +274,50 @@ def require_document_search_access(request: Request) -> None:
         raise ForbiddenRoleError()
 
 
+def require_signed_in(request: Request) -> None:
+    """Any signed-in student or advisor (``AUTH_MODE=off``: development/test only)."""
+
+    settings = get_settings()
+    if settings.auth_mode == "demo":
+        get_current_account(request, get_auth_service(request))
+    elif settings.app_env not in _DEV_IDENTITY_ENVIRONMENTS:
+        raise AuthenticationError()
+
+
+SignedInDependency = Annotated[None, Depends(require_signed_in)]
+
+
+def get_source_chunks(db: DbSession) -> Callable[[str], dict[str, Any] | None]:
+    """Reads one indexed document chunk; None when it (or the index) is missing."""
+
+    def read(chunk_id: str) -> dict[str, Any] | None:
+        try:
+            row = db.execute(
+                select(RagChunk, RagSource.document_title)
+                .join(RagSource, RagSource.source_id == RagChunk.source_id)
+                .where(RagChunk.chunk_id == chunk_id)
+            ).first()
+        except SQLAlchemyError:
+            db.rollback()
+            return None
+        if row is None:
+            return None
+        chunk, title = row
+        same = chunk.page_start == chunk.page_end
+        return {
+            "source_id": chunk.source_id,
+            "title": title,
+            "page": chunk.page_start if same else f"{chunk.page_start}-{chunk.page_end}",
+            "text": chunk.text,
+        }
+
+    return read
+
+
+SourceChunksDependency = Annotated[
+    Callable[[str], "dict[str, Any] | None"], Depends(get_source_chunks)
+]
+
 CurrentAdvisorDependency = Annotated[DemoAccount, Depends(get_current_advisor)]
 CurrentStudentIdDependency = Annotated[str, Depends(get_current_student_id)]
 
@@ -339,14 +391,54 @@ def get_chat_service(request: Request) -> ChatService:
 ChatServiceDependency = Annotated[ChatService, Depends(get_chat_service)]
 
 
+class ChatNotAvailableError(AppError):
+    status_code = 403
+    code = "CHAT_NOT_AVAILABLE"
+    message = "The assistant is not available for this account."
+
+
+# Codes no real ASU student has; the demo accounts and pastes all use them.
+_SYNTHETIC_CODE_PREFIX = "99P"
+_SYNTHETIC_FIXTURE_PREFIXES = ("DEV-", "DEMO-")
+
+
+def is_synthetic_student(student_id: str, stored: StoredImport | None) -> bool:
+    """True only when nothing about this student can be real data.
+
+    An imported SIS page is judged by the university code printed in it, so a real
+    page pasted into a demo or development account still counts as real.
+    """
+
+    if stored is not None:
+        code = (stored.record.get("profile") or {}).get("university_id") or ""
+        return str(code).upper().startswith(_SYNTHETIC_CODE_PREFIX)
+    return student_id.startswith(_SYNTHETIC_FIXTURE_PREFIXES)
+
+
+def get_library() -> SourceLibrary:
+    return get_source_library(str(get_settings().resolved_academic_data_path))
+
+
+SourceLibraryDependency = Annotated[SourceLibrary, Depends(get_library)]
+
+
 def get_chat_orchestration(
     request: Request,
     rag_service: RAGServiceDependency,
     static_dependencies: AdvisorStaticDependenciesDependency,
+    student_id: CurrentStudentIdDependency,
+    library: SourceLibraryDependency,
 ) -> ChatOrchestration:
     """Compose the standard advisor with a usage-recording provider wrapper."""
 
     settings = get_settings()
+    record_store = static_dependencies.imported_record_store
+    try:
+        stored = record_store.get_active(student_id) if record_store is not None else None
+    except RecordStoreUnavailableError:
+        raise StudentDataUnavailableError() from None
+    if settings.llm_provider == "gemini" and not is_synthetic_student(student_id, stored):
+        raise ChatNotAvailableError()
     recorder = UsageRecordingProvider(get_llm_provider(request))
     application = build_advisor_application(
         llm_service=LLMService(recorder),
@@ -359,7 +451,14 @@ def get_chat_orchestration(
         composition_policy=ResponseCompositionPolicy.from_settings(settings),
         rag_summary_policy=RagSummaryPolicy.from_settings(settings),
     )
-    return ChatOrchestration(orchestrator=application.orchestrator, usage=recorder.usage)
+    return ChatOrchestration(
+        orchestrator=application.orchestrator,
+        usage=recorder.usage,
+        receipt={
+            "record_date": stored.imported_at.isoformat() if stored is not None else None,
+            "data_version": library.data_version,
+        },
+    )
 
 
 ChatOrchestrationDependency = Annotated[
@@ -388,6 +487,7 @@ def get_review_case_service(
     chat: ChatServiceDependency,
     static_dependencies: AdvisorStaticDependenciesDependency,
     summary_service: StudentSummaryServiceDependency,
+    plan_service: StudentPlanServiceDependency,
 ) -> ReviewCaseService:
     settings = get_settings()
     try:
@@ -415,6 +515,24 @@ def get_review_case_service(
         except Exception:  # noqa: BLE001 - unknown student: snapshot fields stay null
             return None
 
+    def plan(student_id: str) -> dict | None:
+        """The saved plan, checked now by the same rules as the plan page."""
+
+        try:
+            codes = sis.saved_plan(student_id)["course_codes"] if sis is not None else []
+        except StudentRecordNotFoundError:
+            codes = []
+        if not codes:
+            return None
+        result = plan_service.check(student_id, codes)
+        return {
+            "checked_at": datetime.now(timezone.utc).isoformat(),
+            "status": result["status"],
+            "total_credit_hours": result["load"].get("total_credit_hours"),
+            "max_credit_hours": result["load"].get("max_credit_hours"),
+            "courses": result["courses"],
+        }
+
     return ReviewCaseService(
         store=get_review_case_store(request),
         chat=chat,
@@ -424,6 +542,8 @@ def get_review_case_service(
         advisor_accounts=[a for a in accounts if a.role == "advisor"],
         profile_provider=profile,
         summary_provider=summary,
+        plan_provider=plan,
+        courses_provider=lambda sid: sis.courses_for_advisor(sid) if sis is not None else None,
         require_assigned_advisor=settings.auth_mode == "demo",
     )
 

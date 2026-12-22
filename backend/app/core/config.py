@@ -94,7 +94,8 @@ class Settings(BaseSettings):
     # --- LLM provider selection -------------------------------------------
     # ``ollama`` (default) uses the local LLM_* settings above.  ``gemini`` is
     # an optional cloud provider for fast tool-calling/orchestration testing
-    # with synthetic test students only.  The key is only ever read from the
+    # with synthetic test students only: the chat refuses any other student (see
+    # ``is_synthetic_student`` in api/deps.py).  The key is only ever read from the
     # environment / local .env and is held as a SecretStr.
     llm_provider: Literal["ollama", "gemini"] = "ollama"
     gemini_api_key: SecretStr | None = None
@@ -151,9 +152,11 @@ class Settings(BaseSettings):
     sign_in_window_seconds: float = Field(default=900.0, gt=0)
 
     # --- optional B8 advisor policy ---------------------------------------
-    # All values are unset by default so current application behavior is
+    # The web client gives up after 60 seconds, so a turn must end before that:
+    # otherwise the answer is saved after the student already saw an error.
+    advisor_turn_timeout_seconds: float | None = Field(default=50.0, gt=0)
+    # The other values are unset by default so current application behavior is
     # preserved until an owner-approved policy is explicitly configured.
-    advisor_turn_timeout_seconds: float | None = Field(default=None, gt=0)
     advisor_tool_selection_max_tokens: int | None = Field(default=None, gt=0)
     advisor_repair_max_tokens: int | None = Field(default=None, gt=0)
     advisor_final_max_tokens: int | None = Field(default=None, gt=0)

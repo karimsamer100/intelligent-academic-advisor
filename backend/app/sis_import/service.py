@@ -15,6 +15,7 @@ from app.planning.audit.degree_groups import PoolSpec, degree_groups, pool_specs
 from app.planning.domain.course import Program, Regulation
 from app.sis_import.errors import (
     CurrentCoursesInvalidError,
+    PlanCoursesInvalidError,
     SisIdentityMismatchError,
     SisPasteInvalidError,
     SisPasteTooLargeError,
@@ -486,6 +487,7 @@ class SisImportService:
                 if r.isolated
             ],
             "current_courses": [],
+            "planned_courses": [],
         }
 
     def confirm(
@@ -497,9 +499,8 @@ class SisImportService:
         if previous is not None and _same_plan(previous.record, record):
             # Courses the student said they are taking now stay, unless they are passed.
             passed = {c["code"] for c in record["courses"]}
-            record["current_courses"] = [
-                code for code in previous.record.get("current_courses", []) if code not in passed
-            ]
+            for key in ("current_courses", "planned_courses"):
+                record[key] = [c for c in previous.record.get(key, []) if c not in passed]
         return self._store.save(student_id, record, PARSER_VERSION)
 
     # -------------------------------------------------------- current courses
@@ -520,19 +521,46 @@ class SisImportService:
     def set_current_courses(self, student_id: str, codes: list[str]) -> dict[str, Any]:
         """Replace the courses the student says they are taking this term."""
 
-        stored = self._store.get_active(student_id)
-        if stored is None:
-            raise StudentRecordNotFoundError()
-        record = stored.record
+        record = self._record(student_id)
         catalog = self._catalog.courses_for(Regulation(record["regulation"]), record["program"])
         by_key = {code.casefold(): code for code in catalog}
         wanted = [by_key.get(normalize_course_code(code).casefold()) for code in codes]
         passed = {c["code"] for c in record.get("courses", [])}
         if None in wanted or len(set(wanted)) != len(wanted) or passed.intersection(wanted):
             raise CurrentCoursesInvalidError()
-        record["current_courses"] = sorted(wanted)
-        self._store.save(student_id, record, stored.parser_version)
+        self._edit(student_id, "current_courses", sorted(wanted))
         return self.current_courses(student_id)
+
+    def _edit(self, student_id: str, key: str, codes: list[str]) -> None:
+        if self._store.change(student_id, lambda record: {**record, key: codes}) is None:
+            raise StudentRecordNotFoundError()
+
+    # ------------------------------------------------------------- saved plan
+    def saved_plan(self, student_id: str) -> dict[str, Any]:
+        return {"course_codes": list(self._record(student_id).get("planned_courses") or [])}
+
+    def save_plan(self, student_id: str, codes: list[str]) -> dict[str, Any]:
+        """Keep the student's draft plan; it is checked again each time it is read."""
+
+        record = self._record(student_id)
+        catalog = self._catalog.courses_for(Regulation(record["regulation"]), record["program"])
+        by_key = {code.casefold(): code for code in catalog}
+        wanted = [by_key.get(normalize_course_code(code).casefold()) for code in codes]
+        if None in wanted or len(set(wanted)) != len(wanted):
+            raise PlanCoursesInvalidError()
+        self._edit(student_id, "planned_courses", wanted)
+        return self.saved_plan(student_id)
+
+    def courses_for_advisor(self, student_id: str) -> dict[str, Any] | None:
+        stored = self._store.get_active(student_id)
+        if stored is None:
+            return None
+        return {
+            "record_date": stored.imported_at,
+            "history_coverage": stored.record.get("history_coverage"),
+            "current": self.current_courses(student_id)["courses"],
+            "terms": self.course_history(student_id),
+        }
 
     # ------------------------------------------------------------ read models
     def _record(self, student_id: str) -> dict[str, Any]:

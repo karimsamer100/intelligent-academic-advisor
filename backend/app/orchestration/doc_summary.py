@@ -121,6 +121,24 @@ _VERDICT_PATTERNS = (
 )
 
 
+# Getting these backwards costs the student a term or more, and the checks below
+# compare numbers and codes, not meaning.  So the official text is quoted as it is.
+_IMPORTANT_TOPIC_RE = re.compile(
+    r"\b(?:withdraw\w*|drop(?:ping|ped)?|dismiss\w*|expel\w*|expulsion|probation|warnings?|"
+    r"suspen\w*|fail(?:s|ed|ing|ure)?|repeat\w*|graduat(?:e|es|ion(?!\s+project))|attendance|absen\w*|"
+    r"appeals?|cheat\w*|fees?|refunds?|deadlines?)\b|"
+    r"[اإ]نسحاب|سحب|حذف|فصل|يفصل|[إا]نذار|رسوب|رسب|[أا]رسب|[أا]سقط|سقطت|[إا]عادة|"
+    r"(?<!مشروع )(?<!مشروع ال)تخرج|غياب|حضور|تظلم|غش|رسوم|مصاريف|موعد|مواعيد",
+    re.IGNORECASE,
+)
+
+
+def is_important_topic(question: str) -> bool:
+    """True when the answer must be the quoted official text, never a paraphrase."""
+
+    return bool(_IMPORTANT_TOPIC_RE.search(question))
+
+
 def _normalize(text: str) -> str:
     return text.translate(_DIGIT_MAP)
 
@@ -250,6 +268,7 @@ __all__: list[Any] = [
     "RagSummaryPolicy",
     "SUMMARY_SYSTEM_PROMPT",
     "SummaryFailure",
+    "is_important_topic",
     "lint_summary_sentence",
     "ValidatedSummary",
     "build_summary_user_message",

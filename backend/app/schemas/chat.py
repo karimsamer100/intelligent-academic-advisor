@@ -25,6 +25,11 @@ class ChatRequest(BaseModel):
         description="Omit to start a new session; reuse the returned id for follow-ups.",
     )
     message: str = Field(min_length=1)
+    request_id: UUID | None = Field(
+        default=None,
+        description="Client-made id of this send. Sending the same id again returns the "
+        "answer already made instead of asking twice.",
+    )
 
     @field_validator("message")
     @classmethod
@@ -33,6 +38,14 @@ class ChatRequest(BaseModel):
         if len(value) > limit:
             raise ValueError(f"message must be at most {limit} characters")
         return value
+
+
+class AnswerReceipt(BaseModel):
+    """What an answer was based on, fixed at the time it was given."""
+
+    answered_at: datetime
+    record_date: datetime | None = None
+    data_version: str | None = None
 
 
 class ChatResponse(BaseModel):
@@ -46,6 +59,7 @@ class ChatResponse(BaseModel):
     requires_human_review: bool
     verdicts: list[RenderedVerdict] = Field(default_factory=list)
     grounding_status: Literal["NO_TRUSTED_FACTS", "GROUNDED", "SAFE_FALLBACK"]
+    receipt: AnswerReceipt | None = None
     # Official-document summary attempt (mode/status/fallback reason); not persisted.
     rag_summary: dict[str, Any] | None = None
     # Why composition fell back to the template text (only when it did); not persisted.
@@ -79,6 +93,11 @@ class TurnMetadata(BaseModel):
     tools_used: list[str] = Field(default_factory=list)
     citations: list[dict[str, Any]] = Field(default_factory=list)
     provenance_attached: bool = False
+    # Turns stored before 2026-12-22 have none of these.
+    language: Literal["ENGLISH", "ARABIC", "EGYPTIAN_ARABIC", "MIXED"] | None = None
+    grounding_status: str | None = None
+    verdicts: list[RenderedVerdict] = Field(default_factory=list)
+    receipt: AnswerReceipt | None = None
 
 
 class SessionTurnItem(BaseModel):
@@ -95,6 +114,10 @@ class SessionTurnItem(BaseModel):
     tools_used: list[str]
     citations: list[dict[str, Any]]
     provenance_attached: bool
+    language: Literal["ENGLISH", "ARABIC", "EGYPTIAN_ARABIC", "MIXED"] | None = None
+    grounding_status: str | None = None
+    verdicts: list[RenderedVerdict] = Field(default_factory=list)
+    receipt: AnswerReceipt | None = None
 
 
 class SessionDetailResponse(BaseModel):
@@ -108,6 +131,7 @@ class SessionDetailResponse(BaseModel):
 
 
 __all__ = [
+    "AnswerReceipt",
     "ChatRequest",
     "ChatResponse",
     "SessionDetailResponse",

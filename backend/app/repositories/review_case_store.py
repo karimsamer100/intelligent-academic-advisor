@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import copy
 import threading
-from dataclasses import dataclass, field
+from collections.abc import Callable
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from typing import Any, Protocol
 
@@ -51,6 +52,16 @@ class CaseRecord:
     # Every reply, oldest first. advisor_reply is always the last one.
     advisor_replies: list[dict[str, Any]] = field(default_factory=list)
     private_note: str = ""
+    # ANSWER: a flagged chat answer. QUESTION: asked directly, no chat answer.
+    kind: str = "ANSWER"
+    # What the answer was based on (dates and data version), copied from the turn.
+    receipt: dict[str, Any] | None = None
+    # The student's saved plan as the server checked it when it was sent.
+    plan: dict[str, Any] | None = None
+
+
+# What an advisor action may change; everything else in a case is a fixed copy.
+_MUTABLE = ("status", "opened_at", "reviewed_at", "advisor_reply", "advisor_replies", "private_note")
 
 
 class ReviewCaseStore(Protocol):
@@ -58,8 +69,14 @@ class ReviewCaseStore(Protocol):
 
     def get(self, case_id: str) -> CaseRecord | None: ...
 
-    def save(self, record: CaseRecord) -> None:
-        """Replace the mutable parts of an existing case."""
+    def change(
+        self, case_id: str, edit: Callable[[CaseRecord], CaseRecord]
+    ) -> CaseRecord | None:
+        """Apply ``edit`` to the latest version of the case, one edit at a time.
+
+        ``edit`` sees every change already saved, so two actions at the same
+        moment (a reply and a private note) never erase each other.
+        """
         ...
 
     def list_for_student(self, student_id: str) -> list[CaseRecord]: ...
@@ -90,10 +107,18 @@ class InMemoryReviewCaseStore:
             found = self._cases.get(case_id)
             return copy.deepcopy(found) if found is not None else None
 
-    def save(self, record: CaseRecord) -> None:
+    def change(
+        self, case_id: str, edit: Callable[[CaseRecord], CaseRecord]
+    ) -> CaseRecord | None:
         with self._lock:
-            if record.case_id in self._cases:
-                self._cases[record.case_id] = copy.deepcopy(record)
+            found = self._cases.get(case_id)
+            if found is None:
+                return None
+            edited = edit(copy.deepcopy(found))
+            self._cases[case_id] = replace(
+                found, **{name: copy.deepcopy(getattr(edited, name)) for name in _MUTABLE}
+            )
+            return copy.deepcopy(self._cases[case_id])
 
     def list_for_student(self, student_id: str) -> list[CaseRecord]:
         with self._lock:
@@ -128,6 +153,9 @@ def _to_record(row: ReviewCaseRow) -> CaseRecord:
         advisor_reply=dict(row.advisor_reply) if row.advisor_reply else None,
         advisor_replies=[dict(r) for r in (row.advisor_replies or [])],
         private_note=row.private_note or "",
+        kind=row.kind or "ANSWER",
+        receipt=dict(row.receipt) if row.receipt else None,
+        plan=dict(row.plan) if row.plan else None,
         source_session_id=row.source_session_id,
         source_turn_index=row.source_turn_index,
     )
@@ -160,6 +188,9 @@ class SqlReviewCaseStore:
                         advisor_reply=record.advisor_reply,
                         advisor_replies=record.advisor_replies,
                         private_note=record.private_note,
+                        kind=record.kind,
+                        receipt=record.receipt,
+                        plan=record.plan,
                         source_session_id=record.source_session_id,
                         source_turn_index=record.source_turn_index,
                     )
@@ -178,19 +209,21 @@ class SqlReviewCaseStore:
         except SQLAlchemyError:
             raise ReviewCaseStorageUnavailableError() from None
 
-    def save(self, record: CaseRecord) -> None:
+    def change(
+        self, case_id: str, edit: Callable[[CaseRecord], CaseRecord]
+    ) -> CaseRecord | None:
         try:
             with self._factory() as db:
-                row = db.get(ReviewCaseRow, record.case_id)
+                row = db.get(ReviewCaseRow, case_id, with_for_update=True)
                 if row is None:
-                    return
-                row.status = record.status
-                row.opened_at = record.opened_at
-                row.reviewed_at = record.reviewed_at
-                row.advisor_reply = record.advisor_reply
-                row.advisor_replies = list(record.advisor_replies)
-                row.private_note = record.private_note
+                    return None
+                before = _to_record(row)
+                after = edit(before)
+                for name in _MUTABLE:
+                    if getattr(after, name) != getattr(before, name):
+                        setattr(row, name, getattr(after, name))
                 db.commit()
+                return _to_record(row)
         except SQLAlchemyError:
             raise ReviewCaseStorageUnavailableError() from None
 

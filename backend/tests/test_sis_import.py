@@ -300,6 +300,7 @@ def test_confirm_stores_only_the_whitelist() -> None:
         "parser_version", "regulation", "program", "profile", "courses", "terms",
         "history_coverage", "excluded_rows", "credits_check", "unrecognized_courses",
         "current_courses",
+        "planned_courses",
     }
     # same paste again: idempotent; a changed paste supersedes
     assert service.confirm("S-1", make_paste([row("CSE121", hours="2"), row("NOPE1")])) is False
@@ -666,7 +667,7 @@ def test_alembic_chain_keeps_0004_after_0003() -> None:
         down = re.search(r'^down_revision[^=]*=\s*(?:"(\w+)"|None)', text, re.M).group(1)
         revs[rev] = down
     heads = set(revs) - {d for d in revs.values() if d}
-    assert heads == {"0006"} and revs["0004"] == "0003"
+    assert heads == {"0007"} and revs["0004"] == "0003"
 
 
 def test_sql_store_supersedes_never_deletes_and_one_active_row() -> None:
@@ -873,6 +874,7 @@ def test_v2_stored_record_shape_and_planning_attempts() -> None:
         "parser_version", "regulation", "program", "profile", "courses", "terms",
         "history_coverage", "excluded_rows", "credits_check", "unrecognized_courses",
         "current_courses",
+        "planned_courses",
     }
     assert record["courses"][0]["grade"] == "B" and record["courses"][0]["grade_source"] == "sis"
     assert record["courses"][0]["attempts"] == [
