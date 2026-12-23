@@ -14,6 +14,8 @@ import unicodedata
 from collections.abc import Callable
 from typing import Any
 
+from app.orchestration.text_match import normalize
+
 logger = logging.getLogger(__name__)
 
 # Phrases students use -> words in the catalog course name. A tuple lists the
@@ -51,7 +53,28 @@ _ALIASES: dict[str, tuple[str, ...]] = {
     "compilers": ("compilers",),
     "رؤية الحاسب": ("computer vision",),
     "معالجة اللغات الطبيعية": ("natural language processing",),
+    # English names as students say them in Arabic.
+    "داتا بيز": ("database systems", "database systems design"),
+    "داتابيز": ("database systems", "database systems design"),
+    "داتا ستراكتشر": ("data structures",),
+    "داتا ستراكشر": ("data structures",),
+    "الجوريزم": ("advanced algorithms and complexity", "design and analysis of algorithms", "algorithms"),
+    "الجورزم": ("advanced algorithms and complexity", "design and analysis of algorithms", "algorithms"),
+    "اوبريتنج سيستم": ("operating systems",),
+    "اوبيراتنج سيستم": ("operating systems",),
+    "ماشين ليرنينج": ("machine learning",),
+    "ماشين ليرننج": ("machine learning",),
+    "ديب ليرنينج": ("deep learning",),
+    "لوجيك ديزاين": ("logic design",),
+    "كومبايلر": ("compilers",),
+    "كومبيوتر فيجن": ("computer vision",),
+    "نتورك": ("computer networks", "computer networking"),
+    "نتوورك": ("computer networks", "computer networking"),
+    "الشبكات": ("computer networks", "computer networking"),
+    "شبكات": ("computer networks", "computer networking"),
 }
+# "neural networks" and "network security" are not the networks course.
+_NOT_A_COURSE_AR = re.compile(r"(?:ال)?شبكات (?:ال)?(?:عصبيه|اجتماعيه|موبايل|محمول)|(?:امن|تامين|سيكيورتي) (?:ال)?(?:شبكات|نتوورك|نتورك)")
 # Everyday words that are also course names: not a course in these phrases.
 _NOT_A_COURSE = re.compile(r"\bprobability (that|of)\b")
 
@@ -70,11 +93,45 @@ def _norm(text: str) -> str:
     return " ".join(re.sub(r"[^\w\s]", " ", text).split())
 
 
-def _arabic_norm(text: str) -> str:
-    text = unicodedata.normalize("NFKC", text)
-    for a, b in (("أ", "ا"), ("إ", "ا"), ("آ", "ا"), ("ة", "ه"), ("ى", "ي")):
-        text = text.replace(a, b)
-    return text
+def _typo_distance(a: str, b: str) -> int:
+    """Edits between two words; swapping two neighbouring letters is one edit."""
+
+    before: list[int] = []
+    row = list(range(len(b) + 1))
+    for i, x in enumerate(a, 1):
+        line = [i]
+        for j, y in enumerate(b, 1):
+            cost = min(row[j] + 1, line[j - 1] + 1, row[j - 1] + (x != y))
+            if i > 1 and j > 1 and x == b[j - 2] and a[i - 2] == y:
+                cost = min(cost, before[j - 2] + 1)
+            line.append(cost)
+        before, row = row, line
+    return row[-1]
+
+
+def _is_typo_of(words: list[str], phrase: list[str]) -> bool:
+    """The same words with a letter or two wrong. One word alone must be long."""
+
+    if words == phrase or (len(phrase) == 1 and len(phrase[0]) < 8):
+        return False
+    for word, meant in zip(words, phrase, strict=True):
+        allowed = 0 if len(meant) < 5 else 1 if len(phrase) == 1 or len(meant) < 9 else 2
+        # The first letter is rarely the wrong one, and it keeps real words apart.
+        if word != meant and (word[:1] != meant[:1] or _typo_distance(word, meant) > allowed):
+            return False
+    return True
+
+
+def _misspelled(rest: str, phrases: set[str]) -> set[str]:
+    words = rest.split()
+    return {
+        phrase
+        for phrase in phrases
+        for size in (len(phrase.split()),)
+        if any(
+            _is_typo_of(words[i : i + size], phrase.split()) for i in range(len(words) - size + 1)
+        )
+    }
 
 
 def _alias_codes(names: tuple[str, ...], bases: dict[str, str]) -> set[str]:
@@ -107,11 +164,21 @@ def find_course_mentions(question: str, catalog: dict[str, str]) -> list[tuple[s
             codes |= {code for code, value in bases.items() if value == base}
             if base != "graduation project":
                 rest = rest.replace(f" {base} ", "  ")
-    arabic = _arabic_norm(question)
+    arabic = _NOT_A_COURSE_AR.sub(" ", normalize(question))
     for phrase, names in _ALIASES.items():
-        said = f" {phrase} " in rest if phrase.isascii() else _arabic_norm(phrase) in arabic
+        said = f" {phrase} " in rest if phrase.isascii() else normalize(phrase) in arabic
         if said:
             codes |= _alias_codes(names, bases)
+            if phrase.isascii():
+                rest = rest.replace(f" {phrase} ", "  ")
+    aliases = {phrase for phrase in _ALIASES if phrase.isascii()}
+    # One word alone, such as "dynamics", is too close to ordinary words.
+    long_names = {base for base in bases.values() if " " in base}
+    for phrase in _misspelled(rest, aliases | long_names):
+        if phrase in aliases:
+            codes |= _alias_codes(_ALIASES[phrase], bases)
+        else:
+            codes |= {code for code, value in bases.items() if value == phrase}
     found = [(code, catalog[code]) for code in sorted(codes) if code.casefold() not in q]
     return found[:_MAX_MATCHES]
 

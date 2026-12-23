@@ -464,6 +464,11 @@ def get_chat_orchestration(
         standing_lookup=(
             get_sis_import_service(static_dependencies).standing if stored is not None else None
         ),
+        progress_lookup=(
+            get_sis_import_service(static_dependencies).degree_progress
+            if stored is not None
+            else None
+        ),
     )
     return ChatOrchestration(
         orchestrator=application.orchestrator,

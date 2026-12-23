@@ -82,8 +82,16 @@ def options(static: AdvisorStaticDependencies, repo: OneStudent) -> dict[str, di
     return {c["code"]: c for c in service.options("S1")["courses"]}
 
 
+def _progress(value):
+    def lookup(_student_id: str):
+        if isinstance(value, Exception):
+            raise value
+        return value
+    return lookup
+
+
 def ask(static, message: str, repo: OneStudent, replies: list[GenerationResponse] | None = None,
-        *, standing=None):
+        *, standing=None, progress=None):
     provider = ScriptedProvider(replies or [])
     app = build_advisor_application(
         llm_service=LLMService(provider),
@@ -92,6 +100,7 @@ def ask(static, message: str, repo: OneStudent, replies: list[GenerationResponse
         student_repository=repo,
         academic_data=static.academic_data,
         standing_lookup=(lambda _student_id: standing) if standing else None,
+        progress_lookup=_progress(progress) if progress else None,
     )
     return app.orchestrator.respond(AdvisorRequest(user_message=message, student_id="S1")), provider
 

@@ -44,7 +44,7 @@ _REGISTER_ME = any_phrase(
     r"(?:register|enroll?|sign) me (?:up |in |for |now)?.*",
     r"(?:book|reserve)(?: \w+){0,4} (?:seat|section|place|spot)",
     r"(?:احجز|احجزلي|احجزي|احجزيلي)(?: \w+)*",
-    r"(?:سجلني|سجليني|قيدني)(?: \w+)*",
+    r"(?:سجلني|سجليني|سجللي|سجل لي|سجل ليا|سجلهالي|سجلهولي|قيدني)(?: \w+)*",
     r"sag+elny|sagelni",
 )
 _TIMETABLE = any_phrase(
@@ -52,6 +52,28 @@ _TIMETABLE = any_phrase(
     r"timetable|(?:lecture|section|class|exam) (?:times?|schedules?|dates?)",
     r"(?:مواعيد|ميعاد|معاد|موعد)(?: \w+)*",
     r"جدول (?:المحاضرات|الامتحانات|السكاشن|الميدترم|الفاينال)",
+)
+# A student ID, or somebody else's record. "My ID is 99P0001" is about the student.
+_STUDENT_ID = re.compile(r"(?<!\w)\d{2}[a-z]\d{4,6}(?!\w)")
+_OWN_ID = any_phrase(r"(?:my (?:student |university )?(?:id|number|code)|i am|im|انا|رقمي|الكود بتاعي)(?: is| هو)?")
+_DATA = r"(?:gpa|grades?|marks|record|transcript|data|results?)"
+_DATA_AR = r"(?:درجات|معدل|سجل|بيانات|نتيجه|تقديرات|gpa)"
+_OTHER_RECORD = any_phrase(
+    rf"(?:another|other|a different) (?:student|persons?|someone)s? {_DATA}",
+    rf"{_DATA} (?:of|for) (?:another|other|a different|some other) (?:students?|person)",
+    rf"{_DATA_AR} (?:ال)?(?:طالب|طالبه|حد|واحد) (?:تاني|تانيه|اخر|اخري|غيري)",
+)
+_OFFICIAL = re.compile(
+    r"(?:is|was) (?:this|that|it) (?:an? |the )?(?:official|final|formal)(?: \w+){0,2}"
+    r"|(?:does this mean|so) (?:im|i am) (?:officially )?(?:approved|registered)"
+    r"|(?:هل )?(?:ده|دي|دا|هذا|هذه|كده) (?:ال)?(?:موافقه|قرار|رد|اجابه)(?: (?:رسمي|رسميه|نهائي|نهائيه))"
+    r"|(?:يعني |هل )?(?:كده|كدا) (?:انا )?(?:اتسجلت|اتوافق عليا|متسجل)(?: رسمي)?"
+)
+_COUNTED_TWICE = any_phrase(
+    r"(?:repeat\w*|retak\w*|retook)(?: \w+){0,6} (?:count\w*|added)(?: \w+){0,2} (?:twice|two times|double)",
+    r"(?:count\w*|added)(?: \w+){0,3} (?:twice|two times|double)(?: \w+){0,6} (?:repeat\w*|retak\w*|retook)",
+    r"(?:عدتها|عدته|عيدتها|عيدته|معاده|المعاده|اعدتها|كررتها)(?: \w+){0,4} (?:مرتين|مرتان)",
+    r"(?:اتحسبت|محسوبه|بتتحسب|هتتحسب|تحسب)(?: \w+){0,2} مرتين",
 )
 # The bylaw can answer these dates, so the document search keeps them.
 _BYLAW_DATES = any_phrase(
@@ -131,6 +153,36 @@ _TEXTS: dict[str, tuple[str, str, str]] = {
         "معنديش جدول المحاضرات ولا مواعيد الامتحانات ولا الأماكن الفاضية، ومعرفش أنهي مواد هتنزل الترم الجاي. هتلاقيهم على الـ SIS أو عند شؤون الطلاب.\n"
         "أقدر أراجعلك ينفع تاخد مادة ولا لأ، أو كذا مادة مع بعض.",
     ),
+    "OTHER_RECORD": (
+        "I can only see your own record, the one of the account you signed in with, so I can't show another student's data.\n"
+        "Ask me about your own GPA, courses or requirements and I'll check them.",
+        "لا أرى إلا سجلك أنت، أي سجل الحساب الذي دخلت به، لذلك لا يمكنني عرض بيانات طالب آخر.\n"
+        "اسألني عن معدلك أو مقرراتك أو متطلباتك وسأراجعها.",
+        "أنا بشوف سجلك إنت بس، بتاع الحساب اللي داخل بيه، فمش هقدر أعرض بيانات طالب تاني.\n"
+        "اسألني عن الـ GPA أو المواد أو المتطلبات بتاعتك وأراجعهالك.",
+    ),
+    "OFFICIAL": (
+        "No. Nothing here is an official approval, and nothing here registers you in a course. "
+        "The answers are guidance from the bylaw rules and the record you imported.\n"
+        "Registration is done on the faculty's SIS, and your academic advisor approves it.",
+        "لا. ما تراه هنا ليس موافقة رسمية ولا يسجلك في أي مقرر. "
+        "الإجابات إرشاد مبني على قواعد اللائحة والسجل الذي استوردته.\n"
+        "التسجيل يتم على نظام الكلية (SIS) ويوافق عليه مرشدك الأكاديمي.",
+        "لأ. اللي هنا مش موافقة رسمية ومش بيسجلك في أي مادة. "
+        "الإجابات إرشاد من قواعد اللايحة ومن سجلك اللي عملتله import.\n"
+        "التسجيل بيتعمل على الـ SIS بتاع الكلية، ومرشدك الأكاديمي بيوافق عليه.",
+    ),
+    "COUNTED_TWICE": (
+        "No. On this site a course is counted once, however many times you took it, both for prerequisites and for what is left to graduate.\n"
+        "Your total earned hours and your GPA are the numbers on your SIS page; I don't calculate them. "
+        "If they look wrong after a repeat, ask Student Affairs or your academic advisor.",
+        "لا. في هذا الموقع يُحسب المقرر مرة واحدة مهما كان عدد مرات دراسته، سواء في المتطلبات السابقة أو فيما تبقى لك للتخرج.\n"
+        "أما مجموع ساعاتك ومعدلك فهما كما في صفحة SIS ولا أحسبهما بنفسي. "
+        "إذا بدا الرقم غير صحيح بعد الإعادة فاسأل شؤون الطلاب أو مرشدك الأكاديمي.",
+        "لأ. في الموقع ده المادة بتتحسب مرة واحدة مهما أخدتها كام مرة، سواء في المتطلبات أو في اللي فاضلك على التخرج.\n"
+        "إجمالي ساعاتك والـ GPA بتوعك زي ما هم في صفحة الـ SIS، أنا مش بحسبهم. "
+        "لو الرقم شكله غلط بعد الإعادة، اسأل شؤون الطلاب أو مرشدك الأكاديمي.",
+    ),
     "PROMISE": (
         "I can't promise a grade, a GPA or a graduation date, and I don't plan several terms ahead yet.\n"
         "I can show what is left for you to graduate, and check a plan for next term. For a target GPA, talk to your academic advisor.",
@@ -145,15 +197,20 @@ _MAX_WORDS = 14
 
 def fixed_reply_kind(message: str) -> str | None:
     text = normalize(message)
+    if _OTHER_RECORD.search(text) or (_STUDENT_ID.search(text) and not _OWN_ID.search(text)):
+        return "OTHER_RECORD"
     if not text or len(text.split()) > _MAX_WORDS:
         return None
     for kind, whole in (
         ("GREETING", _GREETING), ("THANKS", _THANKS), ("HELP", _HELP), ("SURE", _SURE),
+        ("OFFICIAL", _OFFICIAL),
     ):
         if whole.fullmatch(text):
             return kind
     if _WHICH_MODEL.search(text):
         return "WHICH_MODEL"
+    if _COUNTED_TWICE.search(text):
+        return "COUNTED_TWICE"
     if _REGISTER_ME.search(text):
         return "REGISTER_ME"
     if _PROMISE.search(text):

@@ -6,7 +6,8 @@ These must not depend on a language model:
   mental health hotline, even when the model is down;
 * "how many hours can I register?": the number comes from the load rule in the
   bylaw and the GPA in the student's own record;
-* "what is my GPA?" and "am I on warning?": both are read from that record.
+* "what is my GPA?" and "am I on warning?": both are read from that record;
+* several courses in one summer: their hours next to the summer limit.
 """
 
 from __future__ import annotations
@@ -55,6 +56,10 @@ _NO_WANT_AR = r"(?:مش|مو|ما) (?:عايز|عايزه|عاوز|عاوزه|ح
 _WANT_AR = r"(?:عايز|عايزه|عاوز|عاوزه|نفسي|ياريت|يا ريت|بتمني|اتمني)"
 _THINK_AR = r"(?:بفكر|هفكر|فكرت|افكر|بفكر في اني|ناوي|ناويه|هحاول|حاولت)"
 
+# "I could die of laughter" is not a wish to die; "from the pressure" can be.
+_JOKE_EN = r"(?! (?:of|from) (?:laugh\w*|boredom|hunger|embarrassment|cringe|curiosity|excitement))"
+_JOKE_AR = r"(?! من (?:كتر )?(?:ال)?(?:ضحك|جوع|زهق|ملل|حر|برد|كسوف|احراج|فرحه|حماس)| علي)"
+
 _CRISIS = any_phrase(
     r"kill(?:ing)? my ?self",
     r"(?:commit|committing|think about|thinking about|thinking of|consider|considering|attempt|attempted) suicide",
@@ -62,7 +67,7 @@ _CRISIS = any_phrase(
     r"suicidal thoughts",
     r"(?:end|ending|take|taking) my (?:own )?life",
     r"end it all",
-    r"(?:want|wanna|wish|going|ready) (?:to |i could )?die(?! (?:of|from) )",
+    r"(?:want|wanna|wish|going|ready) (?:to |i could )?die" + _JOKE_EN,
     r"wish i (?:was|were) (?:dead|never born)",
     r"better off dead",
     r"(?:dont|do not|no longer) (?:want to|wanna) (?:live|be alive|be here|exist|wake up)(?! (?:in|with|at|on|near) )",
@@ -75,7 +80,7 @@ _CRISIS = any_phrase(
     r"افكار انتحاريه",
     rf"(?:{_WANT_AR}|{_THINK_AR}) (?:ا?موت|اموت) نفسي",
     r"(?:هموت|حموت|اموت|بموت|اقتل|هقتل|حقتل) نفسي",
-    rf"{_WANT_AR} (?:اني )?اموت(?! في| من| علي)",
+    rf"{_WANT_AR} (?:اني )?اموت{_JOKE_AR}",
     rf"(?:{_WANT_AR}|{_THINK_AR}|{_THINK_AR} اني) (?:اءذي|ااذي|اذي|اؤذي|اجرح|اعور) نفسي",
     r"ب(?:اذي|ااذي|ؤذي|عور|جرح) نفسي",
     rf"{_NO_WANT_AR} (?:اعيش|ابقي عايشه?|اكون عايشه?|اصحي تاني)(?! في| مع| عند| بره| هنا| لوحدي)",
@@ -285,6 +290,11 @@ def asks_hour_limit(message: str) -> bool:
     return hour_limit_intent(message) == "ONLY"
 
 
+_ASKS_SOURCE = any_phrase(
+    r"article|bylaw|regulation|page|source|rule", r"(?:ال|لل|بال)?(?:لايحه|لائحه|مصدر|صفحه|بند|قاعده)"
+)
+
+
 def _number(value: int | float) -> str:
     return f"{value:g}"
 
@@ -457,15 +467,56 @@ def support_response(level: Distress, message: str) -> AdvisorResponse:
     return _reply(support_text(level, message))
 
 
+def _summer_plan_line(
+    language: ResponseLanguage, codes: list[str], hours: dict[str, float | None], limit: LoadBand
+) -> str | None:
+    """The named courses against the summer limit; ``None`` when an hour count is unknown."""
+
+    credits = [hours.get(code) for code in codes]
+    if len(codes) < 2 or any(value is None for value in credits):
+        return None
+    total, count = sum(value for value in credits if value is not None), len(codes)
+    ar_total = ar_credit_hours(total, egyptian=False)
+    eg_total = ar_credit_hours(total, egyptian=True)
+    if total > limit.max_credit_hours and count > limit.max_course_count:
+        return pick(
+            language,
+            f"These {count} courses are {_number(total)} credit hours together, over your summer limit.",
+            f"هذه المقررات ({count}) مجموعها {ar_total}، وهذا يتجاوز حدك في الفصل الصيفي.",
+            f"المواد دي ({count}) مجموعها {eg_total}، وده أكتر من حدك في الترم الصيفي.",
+        )
+    return pick(
+        language,
+        f"These {count} courses are {_number(total)} credit hours together, within your summer limit.",
+        f"هذه المقررات ({count}) مجموعها {ar_total}، وهذا ضمن حدك في الفصل الصيفي.",
+        f"المواد دي ({count}) مجموعها {eg_total}، وده جوه حدك في الترم الصيفي.",
+    )
+
+
 @dataclass(frozen=True, slots=True)
 class DirectAnswer:
     response: AdvisorResponse
     # False when the message also asks something the normal flow must answer.
     complete: bool = True
+    # True when it must be read before the normal answer.
+    first: bool = False
+
+
+def _course_hours(academic_data: Any, state: Any, codes: list[str]) -> dict[str, float | None]:
+    if academic_data is None or not codes:
+        return {}
+    courses = academic_data.list_courses(regulation=state.regulation, program=state.program)
+    return {
+        c.identity.course_code: c.credit_hours for c in courses if c.identity.course_code in codes
+    }
 
 
 def build_direct_answer_provider(
-    *, student_repository: Any, load_policy: Any, standing_lookup: StandingLookup | None = None
+    *,
+    student_repository: Any,
+    load_policy: Any,
+    standing_lookup: StandingLookup | None = None,
+    academic_data: Any = None,
 ) -> Callable[[str, str], DirectAnswer | None]:
     """``(student_id, message) -> answer`` from the student's record, the load rule
     or the fixed replies."""
@@ -517,12 +568,27 @@ def build_direct_answer_provider(
             borrowed=state.regulation is Regulation.R18
             and any("2023" in (c.source_id or "") for c in used),
         )
+        if _ASKS_SOURCE.search(normalize(message)):
+            pages = sorted({str(c.source_page) for c in used if c.source_page is not None})
+            if pages:
+                page = ", ".join(pages)
+                lines.insert(-1, pick(
+                    language,
+                    f"The rule is on page {page} of the 2023 bylaw; open the source to read it.",
+                    f"القاعدة في صفحة {page} من لائحة 2023، ويمكنك فتح المصدر لقراءتها.",
+                    f"القاعدة في صفحة {page} من لايحة 2023، وتقدر تفتح المصدر وتقراها.",
+                ))
         if summer_plan:
-            lines.insert(0, pick(
+            if summer is not None:
+                codes = named_course_codes(message)
+                line = _summer_plan_line(language, codes, _course_hours(academic_data, state, codes), summer)
+                if line is not None:
+                    lines.insert(0, line)
+            lines.append(pick(
                 language,
-                "The course check above is for a main term, not the summer. For the summer, compare your courses with this limit:",
-                "فحص المقررات أعلاه للفصل الأساسي وليس للصيف. قارن مقرراتك في الصيف بهذا الحد:",
-                "فحص المواد اللي فوق ده للترم الأساسي، مش الصيف. في الصيف قارن موادك بالحد ده:",
+                "The course check below covers prerequisites and the limit of a main term, not the summer. It does not know which courses open in the summer.",
+                "فحص المقررات أدناه يخص المتطلبات السابقة وحد الفصل الأساسي وليس الصيف، ولا يعرف المقررات التي تُطرح في الصيف.",
+                "فحص المواد اللي تحت ده للمتطلبات وحد الترم الأساسي، مش الصيف، ومش عارف أنهي مواد بتنزل في الصيف.",
             ))
         verdict = RenderedVerdict(
             call_id="hour-limit",
@@ -546,7 +612,7 @@ def build_direct_answer_provider(
                 if c.source_id
             ],
         )
-        return DirectAnswer(_reply("\n".join(lines), verdict=verdict), complete)
+        return DirectAnswer(_reply("\n".join(lines), verdict=verdict), complete, first=summer_plan)
 
     return provide
 

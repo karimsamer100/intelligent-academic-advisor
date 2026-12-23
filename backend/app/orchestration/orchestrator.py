@@ -51,6 +51,7 @@ from app.orchestration.contracts import (
     CompositionMetadata,
     RagSummaryMetadata,
 )
+from app.orchestration.degree_left import what_is_left_text
 from app.orchestration.direct_answers import (
     DirectAnswer,
     detect_distress,
@@ -313,6 +314,7 @@ class AdvisorOrchestrator:
         rag_summary_policy: RagSummaryPolicy | None = None,
         course_hint_provider: Callable[[str, str], str | None] | None = None,
         direct_answer_provider: Callable[[str, str], DirectAnswer | None] | None = None,
+        progress_lookup: Callable[[str], dict[str, Any]] | None = None,
     ) -> None:
         if not isinstance(llm_service, LLMService):
             raise TypeError("llm_service must be an LLMService")
@@ -351,6 +353,9 @@ class AdvisorOrchestrator:
         if direct_answer_provider is not None and not callable(direct_answer_provider):
             raise TypeError("direct_answer_provider must be callable")
         self._direct_answer_provider = direct_answer_provider
+        if progress_lookup is not None and not callable(progress_lookup):
+            raise TypeError("progress_lookup must be callable")
+        self._progress_lookup = progress_lookup
 
     def respond(self, request: AdvisorRequest) -> AdvisorResponse:
         """Answer one message; a student in distress is always cared for first."""
@@ -393,15 +398,14 @@ class AdvisorOrchestrator:
         answer = self._ask_tools(request, hint)
         if answer.provider_failure:
             return answer
-        answer = _with_answer_notes(request.user_message, answer)
+        answer = _with_answer_notes(request.user_message, answer, self._what_is_left(request))
         if direct is None:
             return answer
+        parts = [direct.response, answer] if direct.first else [answer, direct.response]
         return answer.model_copy(
             update={
-                "text": f"{answer.text}\n\n{direct.response.text}",
-                "rendered_verdicts": [
-                    *answer.rendered_verdicts, *direct.response.rendered_verdicts
-                ],
+                "text": "\n\n".join(part.text for part in parts),
+                "rendered_verdicts": [v for part in parts for v in part.rendered_verdicts],
                 "requires_human_review": (
                     answer.requires_human_review or direct.response.requires_human_review
                 ),
@@ -412,6 +416,21 @@ class AdvisorOrchestrator:
                 ),
             }
         )
+
+    def _what_is_left(self, request: AdvisorRequest) -> Callable[[], str | None]:
+        """The parts of the degree still open, from the same numbers as the progress page."""
+
+        def text() -> str | None:
+            if self._progress_lookup is None:
+                return None
+            try:
+                progress = self._progress_lookup(request.student_id)
+            except Exception:
+                logger.warning("degree progress unavailable", exc_info=True)
+                return None
+            return what_is_left_text(progress, detect_response_language(request.user_message))
+
+        return text
 
     @staticmethod
     def needs_course_name(request: AdvisorRequest, hint: str | None) -> bool:
@@ -1477,7 +1496,9 @@ class AdvisorOrchestrator:
 _MAX_UNNAMED_COURSE_WORDS = 8
 
 
-def _with_answer_notes(question: str, answer: AdvisorResponse) -> AdvisorResponse:
+def _with_answer_notes(
+    question: str, answer: AdvisorResponse, what_is_left: Callable[[], str | None]
+) -> AdvisorResponse:
     """Say what the answer leaves out: a course it skipped, or where the full list is."""
 
     language = detect_response_language(question)
@@ -1489,6 +1510,9 @@ def _with_answer_notes(question: str, answer: AdvisorResponse) -> AdvisorRespons
         if skipped:
             notes.append(skipped_courses_text(skipped, language))
     if any(e.tool_name == "degree_audit" for e in executed):
+        left = what_is_left()
+        if left:
+            notes.append(left)
         notes.append(degree_progress_text(language))
     if not notes:
         return answer

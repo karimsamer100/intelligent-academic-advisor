@@ -18,7 +18,8 @@ def normalize(text: str) -> str:
 
 
 def any_phrase(*patterns: str) -> re.Pattern[str]:
-    return re.compile("|".join(rf"(?<!\w)(?:{p})(?!\w)" for p in patterns))
+    # Arabic writes "and" and "so" onto the next word: "وعايز" is "و عايز".
+    return re.compile("|".join(rf"(?<!\w)[وف]?(?:{p})(?!\w)" for p in patterns))
 
 
 def pick(language: ResponseLanguage, en: str, ar: str, eg: str) -> str:

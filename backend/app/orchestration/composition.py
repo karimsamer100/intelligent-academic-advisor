@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from typing import Any
 
 from app.core.config import Settings
 from app.planning.audit.service import DegreeAuditService
@@ -166,6 +167,7 @@ def build_advisor_application(
     composition_policy: ResponseCompositionPolicy | None = None,
     rag_summary_policy: RagSummaryPolicy | None = None,
     standing_lookup: StandingLookup | None = None,
+    progress_lookup: Callable[[str], dict[str, Any]] | None = None,
 ) -> AdvisorApplication:
     """Compose the existing services into one grounded advisor boundary.
 
@@ -211,11 +213,12 @@ def build_advisor_application(
         direct_answer_provider=(
             build_direct_answer_provider(
                 student_repository=student_repository, load_policy=load_policy,
-                standing_lookup=standing_lookup,
+                standing_lookup=standing_lookup, academic_data=academic_data,
             )
             if load_policy is not None
             else None
         ),
+        progress_lookup=progress_lookup,
     )
     return AdvisorApplication(
         llm_service=llm_service,
