@@ -3,7 +3,7 @@
 > Canonical project-wide decisions.  
 > Any developer or AI working on the project should follow these decisions unless the team explicitly changes them.
 
-**Last updated:** 2026-12-19
+**Last updated:** 2026-12-23
 
 ## 1. Product
 
@@ -207,7 +207,7 @@ Do not add Planning generality/features merely because they are possible. New Pl
 - The Foundation pipeline sources are tracked (whitelist in `.gitignore`); generated outputs, source PDFs and
   RAG corpora are not. Reproducibility is proven only from the Git index or committed HEAD, never the
   working tree.
-- Details: `docs/planning/ACADEMIC_RULE_COVERAGE.md`.
+- Details: `data/academic_foundation/docs/ACADEMIC_RULE_COVERAGE.md`.
 
 ## 10. Current Development Order
 

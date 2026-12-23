@@ -1,21 +1,8 @@
-# Backend API handoff for frontend integration
+# Backend API
 
-Audience: the teammate wiring the frontend (branch `feat/frontend`, PR #2) to this backend.
-All data in this document is synthetic. Every path is under `/api/v1`.
-
-## 1. What exists
-
-Branch `feat/backend-frontend-api`, four commits on top of `main` (`91dabf7`):
-
-| Commit | What it adds |
-|---|---|
-| `f870962` feat(api): demo sign-in and roles | `/auth/*`, HS256 Bearer tokens, student/advisor roles |
-| `d72085d` feat(api): SIS paste import, student profile and course history | `/student/record/*`, `/student/profile`, `/student/course-history`, migration 0004, seed CLI |
-| `c78ba93` feat(api): advisor review cases and workspace | `/cases*`, `/advisor/*`, migration 0005 |
-| `158ea89` feat(api): SIS import v2 with grades and attempts | letter grades, earlier (failed) attempts, preview `severity` |
-
-Tests on that head: 1805 passed, 1 failed (pre-existing, see section 6), 39 xfailed. Evals: 338 passed.
-No new endpoint calls an LLM. Identity always comes from the token, never from the body or query.
+Endpoints, demo accounts and response shapes, for anyone working on the frontend or testing the API.
+All data in this document is synthetic. Every path is under `/api/v1`. Only `/chat` calls an LLM.
+Identity always comes from the token, never from the body or query.
 
 ## 2. Run locally
 
@@ -36,7 +23,7 @@ The `memory` stores lose all data on restart. Use `postgres` for anything you wa
 ```
 docker compose up -d postgres
 cd backend
-alembic upgrade head                                   # applies 0001 to 0006
+alembic upgrade head                                   # applies 0001 to 0007
 python -m app.cli.seed_demo_students --dry-run         # shows what it would import
 python -m app.cli.seed_demo_students --apply           # needs STUDENT_RECORD_STORE_BACKEND=postgres
 uvicorn app.main:app --reload
@@ -48,7 +35,7 @@ Open `http://localhost:8000/docs` for the live OpenAPI schema. CORS allows the `
 
 | Role | account_id | Maps to / assigned | Password | Seeded data |
 |---|---|---|---|---|
-| student | 99P0001 | DEMO-STUDENT-001 | `Demo-Student-1!` | SIS sample (comes out PARTIAL, see 6) |
+| student | 99P0001 | DEMO-STUDENT-001 | `Demo-Student-1!` | SIS sample, COMPLETE |
 | student | 99P0002 | DEMO-STUDENT-002 | `Demo-Student-2!` | near graduation, GPA 3.05, COMPLETE |
 | student | 99P0003 | DEMO-STUDENT-003 | `Demo-Student-3!` | GPA 1.85, COMPLETE |
 | student | 99P0004 | DEMO-STUDENT-004 | `Demo-Student-4!` | empty: first sign-in / import flow |
@@ -106,14 +93,14 @@ Existing `/chat`, `/chat/sessions*` and `/student/summary` use the token identit
 | GET | `/advisor/cases` | | `AdvisorCaseDetail[]` |
 | GET | `/advisor/cases/{id}` | | `AdvisorCaseDetail`. The first open moves SENT -> IN_REVIEW |
 | POST | `/advisor/cases/{id}/reviewed` | `{reviewed: bool}` | `AdvisorCaseDetail` (true -> REVIEWED, false -> IN_REVIEW) |
-| POST | `/advisor/cases/{id}/reply` | `{text}` (1..4000) | `AdvisorCaseDetail`. A later reply replaces the earlier one |
+| POST | `/advisor/cases/{id}/reply` | `{text}` (1..4000) | `AdvisorCaseDetail`. Replies form a thread (max 20) |
 | PUT | `/advisor/cases/{id}/note` | `{note}` (≤4000, empty clears) | 204 |
 | GET | `/advisor/students` | | `AdvisorStudentItem[]` (assigned only, with `open_cases`) |
 | GET | `/advisor/students/{student_id}` | | `{student: AdvisorStudentItem, cases: AdvisorCaseDetail[]}` |
 
 Unassigned students and cases return the same 404 as missing ones. No route returns the full chat.
 
-## 5. Contract changes vs `frontend/src/api/extensions.ts` (on `feat/frontend`)
+## 5. Contract details
 
 1. Send `Authorization: Bearer <token>` on **every** call. Handle 401 (sign in again) and 403 (wrong role). Demo ids look like `99P0001`, not `2025-10473`.
 2. Import confirm sends `{ text }` again, not the preview rows. It returns 204.
@@ -131,28 +118,15 @@ Unassigned students and cases return the same 404 as missing ones. No route retu
 
 - `POST /rag/search` (raw document search with caller-chosen scope) is a staff tool: with `AUTH_MODE=demo` only advisors may call it (401 without a token, 403 for students); with `AUTH_MODE=off` it is open only when `APP_ENV` is development/test. Students search documents through chat, scoped by their own record.
 
-- `ASUx11`, `ASUx12` and `ASUx48` are not in the academic course data yet. A paste containing them gets `UNKNOWN_CODE` and the import is `PARTIAL`. The planning engine then treats pass status as unknown (summary shows no passed courses, `requires_human_review: true`). This is being fixed in the academic data task. 99P0002/99P0003 are COMPLETE and work end to end.
-- Migrations 0001 to 0006 run up, down and up on real PostgreSQL + pgvector in CI (`.github/workflows/ci.yml`), with the full backend suite and evals.
+- A pasted course code that is not in the academic data gets `UNKNOWN_CODE`. A readable unknown course affects only itself, not the whole record.
+- Migrations 0001 to 0007 run up, down and up on real PostgreSQL + pgvector in CI (`.github/workflows/ci.yml`), with the full backend suite and evals.
 - No push notification when an advisor replies: poll `GET /cases/mine`.
 - Sign-out is stateless: a token stays valid until its 8h expiry. Failed sign-ins are throttled per account and per client address (`SIGN_IN_MAX_FAILURES`, `SIGN_IN_MAX_FAILURES_PER_ADDRESS`, `SIGN_IN_WINDOW_SECONDS`, 429 `SIGN_IN_RATE_LIMITED`); the counter is in-process, so run one API worker.
 - With `CHAT_SESSION_STORE_BACKEND=postgres`, chat history is kept `CHAT_HISTORY_RETENTION_DAYS` (default 180) after the last message. The memory store still expires after 30 idle minutes.
 - Advisor replies form a thread (`advisor_replies`, oldest first, max 20); `advisor_reply` is the latest one.
 - The 100 KB paste limit is checked on the `text` field after the body is read. Put a proxy body limit in front for real deployments.
 
-## 7. Integration checklist (done on `feat/frontend-integration`, 2026-12-14)
-
-- [x] Set up `.env` as in section 2, run migrations and the seed, open `/docs`.
-- [x] Sign in through `/auth/sign-in`, store the token, attach it to every request, and handle 401/403.
-- [x] Route by `account.role`. Use `first_sign_in` to send a new student to the import screen.
-- [x] Import screen: paste -> `preview` -> `confirm` with the same `{text}`. (The preview screen shows terms and course counts; `profile`, per-term GPA and row `severity` are typed but not displayed yet.)
-- [x] Profile and course history pages read `/student/profile` and `/student/course-history` (grades, attempts, FAILED status).
-- [x] Chat: keep `session_id` and `turn_index` from each answer, and wire "flag for review" to `POST /cases`. Show `/cases/mine` with the advisor reply.
-- [x] Advisor workspace: `/advisor/cases`, case detail, reply, mark reviewed, private note, students list and detail.
-- [x] Apply the section 5 contract changes (the types stay in `extensions.ts`, served by `realExtensions.ts` or the mock).
-- [x] Happy path end to end on real Postgres: 99P0004 import, flag a stored answer, ST-0342 replies, adds a private note and marks reviewed, the student sees the reply and not the note.
-- [ ] The same path starting from a live Gemini chat answer (needs an LLM; run on a laptop with `GEMINI_API_KEY`, synthetic students only).
-
-## Added 2026-12-22 (Batch B)
+## 7. Current courses, degree groups and import checks
 
 - `GET /student/current-courses` and `PUT /student/current-courses` `{ "course_codes": ["CSE142"] }`: what the student
   says they are taking now (the SIS paste has no such list). `422 CURRENT_COURSES_INVALID` for an unknown, repeated or
@@ -163,7 +137,7 @@ Unassigned students and cases return the same 404 as missing ones. No route retu
 - `/student/record/preview` has `credits_check` and `rows[].blocks_answers`; `/student/profile` has `credits_check`.
 - `academic_standing` and the required training weeks appear only when their bylaw rule is `APPROVED` in the data.
 
-## Added 2026-12-22 (Batches C, D and ideas)
+## 8. Sources, saved plan and direct questions
 
 Run `alembic upgrade head` (migration `0007`).
 

@@ -17,8 +17,8 @@ citations to the bylaws. When data is missing the answer says so and asks for ad
 | Academic data | `data/` | Courses, rules, R18/R23 regulations |
 | Evals | `evals/` | Offline golden cases |
 
-Docs: `docs/backend-api-handoff.md` (endpoints, demo accounts), `docs/deployment.md` (running it for
-real users), `frontend/README.md` (screens, mock mode). CI (`.github/workflows/ci.yml`) runs migrations,
+**Docs: start at [`docs/README.md`](docs/README.md)**, one file per topic: status, decisions, architecture, API,
+deployment, data and testing. CI (`.github/workflows/ci.yml`) runs migrations,
 the backend suite and evals on real PostgreSQL, and the frontend build, on every PR.
 
 ### Run the whole product locally
@@ -91,7 +91,7 @@ alembic upgrade head --sql                             # preview SQL without a d
 ```
 
 The DB URL is never stored in `alembic.ini`; `alembic/env.py` reads it from `app.core.config`.
-Revisions `0001` to `0006`: pgvector, RAG chunks, chat sessions, imported student records, review cases, advisor reply thread.
+Revisions `0001` to `0007`: pgvector, RAG chunks, chat sessions, imported student records, review cases, advisor reply thread, direct questions and saved plan.
 
 ## Layout and boundaries
 
