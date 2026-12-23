@@ -26,6 +26,7 @@ from app.sis_import.repository import build_student_state
 from app.sis_import.store import InMemoryImportedRecordStore
 from tests.test_auth import ME, SIGN_OUT, bearer, sign_in, token_for
 from tests.test_chat_api import Harness, _tool_turn
+from tests.test_batch1_fixes import OneStudent, options, record, static  # noqa: F401
 from tests.test_config import PERSISTENT_STORES
 from tests.test_sis_import import (
     CONFIRM,
@@ -314,3 +315,16 @@ def test_app_errors_used_here_are_409() -> None:
 
     for error in (errors.PlanChangedError, errors.CurrentCoursesChangedError, errors.RecordWouldLoseCoursesError):
         assert issubclass(error, AppError) and error.status_code == 409
+
+
+@pytest.mark.parametrize("between", ["F", "W"])
+def test_a_course_passed_again_to_improve_it_still_counts_as_passed(static, between: str) -> None:
+    """Passed, retaken with F or W, then passed: the SIS says Succeeded."""
+
+    data = record(["CSE141", "CSE121"])
+    plain = options(static, OneStudent(data))
+    data["courses"][0]["attempts"] = [
+        {"grade": between, "term": "Fall 2024", "hours": 3.0, "gpa": 0.0},
+        {"grade": "D", "term": "Spring 2024", "hours": 3.0, "gpa": 1.0},
+    ]
+    assert options(static, OneStudent(data)) == plain

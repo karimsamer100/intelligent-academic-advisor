@@ -28,6 +28,7 @@ from app.orchestration.facts import (
 )
 from app.orchestration.verdicts import (
     _COURSE_CODE_RE,
+    _SETTLED_STATUSES,
     RenderedVerdictKind,
     ResponseLanguage,
     _basket_headline,
@@ -302,6 +303,36 @@ def _completed_variants(reg: str, code: str) -> dict[str, str]:
     )
 
 
+def _registered_variants(reg: str, code: str) -> dict[str, str]:
+    """Decision sentence for a course the student is taking now."""
+
+    return _v(
+        reg,
+        (
+            f"You are already taking {code} this term.",
+            f"According to your record, you are taking {code} this term.",
+        ),
+        (
+            f"أنت مسجل بالفعل في {code} هذا الفصل.",
+            f"وفقًا لسجلك، أنت مسجل في {code} هذا الفصل.",
+        ),
+        (
+            f"إنت واخد {code} الترم ده خلاص.",
+            f"حسب سجلك، إنت واخد {code} الترم ده.",
+        ),
+    )
+
+
+def _course_variants(
+    reg: str, kind: RenderedVerdictKind, status: str, code: str
+) -> dict[str, str]:
+    if status == "ALREADY_COMPLETED":
+        return _completed_variants(reg, code)
+    if status == "CURRENTLY_REGISTERED":
+        return _registered_variants(reg, code)
+    return _decision_variants(reg, kind, code)
+
+
 def _decision_variants(
     reg: str, kind: RenderedVerdictKind, code: str
 ) -> dict[str, str]:
@@ -505,16 +536,16 @@ def _status_variants(reg: str, status: str) -> dict[str, str] | None:
         return _v(
             reg,
             (
-                "The result records the course as currently registered.",
-                "This course is currently registered according to the result.",
+                "There is no need to add it to the plan for next term unless you drop or fail it.",
+                "You only need to plan it again if you drop or fail it.",
             ),
             (
-                "النتيجة تسجل أن المقرر مسجل حاليًا.",
-                "المقرر مسجل حاليًا وفق النتيجة.",
+                "لا حاجة إلى إضافته لخطة الفصل القادم إلا إذا انسحبت منه أو رسبت فيه.",
+                "ستحتاج إلى إضافته للخطة مرة أخرى فقط إذا انسحبت منه أو رسبت فيه.",
             ),
             (
-                "النتيجة بتسجل إنك مسجل المقرر حاليًا.",
-                "المقرر متسجل حاليًا حسب النتيجة.",
+                "مش محتاج تضيفه لخطة الترم الجاي إلا لو انسحبت منه أو سقطت فيه.",
+                "هتحتاج تضيفه للخطة تاني بس لو انسحبت منه أو سقطت فيه.",
             ),
         )
     if status == "BLOCKED_BY_UNVERIFIED_RULE":
@@ -631,9 +662,7 @@ def _eligibility_atoms(
             f"{base}.decision",
             f"{path}.decision",
             f"decision:{eligibility_polarity(kind)}",
-            _completed_variants(reg, code)
-            if fact.status == "ALREADY_COMPLETED"
-            else _decision_variants(reg, kind, code),
+            _course_variants(reg, kind, fact.status, code),
             {"code": code},
         )
     ]
@@ -665,7 +694,7 @@ def _eligibility_atoms(
             )
         )
     for i, reason in enumerate(fact.reasons):
-        if reason == "ALREADY_COMPLETED" and fact.status == "ALREADY_COMPLETED":
+        if reason == fact.status and reason in _SETTLED_STATUSES:
             continue  # the decision sentence already says it
         atoms.append(
             _atom(
@@ -1292,7 +1321,9 @@ def _basket_atoms(
     reasons: list[str] = []
     for position, course in enumerate(fact.courses):
         atoms.extend(_basket_course_atoms(course, position, f"{path}.courses[{position}]", base, reg))
-        reasons.extend(course.reasons)
+        reasons.extend(
+            r for r in course.reasons if not (r == course.status and r in _SETTLED_STATUSES)
+        )
     for i, reason in enumerate(dict.fromkeys(reasons)):
         atoms.append(
             _atom(
@@ -1332,7 +1363,7 @@ def _basket_course_atoms(
             f"{base}.course.{position}.decision",
             f"{path}.decision",
             f"decision:{eligibility_polarity(kind)}",
-            _decision_variants(reg, kind, code),
+            _course_variants(reg, kind, course.status, code),
             {"code": code},
         )
     ]

@@ -1,29 +1,36 @@
 """Answers the backend gives by itself, before any model call.
 
-Two kinds of message must not depend on a language model:
+These must not depend on a language model:
 
 * a student who may be in distress: they get a fixed, kind reply with the national
   mental health hotline, even when the model is down;
 * "how many hours can I register?": the number comes from the load rule in the
-  bylaw and the GPA in the student's own record.
+  bylaw and the GPA in the student's own record;
+* "what is my GPA?": it is read from that record.
 """
 
 from __future__ import annotations
 
 import logging
 import re
-import unicodedata
 from collections.abc import Callable
+from dataclasses import dataclass
 from typing import Any, Literal
 
 from app.orchestration.contracts import AdvisorResponse
 from app.orchestration.facts import AdvisorGroundingAssessment
+from app.orchestration.fixed_replies import fixed_reply
+from app.orchestration.text_match import any_phrase, normalize, pick
 from app.orchestration.verdicts import (
+    RenderedCitation,
+    RenderedVerdict,
+    RenderedVerdictKind,
     ResponseLanguage,
     ar_courses,
     ar_credit_hours,
     detect_response_language,
 )
+from app.planning.domain.course import Regulation
 from app.planning.domain.semester import LoadBand, TermType
 
 logger = logging.getLogger(__name__)
@@ -35,26 +42,17 @@ Distress = Literal["CRISIS", "OTHER", "STRAIN"]
 SUPPORT_HOTLINE = "16328"
 AMBULANCE = "123"
 
-_DIACRITICS = re.compile("[\u064b-\u065f\u0670\u0640]")
-_COURSE_CODE = re.compile(r"\b[a-z]{3}(?:\d{3}|x\d{2})\b")
-
-
-def _norm(text: str) -> str:
-    text = _DIACRITICS.sub("", unicodedata.normalize("NFKC", text)).casefold()
-    text = re.sub("[أإآ]", "ا", text).replace("ى", "ي").replace("ة", "ه")
-    text = re.sub(r"[’‘`']", "", text)  # don't, dont and don’t read the same
-    return " ".join(re.sub(r"[^\w\s]", " ", text).split())
-
-
-def _any(*patterns: str) -> re.Pattern[str]:
-    return re.compile("|".join(rf"(?<!\w)(?:{p})(?!\w)" for p in patterns))
+# "cse221", "cse 221" and "asux11"; not "the 144 hours".
+_COURSE_CODE = re.compile(
+    r"\b[a-z]{3}(?:\d{3}|x\d{2})\b|\b(?!the|for|are|has|and|all|get|gpa|max|any|out)[a-z]{3} \d{3}\b"
+)
 
 
 _NO_WANT_AR = r"(?:مش|مو|ما) (?:عايز|عايزه|عاوز|عاوزه|حابب|حابه)"
 _WANT_AR = r"(?:عايز|عايزه|عاوز|عاوزه|نفسي|ياريت|يا ريت|بتمني|اتمني)"
 _THINK_AR = r"(?:بفكر|هفكر|فكرت|افكر|بفكر في اني|ناوي|ناويه|هحاول|حاولت)"
 
-_CRISIS = _any(
+_CRISIS = any_phrase(
     r"kill(?:ing)? my ?self",
     r"(?:commit|committing|think about|thinking about|thinking of|consider|considering|attempt|attempted) suicide",
     r"(?:i am|im|i feel|feeling|been) suicidal",
@@ -90,13 +88,13 @@ _CRISIS = _any(
 )
 # Someone the student is worried about.
 _WHO = r"(?:friend|roommate|colleague|classmate|brother|sister|cousin|girlfriend|boyfriend|someone|he|she|they)"
-_OTHER_PERSON = _any(
+_OTHER_PERSON = any_phrase(
     rf"{_WHO} (?:\w+ ){{0,4}}(?:suicidal|suicide|(?:kill|hurt|harm|cut)(?:ing|ting)? (?:him|her|them)sel(?:f|ves)|(?:wants?|wanna) (?:to )?die)",
     r"(?:عايزه?|عاوزه?|بيفكر|بتفكر|هيحاول|هتحاول|حاول|حاولت) (?:انه |انها )?(?:ي|ت)(?:نتحر|موت نفسه|موت نفسها|اذي نفسه|اذي نفسها)",
     r"(?:بيفكر|بتفكر) (?:ف |في )?ال?انتحار",
 )
 # A question such as "is taking 21 hours suicide?" is a figure of speech.
-_STRAIN = _any(
+_STRAIN = any_phrase(
     r"(?:i am|im|i feel|feeling|been) (?:so |very |really |completely |too )*(?:depressed|hopeless|worthless|broken|empty inside)",
     r"(?:cant|cannot|can not) (?:go on|take it|do this|cope)(?: any ?more| any longer)",
     r"(?:cant|cannot|can not) go on(?! (?:the|a|an|my|any|to|with) )",
@@ -118,7 +116,7 @@ def detect_distress(message: str) -> Distress | None:
     """``CRISIS`` for words about dying or self-harm, ``STRAIN`` for heavy distress,
     ``OTHER`` when the student is worried about someone else."""
 
-    text = _norm(message)
+    text = normalize(message)
     if _CRISIS.search(text):
         return "CRISIS"
     if _OTHER_PERSON.search(text):
@@ -129,23 +127,13 @@ def detect_distress(message: str) -> Distress | None:
 
 
 def names_course_code(message: str) -> bool:
-    return bool(_COURSE_CODE.search(_norm(message)))
-
-
-def _pick(language: ResponseLanguage, en: str, ar: str, eg: str) -> str:
-    if language is ResponseLanguage.EGYPTIAN_ARABIC:
-        return eg
-    if language is ResponseLanguage.ARABIC:
-        return ar
-    if language is ResponseLanguage.MIXED:
-        return f"{en}\n{eg}"
-    return en
+    return bool(_COURSE_CODE.search(normalize(message)))
 
 
 def support_text(level: Distress, message: str) -> str:
     language = detect_response_language(message)
     if level == "CRISIS":
-        return _pick(
+        return pick(
             language,
             "I'm really sorry you're feeling this much pain. Thank you for saying it. You matter far more than any course or grade.\n"
             f"Please talk to someone right now: the mental health hotline {SUPPORT_HOTLINE} answers day and night. "
@@ -164,7 +152,7 @@ def support_text(level: Distress, message: str) -> str:
             "أنا مساعد أكاديمي ومش هقدر أقدم الدعم اللي بني آدم يقدر يقدمه. ولو فهمتك غلط، قولّي تقصد إيه.",
         )
     if level == "OTHER":
-        return _pick(
+        return pick(
             language,
             "Thank you for looking out for them. Take it seriously, and don't carry it alone.\n"
             f"The mental health hotline {SUPPORT_HOTLINE} answers day and night, for them and for you, and can tell you what to do. "
@@ -179,7 +167,7 @@ def support_text(level: Distress, message: str) -> str:
             f"ولو هو في خطر دلوقتي، خليك معاه لو ده آمن واتصل بالإسعاف {AMBULANCE}.\n"
             "اسمعه من غير لوم، وقول لحد من أهله هو بيثق فيه.",
         )
-    return _pick(
+    return pick(
         language,
         "I'm sorry things feel this heavy. Many students go through this, and it doesn't mean you have failed.\n"
         f"Talking to someone helps: the mental health hotline {SUPPORT_HOTLINE} answers day and night, and a friend or someone in your family you trust can be there too.\n"
@@ -194,60 +182,104 @@ def support_text(level: Distress, message: str) -> str:
 
 
 # ------------------------------------------------------------ hour limit
-_HOURS = _any(
+HourLimitIntent = Literal["ONLY", "PART"]
+
+_HOURS = any_phrase(
     r"how many (?:credit |credits? |more )?(?:hours|credits)",
-    r"(?:max|maximum|most|limit)(?: \w+){0,4} (?:hours|credits|load)",
+    r"how many (?:courses|subjects|classes)",
+    r"(?:max|maximum|most|limit)(?: \w+){0,4} (?:hours|credits|load|courses|subjects)",
     r"(?:credit )?(?:hours?|credit|load) limit",
-    r"(?:الاقصي|اقصي)(?: \w+){0,3} (?:لل|ال)?ساعات",
-    r"كام ساعه|عدد (?:ال)?ساعات|كام ساعات",
-    r"(?:kam|cam) (?:sa3a|saa|credit)",
+    r"\d+ (?:credit )?(?:hours|credits)|\d+ ساع(?:ه|ات)",
+    r"(?:الاقصي|اقصي)(?: \w+){0,3} (?:لل|ال)?(?:ساعات|حمل|مواد|عبء)",
+    r"كام ساعه|عدد (?:ال)?(?:ساعات|مواد|مقررات)|كام ساعات",
+    r"كام (?:ماده|مواد|مقرر|كورس)",
+    r"(?:kam|cam) (?:sa3a|saa|credit|mada|madda|course)",
 )
-_REGISTER = _any(
+_REGISTER = any_phrase(
     r"(?:can|could|may|allowed to|able to) (?:i |to )?(?:register|take|enroll?|get|do|have)(?: in| for)?",
     r"allowed|permitted|limit|(?:max|maximum)",
     r"(?:اقدر|يحق لي|مسموح|مسموحلي|ينفع|ممكن|يمكنني|استطيع|الحد الاقصي|اقصي)",
     r"(?:a2dar|ayenfa3|yenfa3|momken|a5er)",
 )
-_OTHER_HOURS = _any(
+_OTHER_HOURS = any_phrase(
     r"left|remaining|remain|finish|graduate|graduation|completed|passed|so far|training|already",
-    r"(?:فاضل|باقي|متبقي|اتخرج|تخرج|خلصت|تدريب|عديت)\w*",
+    r"failed?|electives?",
+    r"(?:فاضل|باقي|متبقي|اتخرج|تخرج|خلصت|تدريب|عديت|نجحت|سقطت)\w*",
     r"fadel\w*|at5arag|kh?alast",
 )
 
 
 # The student's own case. "What is the maximum load?" is about the rule, and the
 # bylaw search answers it with its source.
-_ABOUT_ME = _any(
+_ABOUT_ME = any_phrase(
     r"i|me|my",
     r"(?:اقدر|يحق لي|مسموح لي|مسموحلي|يمكنني|استطيع|ليا|عندي)",
     r"(?:اخد|اخذ|اسجل)\w*",
     r"(?:a2dar|asagel|a5od|akhod)",
 )
+# The search answered the summer question with the limit of a main term, so this one
+# always comes from the rule.
+_SUMMER = any_phrase(r"summer", r"(?:ال|لل)?(?:صيف|صيفي|صيفيه)", r"(?:el ?)?(?:seif|sayf|saif)")
 # Another GPA than the one in the record.
-_WHAT_IF = _any(r"if|suppose|gpa (?:of |is |was )?\d.*|student with|لو|اذا|law")
+_WHAT_IF = any_phrase(r"if|suppose|gpa (?:of |is |was )?\d.*|student with|لو|اذا|law")
+# Another subject next to the hours: the rest of the question still needs an answer.
+_OTHER_TOPIC = any_phrase(
+    r"progress|prerequisites?|eligible|left|remaining|graduat\w*|withdraw\w*|drop|retake|repeat|improve",
+    r"training|standing|warning|probation|fees|attendance|absence|project|electives?|plan|gpa|transfer",
+    r"(?:ال)?(?:تقدم|متطلب\w*|شروط|انسحاب|حذف|اعاده|تحسين|تدريب|انذار|مشروع|اختياري\w*|خطه|غياب|حضور|مصاريف)",
+    r"تقدمي|خطتي|معدلي|(?:فاضل|باقي|متبقي|اتخرج)\w*|التخرج",
+)
+_CLAUSES = re.compile(
+    r"[?؟!،,;؛\n]+|\.(?:\s|$)|\b(?:and|also|then|plus)\b"
+    r"|(?<!\w)و\s?(?=(?:كام|عدد|اقدر|أقدر|ايه|إيه|ينفع|هل|ممكن|فاضل|اقصى|أقصى|الحد|كمان|عايز|قد)(?!\w))"
+)
+
+
+def _is_hour_question(clause: str) -> bool:
+    text = normalize(clause)
+    return bool(
+        _HOURS.search(text)
+        and _REGISTER.search(text)
+        and (_ABOUT_ME.search(text) or _SUMMER.search(text))
+        and not _OTHER_HOURS.search(text)
+        and not names_course_code(clause)
+    )
+
+
+def hour_limit_intent(message: str) -> HourLimitIntent | None:
+    """``ONLY`` when the whole message asks how many hours this student may register,
+    ``PART`` when it also asks something else, ``None`` when it does not ask at all."""
+
+    if _WHAT_IF.search(normalize(message)):
+        return None
+    clauses = [c for c in _CLAUSES.split(message) if c and c.strip()]
+    others = [c for c in clauses if not _is_hour_question(c)]
+    if len(others) == len(clauses):
+        return None
+    if any(names_course_code(c) or _OTHER_TOPIC.search(normalize(c)) for c in others):
+        return "PART"
+    return "ONLY"
 
 
 def asks_hour_limit(message: str) -> bool:
     """True when the whole question is how many hours this student may register."""
 
-    text = _norm(message)
-    return bool(
-        _HOURS.search(text)
-        and _REGISTER.search(text)
-        and _ABOUT_ME.search(text)
-        and not _WHAT_IF.search(text)
-        and not _OTHER_HOURS.search(text)
-        and not names_course_code(message)
-    )
+    return hour_limit_intent(message) == "ONLY"
 
 
 def _number(value: int | float) -> str:
     return f"{value:g}"
 
 
-def _hour_limit_text(
-    language: ResponseLanguage, gpa: float, main: LoadBand, summer: LoadBand | None
-) -> str:
+def _hour_limit_lines(
+    language: ResponseLanguage,
+    gpa: float,
+    main: LoadBand,
+    summer: LoadBand | None,
+    *,
+    summer_first: bool,
+    borrowed: bool,
+) -> list[str]:
     def en(band: LoadBand) -> str:
         return f"{_number(band.max_credit_hours)} credit hours or {band.max_course_count} courses"
 
@@ -256,22 +288,52 @@ def _hour_limit_text(
         return f"{hours} أو {ar_courses(band.max_course_count, egyptian=egyptian)}"
 
     g = _number(gpa)
-    return _pick(
+    lines: list[str] = []
+    if summer is not None and summer_first:
+        lines.append(pick(
+            language,
+            f"With your cumulative GPA of {g}, you can register up to {en(summer)} in the summer term, whichever gives you more.",
+            f"بمعدلك التراكمي {g}، يمكنك تسجيل {ar(summer, False)} كحد أقصى في الفصل الصيفي، أيهما أكبر.",
+            f"بالـ GPA بتاعك ({g})، أقصى حاجة تقدر تسجلها في الترم الصيفي {ar(summer, True)}، أيهما أكبر.",
+        ))
+        lines.append(pick(
+            language,
+            f"In a main term (Fall or Spring) the limit is {en(main)}.",
+            f"وفي الفصل الأساسي (الخريف أو الربيع) الحد الأقصى {ar(main, False)}.",
+            f"وفي الترم الأساسي (الخريف أو الربيع) الحد {ar(main, True)}.",
+        ))
+    else:
+        lines.append(pick(
+            language,
+            f"With your cumulative GPA of {g}, you can register up to {en(main)} in a main term (Fall or Spring), whichever gives you more.",
+            f"بمعدلك التراكمي {g}، يمكنك تسجيل {ar(main, False)} كحد أقصى في الفصل الأساسي (الخريف أو الربيع)، أيهما أكبر.",
+            f"بالـ GPA بتاعك ({g})، أقصى حاجة تقدر تسجلها في الترم الأساسي (الخريف أو الربيع) {ar(main, True)}، أيهما أكبر.",
+        ))
+        if summer is not None:
+            lines.append(pick(
+                language,
+                f"In the summer term the limit is {en(summer)}.",
+                f"وفي الفصل الصيفي الحد الأقصى {ar(summer, False)}.",
+                f"وفي الترم الصيفي الحد {ar(summer, True)}.",
+            ))
+    if borrowed:
+        lines.append(pick(
+            language,
+            "These limits come from the 2023 bylaw. You follow the 2018 bylaw, and we have no 2018 source for them, so confirm the number with your advisor.",
+            "هذه الحدود مأخوذة من لائحة 2023. أنت على لائحة 2018، ولا يوجد لدينا مصدر من لائحة 2018 لها، لذلك تأكد من الرقم مع مرشدك.",
+            "الحدود دي من لائحة 2023. إنت على لائحة 2018، ومعندناش مصدر ليها من لائحة 2018، فاتأكد من الرقم مع مرشدك.",
+        ))
+    lines.append(pick(
         language,
-        f"With your cumulative GPA of {g}, you can register up to {en(main)} in a main term (Fall or Spring), whichever gives you more."
-        + (f"\nIn the summer term the limit is {en(summer)}." if summer else "")
-        + "\nYour advisor still has to approve your registration.",
-        f"بمعدلك التراكمي {g}، يمكنك تسجيل {ar(main, False)} كحد أقصى في الفصل الأساسي (الخريف أو الربيع)، أيهما أكبر."
-        + (f"\nوفي الفصل الصيفي الحد الأقصى {ar(summer, False)}." if summer else "")
-        + "\nويبقى التسجيل بحاجة إلى موافقة مرشدك الأكاديمي.",
-        f"بالـ GPA بتاعك ({g})، أقصى حاجة تقدر تسجلها في الترم الأساسي (الخريف أو الربيع) {ar(main, True)}، أيهما أكبر."
-        + (f"\nوفي الترم الصيفي الحد {ar(summer, True)}." if summer else "")
-        + "\nوالتسجيل لازم مرشدك الأكاديمي يوافق عليه.",
-    )
+        "Your advisor still has to approve your registration.",
+        "ويبقى التسجيل بحاجة إلى موافقة مرشدك الأكاديمي.",
+        "والتسجيل لازم مرشدك الأكاديمي يوافق عليه.",
+    ))
+    return lines
 
 
 def _hour_limit_unknown(language: ResponseLanguage) -> str:
-    return _pick(
+    return pick(
         language,
         "The limit depends on your cumulative GPA, and I don't have the GPA or the approved rule I need in your record, so I won't guess a number. Please ask your academic advisor.",
         "يعتمد الحد الأقصى على معدلك التراكمي (GPA)، ولا أجد في سجلك المعدل أو القاعدة المعتمدة التي أحتاجها، لذلك لن أخمن رقمًا. اسأل مرشدك الأكاديمي.",
@@ -279,12 +341,58 @@ def _hour_limit_unknown(language: ResponseLanguage) -> str:
     )
 
 
-def _reply(text: str, *, review: bool = False) -> AdvisorResponse:
+# --------------------------------------------------------------- my GPA
+_MY_GPA = any_phrase(
+    r"(?:what is|whats|show me|tell me)? ?my (?:current |cumulative |latest )?c?gpa",
+    r"معدلي(?: التراكمي)?|(?:ال ?)?(?:gpa|جي بي اي) (?:بتاعي|بتاعتي)",
+)
+_MAX_GPA_WORDS = 7
+
+
+def _asks_my_gpa(message: str) -> bool:
+    text = normalize(message)
+    return bool(
+        _MY_GPA.search(text)
+        and len(text.split()) <= _MAX_GPA_WORDS
+        and not _WHAT_IF.search(text)
+        and not re.search(
+            r"(?<!\w)(?:raise|improve|increase|affect|calculated?|need|enough|with|ارفع|احسن|ازاي|يتحسب|هيتاثر|محتاج|ينفع)(?!\w)",
+            text,
+        )
+        and not names_course_code(message)
+    )
+
+
+def _gpa_text(language: ResponseLanguage, gpa: float | None) -> str:
+    if gpa is None:
+        return pick(
+            language,
+            "I can't see a cumulative GPA in your record. Import your SIS page again from the Record page, or check it on the SIS.",
+            "لا أجد معدلًا تراكميًا في سجلك. أعد استيراد صفحة SIS من صفحة السجل، أو راجعه على نظام SIS.",
+            "مش لاقي GPA تراكمي في سجلك. اعمل import لصفحة الـ SIS تاني من صفحة السجل، أو شوفه على الـ SIS.",
+        )
+    g = _number(gpa)
+    return pick(
+        language,
+        f"Your cumulative GPA is {g}, from the SIS page you last imported. If a newer term is out, import the page again.",
+        f"معدلك التراكمي {g}، من آخر صفحة SIS استوردتها. إذا ظهرت نتيجة فصل أحدث فأعد الاستيراد.",
+        f"الـ GPA التراكمي بتاعك {g}، من آخر صفحة SIS عملتلها import. لو ظهرت نتيجة ترم أحدث، اعمل import تاني.",
+    )
+
+
+def _reply(
+    text: str,
+    *,
+    review: bool = False,
+    verdict: RenderedVerdict | None = None,
+    status: Literal["GROUNDED", "NO_TRUSTED_FACTS"] = "GROUNDED",
+) -> AdvisorResponse:
     # The text is fixed backend wording, never model prose.
     return AdvisorResponse(
         text=text,
         requires_human_review=review,
-        grounding=AdvisorGroundingAssessment(status="GROUNDED"),
+        rendered_verdicts=[verdict] if verdict else [],
+        grounding=AdvisorGroundingAssessment(status=status),
     )
 
 
@@ -292,43 +400,89 @@ def support_response(level: Distress, message: str) -> AdvisorResponse:
     return _reply(support_text(level, message))
 
 
-def build_hour_limit_provider(
-    *, student_repository: Any, load_policy: Any
-) -> Callable[[str, str], AdvisorResponse | None]:
-    """``(student_id, message) -> answer`` for the hour-limit question, else None."""
+@dataclass(frozen=True, slots=True)
+class DirectAnswer:
+    response: AdvisorResponse
+    # False when the message also asks something the normal flow must answer.
+    complete: bool = True
 
-    def provide(student_id: str, message: str) -> AdvisorResponse | None:
-        if not asks_hour_limit(message):
-            return None
+
+def build_direct_answer_provider(
+    *, student_repository: Any, load_policy: Any
+) -> Callable[[str, str], DirectAnswer | None]:
+    """``(student_id, message) -> answer`` from the student's record, the load rule
+    or the fixed replies."""
+
+    def provide(student_id: str, message: str) -> DirectAnswer | None:
+        intent = hour_limit_intent(message)
+        if intent is None and not _asks_my_gpa(message):
+            text = fixed_reply(message)
+            return None if text is None else DirectAnswer(_reply(text, status="NO_TRUSTED_FACTS"))
         language = detect_response_language(message)
         try:
             state = student_repository.get_student_state(student_id)
             if state is None:
                 return None
+            if intent is None:
+                return DirectAnswer(_reply(_gpa_text(language, state.gpa)))
             bands: dict[TermType, LoadBand | None] = {}
+            sources: dict[str, Any] = {}
             for term in (TermType.MAIN, TermType.SUMMER):
                 resolution = load_policy.resolve(
                     regulation=state.regulation, program=state.program, term_type=term
                 )
                 usable = resolution.available and state.gpa is not None
                 bands[term] = resolution.policy.band_for(term, state.gpa) if usable else None
+                sources.update({c.rule_id: c for c in resolution.citations})
         except Exception:
-            logger.warning("hour limit lookup unavailable", exc_info=True)
+            logger.warning("direct answer lookup unavailable", exc_info=True)
             return None
-        main = bands[TermType.MAIN]
+        complete = intent == "ONLY"
+        main, summer = bands[TermType.MAIN], bands[TermType.SUMMER]
         if main is None:
-            return _reply(_hour_limit_unknown(language), review=True)
-        return _reply(_hour_limit_text(language, state.gpa, main, bands[TermType.SUMMER]))
+            return DirectAnswer(_reply(_hour_limit_unknown(language), review=True), complete)
+        used = [sources[b.band_id] for b in (main, summer) if b is not None and b.band_id in sources]
+        lines = _hour_limit_lines(
+            language, state.gpa, main, summer,
+            summer_first=bool(_SUMMER.search(normalize(message))),
+            borrowed=state.regulation is Regulation.R18
+            and any("2023" in (c.source_id or "") for c in used),
+        )
+        verdict = RenderedVerdict(
+            call_id="hour-limit",
+            source_tool="get_hour_limit",
+            kind=RenderedVerdictKind.HOUR_LIMIT,
+            headline=lines[0],
+            details=lines[1:],
+            source_basis="PLANNING",
+            source_label="Credit load rule",
+            authoritative=False,
+            requires_human_review=False,
+            citations=[
+                RenderedCitation(
+                    source_id=c.source_id,
+                    page=c.source_page,
+                    rule_id=c.rule_id,
+                    approval_status=c.approval_status.value if c.approval_status else None,
+                    verification_status=c.verification_status.value if c.verification_status else None,
+                )
+                for c in used
+                if c.source_id
+            ],
+        )
+        return DirectAnswer(_reply("\n".join(lines), verdict=verdict), complete)
 
     return provide
 
 
 __all__ = [
     "AMBULANCE",
+    "DirectAnswer",
     "SUPPORT_HOTLINE",
     "asks_hour_limit",
-    "build_hour_limit_provider",
+    "build_direct_answer_provider",
     "detect_distress",
+    "hour_limit_intent",
     "names_course_code",
     "support_response",
     "support_text",

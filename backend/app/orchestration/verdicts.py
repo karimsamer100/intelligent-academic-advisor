@@ -70,6 +70,7 @@ class RenderedVerdictKind(StrEnum):
     UNAVAILABLE = "UNAVAILABLE"
     BASKET_VALID = "BASKET_VALID"
     BASKET_INVALID = "BASKET_INVALID"
+    HOUR_LIMIT = "HOUR_LIMIT"
 
 
 class RenderedCitation(BaseModel):
@@ -102,6 +103,8 @@ class RenderedVerdict(BaseModel):
         "degree_audit",
         "search_official_documents",
         "check_semester_basket",
+        # Answered by the backend itself, not by a tool the model called.
+        "get_hour_limit",
     ]
     kind: RenderedVerdictKind
     course_code: str | None = Field(default=None, min_length=1)
@@ -171,6 +174,16 @@ class RenderedAdvisorResponse:
 _ARABIC_RE = re.compile(r"[\u0600-\u06ff]")
 _LATIN_RE = re.compile(r"[A-Za-z]")
 _COURSE_CODE_RE = re.compile(r"\b[A-Z]{2,6}\s?\d{3}\b", re.IGNORECASE)
+# "CSE99" and "ASUx11" are attempts at a code, not English words.
+_CODE_LIKE_RE = re.compile(r"\b[A-Z]{2,6}(?:\d{1,4}|x\d{2})\b", re.IGNORECASE)
+_SAY = r"(?:explain|say|answer|reply|respond|write|tell|translate|speak)"
+_SAY_AR = r"(?:قول|قل|اشرح|رد|اكتب|ترجم|كلم|جاوب|وضح)"
+_ASKS_ENGLISH_RE = re.compile(
+    rf"\b{_SAY}\b.{{0,60}}\bin english\b|{_SAY_AR}.{{0,40}}بال(?:ا|إ)نجل?يزي", re.IGNORECASE
+)
+_ASKS_ARABIC_RE = re.compile(
+    rf"\b{_SAY}\b.{{0,60}}\bin arabic\b|{_SAY_AR}.{{0,40}}بال?عربي", re.IGNORECASE
+)
 # Arabic letters only (excludes Arabic punctuation such as "\u061f" and "\u060c").
 _ARABIC_WORD_RE = re.compile(r"[\u0621-\u064a\u066e-\u06d3\u06fa-\u06ff]+")
 _LATIN_WORD_RE = re.compile(r"[A-Za-z]+")
@@ -587,7 +600,13 @@ def detect_response_language(question: str) -> ResponseLanguage:
 
     if not isinstance(question, str) or not question.strip():
         raise ValueError("question must be a non-empty string")
-    language_signal = _COURSE_CODE_RE.sub(" ", question)
+    # "Explain it in English" picks the language; "in English and Arabic" asks for both.
+    english, arabic = _ASKS_ENGLISH_RE.search(question), _ASKS_ARABIC_RE.search(question)
+    if english and not arabic and not re.search(r"\barabic\b|عربي", question, re.IGNORECASE):
+        return ResponseLanguage.ENGLISH
+    if arabic and not english and not re.search(r"\benglish\b|نجل?يزي", question, re.IGNORECASE):
+        return ResponseLanguage.EGYPTIAN_ARABIC
+    language_signal = _CODE_LIKE_RE.sub(" ", _COURSE_CODE_RE.sub(" ", question))
     language_signal = _IDENTIFIER_RE.sub(" ", language_signal)
     arabic_words = len(_ARABIC_WORD_RE.findall(language_signal))
     latin_words = len(_LATIN_WORD_RE.findall(language_signal))
@@ -776,9 +795,9 @@ def _render_eligibility(
         details.append(
             _localized(
                 language,
-                "The result records the course as currently registered.",
-                "النتيجة تسجل أن المقرر مسجل حاليًا.",
-                "النتيجة بتسجل إنك مسجل المقرر حاليًا.",
+                "There is no need to add it to the plan for next term unless you drop or fail it.",
+                "لا حاجة إلى إضافته لخطة الفصل القادم إلا إذا انسحبت منه أو رسبت فيه.",
+                "مش محتاج تضيفه لخطة الترم الجاي إلا لو انسحبت منه أو سقطت فيه.",
             )
         )
     elif fact.status == "BLOCKED_BY_UNVERIFIED_RULE":
@@ -801,7 +820,7 @@ def _render_eligibility(
         )
     # Cautions (rule still under review) follow the actual reasons for the result.
     for reason in sorted(fact.reasons, key=_reason_is_provisional_caution):
-        if reason == "ALREADY_COMPLETED" and fact.status == "ALREADY_COMPLETED":
+        if reason == fact.status and reason in _SETTLED_STATUSES:
             continue  # the headline already says it, in plain words
         details.append(_reason_or_caution_detail(reason, language))
     for warning in fact.warnings:
@@ -832,9 +851,7 @@ def _render_eligibility(
         academic_decision=fact.decision,
         academic_status=fact.status,
         headline=(
-            _completed_headline(course_label, language)
-            if fact.status == "ALREADY_COMPLETED"
-            else _eligibility_headline(kind, course_label, language)
+            _course_headline(kind, fact.status, course_label, language)
         ),
         details=_deduplicate(details),
         source_basis="PLANNING",
@@ -1092,7 +1109,9 @@ def _render_semester_basket(
         course_kind = _eligibility_kind_values(
             course.decision, course.status, course.eligible
         )
-        details.append(_eligibility_headline(course_kind, course.course_code, language))
+        details.append(
+            _course_headline(course_kind, course.status, course.course_code, language)
+        )
         for item in course.missing_requirements:
             details.append(
                 _requirement_detail(
@@ -1105,7 +1124,9 @@ def _render_semester_basket(
                     item, language, conditional=True, subject=course.course_code
                 )
             )
-        course_reasons.extend(course.reasons)
+        course_reasons.extend(
+            r for r in course.reasons if not (r == course.status and r in _SETTLED_STATUSES)
+        )
         if course.eligible is None:
             uncertainty.append(f"{course.course_code}_ELIGIBILITY_UNRESOLVED")
     for reason in sorted(dict.fromkeys(course_reasons), key=_reason_is_provisional_caution):
@@ -1745,16 +1766,23 @@ _UNSPECIFIED_COURSE_AR_MARKERS = (
 )
 
 
-def _question_refers_to_unspecified_course(question: str) -> bool:
+_UNSPECIFIED_COURSE_AR_RE = re.compile(
+    r"(?<![\u0621-\u064a])(?:[أاآ]خدها|[أا]سجلها|[أا]نزلها|[أا]ضيفها)(?![\u0621-\u064a])"
+)
+
+
+def refers_to_unspecified_course(question: str) -> bool:
     if _COURSE_CODE_RE.search(question):
         return False
     normalized = unicodedata.normalize("NFKC", question)
+    if _UNSPECIFIED_COURSE_AR_RE.search(normalized):
+        return True
     return bool(_UNSPECIFIED_COURSE_EN_RE.search(normalized)) or any(
         marker in normalized for marker in _UNSPECIFIED_COURSE_AR_MARKERS
     )
 
 
-def _unspecified_course_text(language: ResponseLanguage) -> str:
+def unspecified_course_text(language: ResponseLanguage) -> str:
     return _localized(
         language,
         "Which course do you mean? Please send its course code so I can check it. "
@@ -1763,6 +1791,32 @@ def _unspecified_course_text(language: ResponseLanguage) -> str:
         "لم يتم حساب أي نتيجة أكاديمية لهذا الطلب.",
         "تقصد أي مادة؟ ابعت كود المادة عشان أقدر أراجعها. "
         "مفيش نتيجة أكاديمية اتحسبت للطلب ده.",
+    )
+
+
+def named_course_codes(question: str) -> list[str]:
+    """Every course code the student typed, once each: ``CSE241``, ``ASUx11``."""
+
+    codes = re.findall(r"\b([A-Za-z]{3})\s?(\d{3}|[xX]\d{2})\b", question)
+    return list(dict.fromkeys(f"{a.upper()}{b.lower()}" for a, b in codes))
+
+
+def skipped_courses_text(codes: list[str], language: ResponseLanguage) -> str:
+    listed = ", ".join(codes)
+    return _localized(
+        language,
+        f"I did not check {listed} in this answer. Ask again with all the courses, or check them together on the Plan page.",
+        f"لم أراجع {listed} في هذه الإجابة. أعد السؤال بكل المقررات، أو راجعها معًا من صفحة الخطة.",
+        f"ماراجعتش {listed} في الإجابة دي. اسأل تاني بكل المواد، أو راجعهم مع بعض من صفحة الخطة.",
+    )
+
+
+def degree_progress_text(language: ResponseLanguage) -> str:
+    return _localized(
+        language,
+        "The Degree progress page shows every requirement with its courses and hours.",
+        "صفحة التقدّم في الدراسة تعرض كل متطلب بمقرراته وساعاته.",
+        "صفحة التقدّم في الدراسة بتوريك كل متطلب بمواده وساعاته.",
     )
 
 
@@ -1822,12 +1876,12 @@ def _render_text(
         not tool_errors
         and not failed_tool_names
         and not notice
-        and _question_refers_to_unspecified_course(question)
+        and refers_to_unspecified_course(question)
     ):
         # No tool ran and the student named no course: ask for the course
         # code deterministically instead of a failure-sounding fallback.
         # Model prose is still never displayed here.
-        return "\n".join(lines + [_unspecified_course_text(language)])
+        return "\n".join(lines + [unspecified_course_text(language)])
     elif (
         supplementary_explanation
         and not _question_seeks_academic_information(question)
@@ -1835,6 +1889,10 @@ def _render_text(
         and not notice
     ):
         lines.append(supplementary_explanation.text)
+    elif notice and not tool_errors and not failed_tool_names and _is_service_failure(notice):
+        # Nothing is wrong with the question, so do not ask the student to reword it.
+        lines.append(_service_down_text(language, slow="timed out" in notice.casefold()))
+        return "\n".join(lines)
     elif not tool_errors and not pressure:
         lines.append(
             _localized(
@@ -1875,6 +1933,27 @@ def _render_text(
     return "\n".join(line for line in lines if line.strip())
 
 
+def _is_service_failure(notice: str) -> bool:
+    text = notice.casefold()
+    return "advisor service" in text or "advisor could not safely" in text
+
+
+def _service_down_text(language: ResponseLanguage, *, slow: bool) -> str:
+    if slow:
+        return _localized(
+            language,
+            "The assistant took too long to answer. Nothing is wrong with your question: please try again.",
+            "استغرق المساعد وقتًا أطول من اللازم. لا توجد مشكلة في سؤالك: حاول مرة أخرى.",
+            "المساعد خد وقت أطول من اللازم. سؤالك مفيهوش مشكلة: جرّب تاني.",
+        )
+    return _localized(
+        language,
+        "The assistant can't answer right now. Nothing is wrong with your question: please try again in a minute.",
+        "لا يستطيع المساعد الإجابة الآن. لا توجد مشكلة في سؤالك: حاول مرة أخرى بعد دقيقة.",
+        "المساعد مش قادر يرد دلوقتي. سؤالك مفيهوش مشكلة: جرّب تاني بعد دقيقة.",
+    )
+
+
 def _eligibility_kind(fact: AdvisorEligibilityFacts) -> RenderedVerdictKind:
     return _eligibility_kind_values(fact.decision, fact.status, fact.eligible)
 
@@ -1911,6 +1990,35 @@ def _completed_headline(course_label: str | None, language: ResponseLanguage) ->
         f"سجلك يوضح أنك نجحت بالفعل في {label}.",
         f"سجلك بيقول إنك نجحت في {label} خلاص.",
     )
+
+
+def _registered_headline(course_label: str | None, language: ResponseLanguage) -> str:
+    label = course_label or _localized(
+        language, "this course", "هذا المقرر", "المقرر ده"
+    )
+    return _localized(
+        language,
+        f"You are already taking {label} this term.",
+        f"أنت مسجل بالفعل في {label} هذا الفصل.",
+        f"إنت واخد {label} الترم ده خلاص.",
+    )
+
+
+# "Not eligible" would be a strange way to say these.
+_SETTLED_STATUSES = frozenset({"ALREADY_COMPLETED", "CURRENTLY_REGISTERED"})
+
+
+def _course_headline(
+    kind: RenderedVerdictKind,
+    status: str,
+    course_label: str | None,
+    language: ResponseLanguage,
+) -> str:
+    if status == "ALREADY_COMPLETED":
+        return _completed_headline(course_label, language)
+    if status == "CURRENTLY_REGISTERED":
+        return _registered_headline(course_label, language)
+    return _eligibility_headline(kind, course_label, language)
 
 
 def _eligibility_headline(
@@ -2045,9 +2153,9 @@ def _prerequisite_details(
             details.append(
                 _localized(
                     language,
-                    f"Prerequisite expression: {_render_expression(expression, ResponseLanguage.ENGLISH)}.",
-                    f"تعبير المتطلبات السابقة: {_render_expression(expression, ResponseLanguage.ARABIC)}.",
-                    f"تعبير المتطلبات السابقة: {_render_expression(expression, ResponseLanguage.EGYPTIAN_ARABIC)}.",
+                    f"Prerequisites: {_render_expression(expression, ResponseLanguage.ENGLISH)}.",
+                    f"المتطلبات السابقة: {_render_expression(expression, ResponseLanguage.ARABIC)}.",
+                    f"المتطلبات السابقة: {_render_expression(expression, ResponseLanguage.EGYPTIAN_ARABIC)}.",
                 )
             )
     elif status == "COMPLETE":
@@ -2143,61 +2251,82 @@ def _corequisite_details(
 def _render_expression(
     expression: Any,
     language: ResponseLanguage = ResponseLanguage.ENGLISH,
+    *,
+    top: bool = True,
 ) -> str:
-    """Render a rule expression; operators and course codes stay identifiers."""
+    """A rule expression in words; course codes stay as they are."""
 
-    def fallback(english: str, arabic: str, egyptian: str) -> str:
+    def say(english: str, arabic: str, egyptian: str) -> str:
         if language is ResponseLanguage.EGYPTIAN_ARABIC:
             return egyptian
         if language is ResponseLanguage.ARABIC:
             return arabic
         return english
 
+    unclear = say(
+        "a requirement this page cannot show; check the bylaw",
+        "متطلب لا يمكن عرضه هنا؛ راجع اللائحة",
+        "متطلب مش ممكن يتعرض هنا؛ راجع اللايحة",
+    )
     if not isinstance(expression, dict):
-        return fallback(
-            "unsupported expression data",
-            "بيانات تعبير غير مدعومة",
-            "بيانات تعبير مش مدعومة",
-        )
-    expression_type = _string_value(expression.get("type")) or "UNSUPPORTED"
-    if expression_type in {"AND", "OR"}:
+        return unclear
+    kind = _string_value(expression.get("type")) or "UNSUPPORTED"
+    if kind in {"AND", "OR"}:
         children = expression.get("children")
         if not isinstance(children, list) or not children:
-            return expression_type + fallback(
-                " with no returned children",
-                " بدون عناصر مُرجعة",
-                " من غير عناصر راجعة",
-            )
-        return (
-            "("
-            + f" {expression_type} ".join(
-                _render_expression(child, language) for child in children
-            )
-            + ")"
+            return unclear
+        glue = say(" and ", " و", " و") if kind == "AND" else say(" or ", " أو ", " أو ")
+        text = glue.join(_render_expression(child, language, top=False) for child in children)
+        return text if top or len(children) == 1 else f"({text})"
+    if kind == "NOT":
+        return say("not ", "عدم ", "عدم ") + _render_expression(
+            expression.get("operand"), language, top=False
         )
-    if expression_type == "NOT":
-        return f"NOT ({_render_expression(expression.get('operand'), language)})"
-    if expression_type in {
-        "COURSE_PASSED",
-        "COURSE_COMPLETED",
-        "COURSE_CURRENTLY_REGISTERED",
-        "COURSE_CONCURRENT",
-    }:
-        code = _string_value(expression.get("course_code"))
-        missing = fallback(
-            "course identity unavailable", "هوية المقرر غير متاحة", "هوية المقرر مش متاحة"
-        )
-        return f"{expression_type}({code or missing})"
-    if expression_type in {
-        "MIN_EARNED_CREDITS",
-        "MAX_EARNED_CREDITS",
-        "MIN_GPA",
-        "MAX_GPA",
-    }:
-        value = expression.get("minimum", expression.get("maximum"))
-        missing = fallback("value unavailable", "القيمة غير متاحة", "القيمة مش متاحة")
-        return f"{expression_type}({value if value is not None else missing})"
-    return f"UNSUPPORTED({expression_type})"
+    code = _string_value(expression.get("course_code"))
+    if code:
+        words = {
+            "COURSE_PASSED": (f"passing {code}", f"اجتياز {code}", f"النجاح في {code}"),
+            "COURSE_COMPLETED": (f"completing {code}", f"إكمال {code}", f"تخليص {code}"),
+            "COURSE_CURRENTLY_REGISTERED": (
+                f"being registered in {code}",
+                f"التسجيل الحالي في {code}",
+                f"التسجيل الحالي في {code}",
+            ),
+            "COURSE_CONCURRENT": (
+                f"taking {code} at the same time",
+                f"دراسة {code} في الوقت نفسه",
+                f"دراسة {code} في نفس الوقت",
+            ),
+        }.get(kind)
+        return say(*words) if words else unclear
+    value = expression.get("minimum", expression.get("maximum"))
+    if _is_plain_number(value):
+        n = _plain_number(value)
+        words = {
+            "MIN_EARNED_CREDITS": (
+                f"at least {n} earned credit hours",
+                f"ما لا يقل عن {n} ساعة معتمدة مكتسبة",
+                f"على الأقل {n} ساعة معتمدة مكتسبة",
+            ),
+            "MAX_EARNED_CREDITS": (
+                f"at most {n} earned credit hours",
+                f"ما لا يزيد على {n} ساعة معتمدة مكتسبة",
+                f"على الأكتر {n} ساعة معتمدة مكتسبة",
+            ),
+            "MIN_GPA": (
+                f"a GPA of at least {n}",
+                f"معدل تراكمي لا يقل عن {n}",
+                f"معدل تراكمي على الأقل {n}",
+            ),
+            "MAX_GPA": (
+                f"a GPA of at most {n}",
+                f"معدل تراكمي لا يزيد على {n}",
+                f"معدل تراكمي على الأكتر {n}",
+            ),
+        }.get(kind)
+        if words:
+            return say(*words)
+    return unclear
 
 
 def _requirement_code_variants(
@@ -2466,6 +2595,13 @@ def _render_tool_error(
         "المقرر المطلوب",
         "المقرر المطلوب",
     )
+    if error.code == "COURSE_NOT_FOUND" and error.tool_name == "check_semester_basket":
+        return _localized(
+            language,
+            f"I couldn't check the plan because {course} is not in your program's data. Check the code, or ask again without it.",
+            f"لم أتمكن من مراجعة الخطة لأن {course} غير موجود في بيانات برنامجك. تأكد من الكود، أو أعد السؤال بدونه.",
+            f"مقدرتش أراجع الخطة عشان {course} مش موجود في بيانات برنامجك. اتأكد من الكود، أو اسأل تاني من غيره.",
+        )
     if error.code == "COURSE_NOT_FOUND":
         return _localized(
             language,

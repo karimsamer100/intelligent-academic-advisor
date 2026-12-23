@@ -44,7 +44,7 @@ from app.tools.factory import build_academic_tool_registry
 from app.tools.registry import ToolRegistry
 
 from app.orchestration.course_names import build_course_hint_provider
-from app.orchestration.direct_answers import build_hour_limit_provider
+from app.orchestration.direct_answers import build_direct_answer_provider
 from app.orchestration.composer import ResponseCompositionPolicy
 from app.orchestration.doc_summary import RagSummaryPolicy
 from app.orchestration.orchestrator import (
@@ -208,7 +208,7 @@ def build_advisor_application(
             student_repository=student_repository, academic_data=academic_data
         ),
         direct_answer_provider=(
-            build_hour_limit_provider(
+            build_direct_answer_provider(
                 student_repository=student_repository, load_policy=load_policy
             )
             if load_policy is not None

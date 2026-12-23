@@ -34,6 +34,16 @@ from app.sis_import.parser import WITHDRAWN_GRADE, term_sort_key
 from app.sis_import.store import ImportedRecordStore
 
 
+def _purpose(earlier: list[dict[str, Any]]) -> AttemptPurpose:
+    """Taking a course again after passing it is an improvement, not a repeat."""
+
+    if not earlier:
+        return AttemptPurpose.INITIAL
+    if any(past["grade"] not in {"F", WITHDRAWN_GRADE} for past in earlier):
+        return AttemptPurpose.IMPROVEMENT
+    return AttemptPurpose.REPEAT
+
+
 def build_student_state(student_id: str, record: dict[str, Any]) -> StudentState:
     regulation = Regulation(record["regulation"])
     program = Program(record["program"])
@@ -67,7 +77,7 @@ def build_student_state(student_id: str, record: dict[str, Any]) -> StudentState
                         if withdrawn
                         else AttemptOutcome.FAILED if failed else AttemptOutcome.PASSED
                     ),
-                    purpose=AttemptPurpose.INITIAL if number == 1 else AttemptPurpose.REPEAT,
+                    purpose=_purpose(earlier[: number - 1]),
                     source="sis_paste",
                 )
             )
@@ -89,7 +99,7 @@ def build_student_state(student_id: str, record: dict[str, Any]) -> StudentState
                 withdrawn=False,
                 repeated=bool(earlier),
                 outcome=AttemptOutcome.PASSED,
-                purpose=AttemptPurpose.REPEAT if earlier else AttemptPurpose.INITIAL,
+                purpose=_purpose(earlier),
                 source="sis_paste",
             )
         )

@@ -160,7 +160,7 @@ def test_arabic_course_information_localizes_labels_and_keeps_identifiers(questi
             assert leaked not in text
         assert COURSE_TITLE in text  # formal title is an identifier
         if prerequisite_status == "COMPLETE":
-            assert "COURSE_PASSED(CSE141)" in text  # rule expression is preserved
+            assert "CSE141" in text and "COURSE_PASSED" not in text  # written in words
 
 
 @pytest.mark.parametrize("question", [EGYPTIAN_QUESTION, ARABIC_QUESTION])

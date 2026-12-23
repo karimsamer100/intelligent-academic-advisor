@@ -52,6 +52,7 @@ from app.orchestration.contracts import (
     RagSummaryMetadata,
 )
 from app.orchestration.direct_answers import (
+    DirectAnswer,
     detect_distress,
     names_course_code,
     support_response,
@@ -72,8 +73,13 @@ from app.orchestration.prompts import ADVISOR_SYSTEM_PROMPT
 from app.orchestration.verdicts import (
     ResponseLanguage,
     ToolErrorContext,
+    degree_progress_text,
     detect_response_language,
+    named_course_codes,
+    refers_to_unspecified_course,
     render_advisor_response,
+    skipped_courses_text,
+    unspecified_course_text,
 )
 from app.services.llm_service import LLMService
 from app.tools.context import ToolExecutionContext
@@ -306,7 +312,7 @@ class AdvisorOrchestrator:
         composition_policy: ResponseCompositionPolicy | None = None,
         rag_summary_policy: RagSummaryPolicy | None = None,
         course_hint_provider: Callable[[str, str], str | None] | None = None,
-        direct_answer_provider: Callable[[str, str], AdvisorResponse | None] | None = None,
+        direct_answer_provider: Callable[[str, str], DirectAnswer | None] | None = None,
     ) -> None:
         if not isinstance(llm_service, LLMService):
             raise TypeError("llm_service must be an LLMService")
@@ -365,23 +371,69 @@ class AdvisorOrchestrator:
         return answer.model_copy(update={"text": f"{support.text}\n\n{answer.text}"})
 
     def _answer(self, request: AdvisorRequest) -> AdvisorResponse:
-        """Return a direct answer or a bounded sequence of grounded rounds."""
+        """What the backend can say by itself, the tools' answer, or both."""
 
-        if self._direct_answer_provider is not None:
-            direct = self._direct_answer_provider(request.student_id, request.user_message)
-            if direct is not None:
-                return direct
+        direct = (
+            self._direct_answer_provider(request.student_id, request.user_message)
+            if self._direct_answer_provider is not None
+            else None
+        )
+        if direct is not None and direct.complete:
+            return direct.response
+        # Course names -> catalog codes, so "graduation project" reaches the tools.
+        hint = None
+        if self._course_hint_provider is not None:
+            hint = self._course_hint_provider(request.student_id, request.user_message)
+            if direct is None and self.needs_course_name(request, hint):
+                language = detect_response_language(request.user_message)
+                return AdvisorResponse(
+                    text=unspecified_course_text(language),
+                    grounding=AdvisorGroundingAssessment(status="NO_TRUSTED_FACTS"),
+                )
+        answer = self._ask_tools(request, hint)
+        if answer.provider_failure:
+            return answer
+        answer = _with_answer_notes(request.user_message, answer)
+        if direct is None:
+            return answer
+        return answer.model_copy(
+            update={
+                "text": f"{answer.text}\n\n{direct.response.text}",
+                "rendered_verdicts": [
+                    *answer.rendered_verdicts, *direct.response.rendered_verdicts
+                ],
+                "requires_human_review": (
+                    answer.requires_human_review or direct.response.requires_human_review
+                ),
+                "grounding": (
+                    direct.response.grounding
+                    if answer.grounding.status == "NO_TRUSTED_FACTS"
+                    else answer.grounding
+                ),
+            }
+        )
+
+    @staticmethod
+    def needs_course_name(request: AdvisorRequest, hint: str | None) -> bool:
+        """ "Can I take it?" as the first message: the model must not pick a course."""
+
+        return (
+            not request.history
+            and hint is None
+            and len(request.user_message.split()) <= _MAX_UNNAMED_COURSE_WORDS
+            and refers_to_unspecified_course(request.user_message)
+        )
+
+    def _ask_tools(self, request: AdvisorRequest, hint: str | None) -> AdvisorResponse:
+        """Run a bounded sequence of grounded tool rounds."""
 
         deadline = self._turn_deadline()
         # [SYSTEM prompt] + history + [USER current_message].  History is never
         # sent as SYSTEM; assistant history entries are backend-written notes.
         # With no history this is exactly the original single-turn payload.
         system_prompt = self._system_prompt
-        if self._course_hint_provider is not None:
-            # Course names -> catalog codes, so "graduation project" reaches the tools.
-            hint = self._course_hint_provider(request.student_id, request.user_message)
-            if hint:
-                system_prompt = f"{system_prompt}\n\n{hint}"
+        if hint:
+            system_prompt = f"{system_prompt}\n\n{hint}"
         messages = [LLMMessage(role=MessageRole.SYSTEM, content=system_prompt)]
         for turn in request.history:
             messages.append(LLMMessage(role=MessageRole.USER, content=turn.user_message))
@@ -614,6 +666,10 @@ class AdvisorOrchestrator:
                     status = "failed"
                     code, message = _safe_tool_error(exc, tool_name=call.name)
                     tool_result = {"error": {"code": code, "message": message}}
+                    if isinstance(exc, ToolCourseNotFoundError):
+                        tool_result["error"]["course_codes"] = [
+                            c for c in map(_safe_course_code, exc.course_codes) if c
+                        ]
                     tool_message_content = _serialize_tool_result(tool_result)
                 except Exception:
                     logger.exception(
@@ -1417,6 +1473,28 @@ class AdvisorOrchestrator:
         ).model_copy(update={"provider_failure": True})
 
 
+# "Can I take it?" is short; a longer message usually says which course it means.
+_MAX_UNNAMED_COURSE_WORDS = 8
+
+
+def _with_answer_notes(question: str, answer: AdvisorResponse) -> AdvisorResponse:
+    """Say what the answer leaves out: a course it skipped, or where the full list is."""
+
+    language = detect_response_language(question)
+    executed = [e for e in answer.tool_executions if e.status == "executed"]
+    notes: list[str] = []
+    if any(e.tool_name == "check_semester_basket" for e in executed):
+        checked = _canonical_json([[e.arguments, e.result] for e in executed]).casefold()
+        skipped = [c for c in named_course_codes(question) if c.casefold() not in checked]
+        if skipped:
+            notes.append(skipped_courses_text(skipped, language))
+    if any(e.tool_name == "degree_audit" for e in executed):
+        notes.append(degree_progress_text(language))
+    if not notes:
+        return answer
+    return answer.model_copy(update={"text": "\n".join([answer.text, *notes])})
+
+
 # Neutral text used where no model prose exists (F3 two-call path); it is never
 # displayed because verdicts exist whenever composition is eligible.
 _NO_PROSE_TEXT = "The advisor returned no answer."
@@ -1728,6 +1806,9 @@ def _tool_error_contexts(
         course_code = None
         if code == "COURSE_NOT_FOUND":
             course_code = _safe_course_code(execution.arguments.get("course_code"))
+            if course_code is None and isinstance(error, Mapping):
+                named = error.get("course_codes")
+                course_code = ", ".join(named) or None if isinstance(named, list) else None
         key = (execution.tool_name, code, course_code)
         if key in seen:
             continue
