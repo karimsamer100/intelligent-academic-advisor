@@ -203,37 +203,14 @@ The manifest adds `total_course_record_count`, `prerequisite_coverage`, `corequi
 `excluded_record_counts`. `release_status`, `release_eligible` and `integration_ready` keep their
 meaning.
 
-## 7. Current data (dataset 0.9.0)
+## 7. Current data (dataset 0.9.0, December 2026)
 
-| Prerequisite coverage | Count |
-|---|---:|
-| `COMPLETE_WITH_RULES` | 126 |
-| `COMPLETE_NO_RULES` | 0 |
-| `INCOMPLETE` | 3 (CF-2023-012/014/019) |
-| `UNSUPPORTED` | 11 |
-| `UNKNOWN` | 29 (11 in Regulation 2023 / CAIE) |
-
-Regulation 2023 / CAIE courses with **no** prerequisite row, all `UNKNOWN`, all requiring human
-source review (the full machine list is `reports/rule_coverage_review_queue.csv`):
-
-| Course | Name | Source |
-|---|---|---|
-| ASUx31 | Graduation Thesis | Bylaw 2023.pdf p.162 |
-| CSE121 | Introduction to Logic Design | Bylaw 2023.pdf p.161 |
-| CSE141 | Introduction to Computer Programming | Bylaw 2023.pdf p.161 |
-| CSE361 | Computer Networking | Bylaw 2023.pdf p.162 |
-| CSE392 | CAIE Graduation Project (1) | Bylaw 2023.pdf p.162 |
-| CSE449 | Selected Topics in Software Product Lines | Bylaw 2023.pdf p.582 |
-| CSE464 | Selected Topics in Distributed and Mobile Computing | Bylaw 2023.pdf p.592 |
-| CSE485 | Selected Topics in Multimedia and Computer Graphics | Bylaw 2023.pdf p.607 |
-| CSE489 | Selected Topics in Data Science | Bylaw 2023.pdf p.609 |
-| EPM111 | Engineering Economy and Investments | Bylaw 2023.pdf p.162 |
-| PHM114 | Introduction to Discrete Mathematics | Bylaw 2023.pdf p.161 |
-
-Reviewer note (observation, not a conclusion): in the extracted text of the 23P CAIE course tree
-the prerequisite cell of PHM114, CSE121 and CSE141 is empty, while the "-" marker appears only on
-the ASU elective row. An empty cell is not an explicit "none" statement, so these stay `UNKNOWN`
-until a reviewer confirms the page.
+| Prerequisite coverage | Regulation 2018 | Regulation 2023 |
+|---|---:|---:|
+| `COMPLETE_WITH_RULES` | 66 | 63 |
+| `COMPLETE_NO_RULES` (reviewed) | 18 | 28 |
+| `UNSUPPORTED` | 6 | 5 |
+| `UNKNOWN` | 0 | 2 (ASUx24, MDP114) |
 
 ## 8. Git tracking and reproducibility
 
@@ -277,12 +254,10 @@ exist only in the index or working tree cannot influence `head` mode; a tampered
 fingerprint implementation is detected even when the working tree is pristine.
 
 Workflow for a data change: edit `configs/approvals.yaml` (reviews/approvals) -> `python pipeline.py repro`
--> `python pipeline.py sync-backend` -> update the fingerprint pin in `evals/academic/golden_case_coverage.json`
-and `docs/planning/ACADEMIC_GOLDEN_CASE_COVERAGE.md` -> `python pipeline.py check-repro --mode index` -> commit -> `python pipeline.py check-repro --mode head`.
+-> `python pipeline.py sync-backend` -> update the fingerprint pin in `evals/academic/golden_case_coverage.json` -> `python pipeline.py check-repro --mode index` -> commit -> `python pipeline.py check-repro --mode head`.
 
-## 9. Remaining blockers
+## 9. Remaining gaps
 
-* No coverage review is recorded and nothing is approved: CSE121 and the other 28 `UNKNOWN` courses
-  still need a named reviewer; the 20 conflicts and all approvals are open.
-* Corequisite review has not started (`NOT_RECORDED` for every course); strict development-mode
-  corequisite coverage is an owner decision.
+* Conditional foundation-entry prerequisites stay `UNSUPPORTED`, and ASUx24 and MDP114 stay `UNKNOWN`: see
+  `data/academic/review/KNOWN_ISSUES.md`.
+* Corequisites are `NOT_RECORDED` for every course; strict development-mode corequisite coverage is an owner decision.

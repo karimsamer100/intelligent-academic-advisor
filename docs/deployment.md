@@ -65,7 +65,7 @@ University SSO is not built; it would replace
 
 ```
 cd backend
-alembic upgrade head                # 0001 to 0006; safe to run on every deploy
+alembic upgrade head                # 0001 to 0007; safe to run on every deploy
 uvicorn app.main:app --host 0.0.0.0 --port 8000 --proxy-headers --forwarded-allow-ips=<proxy ip>
 ```
 

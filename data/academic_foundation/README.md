@@ -35,18 +35,18 @@ Planning Engine / backend database
 ## 2. Current dataset contents
 
 - 19 source documents, all included under `raw/documents/` and hash-verified.
-- 188 course/study-plan records.
+- 207 course/study-plan records.
   - 99 Regulation 2018 / CESS.
-  - 89 Regulation 2023 / CAIE.
+  - 108 Regulation 2023 / CAIE.
 - 140 machine-readable prerequisite/entry-requirement rules built from 165 extracted relation rows.
-- 70 machine-readable academic rules.
-- 22 program/graduation requirements.
-- 12 elective-pool definitions.
+- 76 machine-readable academic rules.
+- 26 program/graduation requirements.
+- 13 elective-pool definitions.
 - 48 UEL modules.
 - 73 UEL ↔ ASU weighted mappings.
 - 24 synthetic student profiles.
 - 41 golden academic cases.
-- 20 tracked source conflicts/academic ambiguities.
+- 20 tracked source conflicts/academic ambiguities, all resolved.
 - 11 RAG-recommended sources and a deterministic RAG chunk manifest.
 
 ## 2b. Rule coverage (new)
@@ -74,7 +74,6 @@ python pipeline.py sync-backend   # publish regenerated datasets into data/acade
 ```text
 data-foundation/
 ├── README.md
-├── TASK_OWNER_GUIDE.md
 ├── VERSION
 ├── Makefile
 ├── pipeline.py
@@ -258,12 +257,8 @@ No academic conflict is auto-resolved.
 
 The package preserves both source values, source IDs/pages, conflict status, and resolution history. Human decisions are entered only in `configs/approvals.yaml`.
 
-Key current blockers include:
-
-- Regulation 2023 full-bylaw vs 23P course-tree differences.
-- `CSE486` incomplete prerequisite (`PHM113 AND ...`).
-- CAIE technical electives: `18 CH` vs seven `3 CH` slots (`21 CH`).
-- Regulation 2018 exact study-level boundary interpretation.
+All 20 recorded conflicts are resolved. What is still open is in
+`data/academic/review/KNOWN_ISSUES.md` (repository root).
 
 See `reports/academic_review_decisions_template.csv` for the reviewer-facing queue.
 
@@ -282,7 +277,7 @@ See `reports/academic_review_decisions_template.csv` for the reviewer-facing que
 - `ENTRY_REQUIREMENT`
 - `UNRESOLVED_CONDITION`
 
-No unambiguous corequisite rule was found in the current normalized source set, so `normalized/corequisites.json` is intentionally empty rather than fabricated. The disputed CSE493 concurrent-registration wording remains a tracked conflict until academic review.
+No unambiguous corequisite rule was found in the current normalized source set, so `normalized/corequisites.json` is intentionally empty rather than fabricated. The one concurrent rule (CSE493: "CSE392 or concurrent") is encoded inside its prerequisite expression.
 
 ## 9. RAG boundary
 
@@ -332,9 +327,6 @@ Only synthetic student profiles are included. Real student records must not be c
 
 Use these files when reviewing or presenting the task:
 
-- `docs/REQUIREMENTS_TRACEABILITY.md`
-- `docs/SUBMISSION_REPORT.md`
-- `TASK_OWNER_GUIDE.md`
 - `reports/validation_report.json`
 - `reports/conflicts.csv`
 - `reports/approval_report.csv`
