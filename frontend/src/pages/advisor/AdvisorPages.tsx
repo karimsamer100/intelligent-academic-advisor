@@ -9,6 +9,7 @@ import { ErrorBlock } from '../../components/ui';
 import { reviewReasonText, useAdvisorStudent, useAdvisorStudents } from '../../data';
 import { useI18n } from '../../i18n/I18nProvider';
 import { caseLabel, levelLabel, num, regulationYear, waitingAge } from '../../lib/format';
+import { matchesStudent } from '../../lib/studentSearch';
 
 type Tab = 'waiting' | 'replied' | 'all';
 type Sort = 'oldest' | 'newest' | 'name' | 'gpa';
@@ -55,7 +56,7 @@ export function AdvisorCasesPage() {
   const matched = useMemo(
     () =>
       (cases ?? []).filter(
-        (c) => !q || c.student.display_name.toLowerCase().includes(q) || c.student.university_id.toLowerCase().includes(q) || c.issue.toLowerCase().includes(q),
+        (c) => matchesStudent(c.student, q) || c.issue.toLowerCase().includes(q),
       ),
     [cases, q],
   );
@@ -170,9 +171,8 @@ export function AdvisorStudentsPage() {
   const rank = (id: string) => ({ high: 0, medium: 1, low: 2 })[risk.data?.[id]?.level ?? 'low'];
 
   const base = useMemo(() => {
-    const q = query.trim().toLowerCase();
     return (students.data ?? [])
-      .filter((s) => !q || s.display_name.toLowerCase().includes(q) || s.university_id.includes(q))
+      .filter((s) => matchesStudent(s, query))
       .sort((a, b) => (hasRisk ? rank(a.student_id) - rank(b.student_id) : 0) || a.display_name.localeCompare(b.display_name, locale));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [students.data, query, risk.data, locale]);

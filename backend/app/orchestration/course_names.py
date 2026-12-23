@@ -16,27 +16,48 @@ from typing import Any
 
 logger = logging.getLogger(__name__)
 
-# Arabic phrases students use -> the English words in the catalog course name.
-_ARABIC_ALIASES: dict[str, str] = {
-    "مشروع التخرج": "graduation project",
-    "مشروع تخرج": "graduation project",
-    "التصميم المنطقي": "logic design",
-    "تصميم منطقي": "logic design",
-    "هياكل البيانات": "data structures",
-    "هياكل بيانات": "data structures",
-    "الخوارزميات": "algorithms",
-    "نظم التشغيل": "operating systems",
-    "أنظمة التشغيل": "operating systems",
-    "شبكات الحاسب": "computer networks",
-    "شبكات الكمبيوتر": "computer networks",
-    "قواعد البيانات": "database",
-    "قواعد بيانات": "database",
-    "تعلم الآلة": "machine learning",
-    "تعلم الالة": "machine learning",
-    "الذكاء الاصطناعي": "artificial intelligence",
-    "رؤية الحاسب": "computer vision",
-    "معالجة اللغات الطبيعية": "natural language processing",
+# Phrases students use -> words in the catalog course name. A tuple lists the
+# catalog names of the different regulations, the intended course first.
+_ALIASES: dict[str, tuple[str, ...]] = {
+    "graduation project": ("graduation project",),
+    "مشروع التخرج": ("graduation project",),
+    "مشروع تخرج": ("graduation project",),
+    "التصميم المنطقي": ("logic design",),
+    "تصميم منطقي": ("logic design",),
+    "data structures": ("data structures",),
+    "data structure": ("data structures",),
+    "هياكل البيانات": ("data structures",),
+    "هياكل بيانات": ("data structures",),
+    "algorithms": ("advanced algorithms and complexity", "design and analysis of algorithms", "algorithms"),
+    "الخوارزميات": ("advanced algorithms and complexity", "design and analysis of algorithms", "algorithms"),
+    "operating systems": ("operating systems",),
+    "operating system": ("operating systems",),
+    "نظم التشغيل": ("operating systems",),
+    "أنظمة التشغيل": ("operating systems",),
+    "computer networks": ("computer networks", "computer networking"),
+    "computer network": ("computer networks", "computer networking"),
+    "شبكات الحاسب": ("computer networks", "computer networking"),
+    "شبكات الكمبيوتر": ("computer networks", "computer networking"),
+    "database": ("database systems", "database systems design"),
+    "databases": ("database systems", "database systems design"),
+    "قواعد البيانات": ("database systems", "database systems design"),
+    "قواعد بيانات": ("database systems", "database systems design"),
+    "probability": ("probability and statistics",),
+    "الاحتمالات": ("probability and statistics",),
+    "machine learning": ("machine learning",),
+    "تعلم الآلة": ("machine learning",),
+    "artificial intelligence": ("artificial intelligence",),
+    "الذكاء الاصطناعي": ("artificial intelligence",),
+    "compilers": ("compilers",),
+    "رؤية الحاسب": ("computer vision",),
+    "معالجة اللغات الطبيعية": ("natural language processing",),
 }
+# Everyday words that are also course names: not a course in these phrases.
+_NOT_A_COURSE = re.compile(r"\bprobability (that|of)\b")
+
+# "Design of Operating Systems" and "Introduction to Machine Learning" are what a
+# student means by the plain name, before "Embedded Operating Systems".
+_LEAD_IN = re.compile(r"^(introduction to|design of|principles of|fundamentals of) ")
 
 _MIN_NAME_CHARS = 6
 _MAX_MATCHES = 6
@@ -56,24 +77,42 @@ def _arabic_norm(text: str) -> str:
     return text
 
 
+def _alias_codes(names: tuple[str, ...], bases: dict[str, str]) -> set[str]:
+    """Courses an alias means: the plainly named ones, else any name holding it."""
+
+    for name in names:
+        exact = {
+            code for code, base in bases.items() if name in (base, _LEAD_IN.sub("", base))
+        }
+        if exact and name != "graduation project":  # every part of the project counts
+            return exact
+    for name in names:
+        partial = {code for code, base in bases.items() if name in base}
+        if partial:
+            return partial
+    return set()
+
+
 def find_course_mentions(question: str, catalog: dict[str, str]) -> list[tuple[str, str]]:
-    """``[(code, name)]`` of catalog courses whose base name the question mentions."""
+    """``[(code, name)]`` of catalog courses the question mentions by name."""
 
     q = _norm(question)
-    q_ar = _arabic_norm(question)
-    wanted = {
-        english
-        for arabic, english in _ARABIC_ALIASES.items()
-        if _arabic_norm(arabic) in q_ar
-    }
-    found: list[tuple[str, str]] = []
-    for code, name in sorted(catalog.items()):
-        base = _norm(name)
-        if len(base) < _MIN_NAME_CHARS:
-            continue
-        hit = f" {base} " in f" {q} " or any(w in base for w in wanted)
-        if hit and code.casefold() not in q:
-            found.append((code, name))
+    bases = {code: _norm(name) for code, name in catalog.items()}
+    codes: set[str] = set()
+    rest = f" {_NOT_A_COURSE.sub(' ', q)} "
+    # Full names first, longest first, so "embedded operating systems" is not also
+    # read as "operating systems".
+    for base in sorted(set(bases.values()), key=lambda b: (-len(b), b)):
+        if len(base) >= _MIN_NAME_CHARS and f" {base} " in rest:
+            codes |= {code for code, value in bases.items() if value == base}
+            if base != "graduation project":
+                rest = rest.replace(f" {base} ", "  ")
+    arabic = _arabic_norm(question)
+    for phrase, names in _ALIASES.items():
+        said = f" {phrase} " in rest if phrase.isascii() else _arabic_norm(phrase) in arabic
+        if said:
+            codes |= _alias_codes(names, bases)
+    found = [(code, catalog[code]) for code in sorted(codes) if code.casefold() not in q]
     return found[:_MAX_MATCHES]
 
 
@@ -86,7 +125,9 @@ def course_hint(question: str, catalog: dict[str, str]) -> str | None:
         "Backend course lookup (catalog names only, not an eligibility or "
         f"policy result): the student's question names {listed}. Use these "
         "codes when you call tools. If several codes match, check every one of "
-        "them (one tool call per code) unless the student named a single one."
+        "them (one tool call per code) unless the student named a single one. "
+        "If the student asks about a plan, or taking the courses together, send "
+        "all the codes in one check_semester_basket call instead."
     )
 
 

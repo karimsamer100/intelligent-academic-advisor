@@ -8,6 +8,7 @@ import { ErrorBlock } from '../../components/ui';
 import { checkPlan, savePlan, setCurrentCourses, useCurrentCourses, usePlanOptions, useSavedPlan } from '../../data';
 import { useI18n } from '../../i18n/I18nProvider';
 import { regulationYear } from '../../lib/format';
+import { blockedInPicker } from '../../lib/planCourse';
 
 const OK = { fg: '#18663F', bg: '#E7F2EC', line: '#B5D6C3', icon: '#1E7A4C' };
 const WAIT = { fg: '#7F4A00', bg: '#FBF1E1', line: '#E7CB9D', icon: '#A86200' };
@@ -35,7 +36,10 @@ const TONE_OF: Record<Group, typeof OK> = { ok: OK, cond: WAIT, review: WAIT, no
 /** One line saying why a course is not simply open. */
 function whyText(t: Tr, c: PlanCourse): string {
   if (c.if_passed?.length) return t('pb.ifPassed', { codes: c.if_passed.join(', ') });
-  if (c.missing.length) return t('pb.needs', { codes: c.missing.join(', ') });
+  if (c.missing.length) {
+    const together = c.missing.every((code) => c.with_same_term?.includes(code));
+    return t(together ? 'pb.needsOrWith' : 'pb.needs', { codes: c.missing.join(', ') });
+  }
   if (groupOf(c.status) === 'review') return t(c.reasons?.includes('UNSUPPORTED_RULE') ? 'pb.why.unsupported' : 'pb.why.data');
   return '';
 }
@@ -343,7 +347,7 @@ function CheckResult({ result, t, fmtNumber }: { result: PlanCheckResult; t: Tr;
   const { total_credit_hours: total, max_credit_hours: maxH } = result.load;
   const changes = [
     ...(overLoad && total != null && maxH != null && total > maxH ? [t('pb.changeHours', { n: fmtNumber(total - maxH) })] : []),
-    ...result.courses.filter((c) => groupOf(c.status) === 'no' && c.missing.length).map((c) => t('pb.changePass', { codes: c.missing.join(', '), code: c.code })),
+    ...result.courses.filter((c) => groupOf(c.status) === 'no' && c.missing.length).map((c) => t(c.missing.every((code) => c.with_same_term?.includes(code)) ? 'pb.changeAdd' : 'pb.changePass', { codes: c.missing.join(', '), code: c.code })),
   ];
   return (
     <div className="pb-res" role="status" style={{ color: tone.fg, background: tone.bg, borderColor: tone.line }}>
@@ -422,7 +426,7 @@ function CoursePicker({
                 <h3>{t(`pb.g.${g}` as 'pb.g.ok')} <span className="k-muted">{fmtNumber(list.length)}</span></h3>
                 {list.map((c) => {
                   const inPlan = taken.has(c.code);
-                  const disabled = inPlan || (g === 'no' && !any);
+                  const disabled = inPlan || (!any && blockedInPicker(c, taken));
                   return (
                     <button key={c.code} type="button" className="pb-opt" disabled={disabled} onClick={() => onPick(c.code)}>
                       <span className="pb-opt-main">

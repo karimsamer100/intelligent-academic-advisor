@@ -2258,6 +2258,27 @@ def _requirement_code_variants(
                 f"{lead}لسه مطلوب منك تنجح في {code} الأول.",
             ),
         )
+    if (item_type or "").upper() == "COURSE_CONCURRENT":
+        return (
+            (
+                f"{code} can also be taken in the same term as {subject}."
+                if subject
+                else f"{code} can also be taken in the same term.",
+                f"{lead}taking {code} in the same term is also accepted.",
+            ),
+            (
+                f"يمكن أيضًا تسجيل {code} في نفس الفصل مع {subject}."
+                if subject
+                else f"يمكن أيضًا تسجيل {code} في نفس الفصل.",
+                f"{lead}يُقبل أيضًا تسجيل {code} في نفس الفصل.",
+            ),
+            (
+                f"ينفع كمان تاخد {code} في نفس الترم مع {subject}."
+                if subject
+                else f"ينفع كمان تاخد {code} في نفس الترم.",
+                f"{lead}ينفع كمان تاخد {code} في نفس الترم.",
+            ),
+        )
     return (
         (
             f"{subject} has a requirement involving {code} ({type_en})."

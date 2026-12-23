@@ -79,13 +79,15 @@ class StudentPlanService:
             c.course_code for c in (state.current_courses or ())
         }
         opens = self._opens(courses, have)
+        # One record read for the whole page, not one per course.
+        eligibility = self._eligibility.for_student(state)
         items: list[dict[str, Any]] = []
         for course in courses:
             code = course.identity.course_code
             if code in have:
                 continue
             try:
-                result = self._eligibility.execute({"course_code": code}, context)
+                result = eligibility.execute({"course_code": code}, context)
             except ToolError as exc:
                 # One course with broken data must not hide the rest: show it as
                 # needing review (fail closed), never as eligible.
@@ -101,11 +103,8 @@ class StudentPlanService:
                     "credit_hours": course.credit_hours,
                     "status": status,
                     "requires_human_review": bool(result.get("requires_human_review", True)),
-                    "missing": [
-                        m["course_code"]
-                        for m in result.get("missing_requirements") or []
-                        if isinstance(m, dict) and m.get("course_code")
-                    ],
+                    "missing": _codes(result.get("missing_requirements")),
+                    "with_same_term": _same_term_codes(result),
                     "if_passed": _codes(result.get("conditions")),
                     "reasons": _reasons(result),
                     "opens": opens.get(code, []),
@@ -161,11 +160,8 @@ class StudentPlanService:
                     "credit_hours": c.get("credit_hours"),
                     "status": c["status"],
                     "requires_human_review": bool(c.get("requires_human_review", True)),
-                    "missing": [
-                        m["course_code"]
-                        for m in c.get("missing_requirements") or []
-                        if isinstance(m, dict) and m.get("course_code")
-                    ],
+                    "missing": _codes(c.get("missing_requirements")),
+                    "with_same_term": _same_term_codes(c),
                     "if_passed": _codes(c.get("conditions")),
                     "reasons": _reasons(c),
                 }
@@ -191,7 +187,16 @@ def _required_codes(expression: Any) -> set[str]:
 
 
 def _codes(items: Any) -> list[str]:
-    return [i["course_code"] for i in items or [] if isinstance(i, dict) and i.get("course_code")]
+    found = [i["course_code"] for i in items or [] if isinstance(i, dict) and i.get("course_code")]
+    return list(dict.fromkeys(found))
+
+
+def _same_term_codes(result: dict[str, Any]) -> list[str]:
+    """Missing courses that may also be taken in the same term as this one."""
+
+    return _codes(
+        m for m in result.get("missing_requirements") or [] if m.get("type") == "COURSE_CONCURRENT"
+    )
 
 
 def _reasons(result: dict[str, Any]) -> list[str]:

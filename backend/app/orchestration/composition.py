@@ -44,6 +44,7 @@ from app.tools.factory import build_academic_tool_registry
 from app.tools.registry import ToolRegistry
 
 from app.orchestration.course_names import build_course_hint_provider
+from app.orchestration.direct_answers import build_hour_limit_provider
 from app.orchestration.composer import ResponseCompositionPolicy
 from app.orchestration.doc_summary import RagSummaryPolicy
 from app.orchestration.orchestrator import (
@@ -183,16 +184,17 @@ def build_advisor_application(
     if not isinstance(academic_data, AcademicAuditDataSource):
         raise ToolCompositionError()
 
+    load_policy = (
+        SemesterLoadPolicyAdapter(academic_data)
+        if isinstance(academic_data, AcademicLoadRuleSource)
+        else None
+    )
     tool_registry = build_academic_tool_registry(
         planning_service=planning_service,
         rag_service=rag_service,
         student_repository=student_repository,
         academic_data=academic_data,
-        semester_load_policy=(
-            SemesterLoadPolicyAdapter(academic_data)
-            if isinstance(academic_data, AcademicLoadRuleSource)
-            else None
-        ),
+        semester_load_policy=load_policy,
     )
     orchestrator = AdvisorOrchestrator(
         llm_service,
@@ -204,6 +206,13 @@ def build_advisor_application(
         rag_summary_policy=rag_summary_policy,
         course_hint_provider=build_course_hint_provider(
             student_repository=student_repository, academic_data=academic_data
+        ),
+        direct_answer_provider=(
+            build_hour_limit_provider(
+                student_repository=student_repository, load_policy=load_policy
+            )
+            if load_policy is not None
+            else None
         ),
     )
     return AdvisorApplication(

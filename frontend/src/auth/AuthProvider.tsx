@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { AUTH_EXPIRED_EVENT, ext, isApiError, type AuthAccount, type Role, type SignInRequest } from '../api';
+import { clearAskDraft } from '../lib/askDraft';
 import { clearChatCache } from '../lib/chatCache';
 
 // Sign-in returns a bearer token (backend AUTH_MODE=demo). The backend binds the
@@ -15,19 +16,25 @@ interface AuthValue {
 
 const AuthContext = createContext<AuthValue | null>(null);
 
+/** What one student wrote must not be there for the next one in this tab. */
+function clearPrivateState() {
+  clearChatCache();
+  clearAskDraft();
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [account, setAccount] = useState<AuthAccount | null>(() => ext.getCurrentAccount());
 
   const signIn = useCallback(async (req: SignInRequest) => {
     const signedIn = await ext.signIn(req);
-    clearChatCache();
+    clearPrivateState();
     setAccount(signedIn);
     return signedIn;
   }, []);
 
   const signOut = useCallback(async () => {
     await ext.signOut();
-    clearChatCache();
+    clearPrivateState();
     setAccount(null);
   }, []);
 
@@ -43,7 +50,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const onExpired = () => {
       ext.forgetAccount();
-      clearChatCache();
+      clearPrivateState();
       setAccount(null);
     };
     window.addEventListener(AUTH_EXPIRED_EVENT, onExpired);

@@ -329,6 +329,8 @@ export interface PlanCourse {
   requires_human_review: boolean;
   /** Course codes still missing (prerequisites not passed). */
   missing: string[];
+  /** Those of `missing` that may be taken in the same term instead. */
+  with_same_term?: string[];
   /** CONDITIONAL only: courses being taken now that must be passed first. */
   if_passed?: string[];
   /** Why, as backend reason codes. */

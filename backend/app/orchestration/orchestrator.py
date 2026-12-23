@@ -51,6 +51,11 @@ from app.orchestration.contracts import (
     CompositionMetadata,
     RagSummaryMetadata,
 )
+from app.orchestration.direct_answers import (
+    detect_distress,
+    names_course_code,
+    support_response,
+)
 from app.orchestration.doc_summary import (
     SUMMARY_SYSTEM_PROMPT,
     RagSummaryPolicy,
@@ -301,6 +306,7 @@ class AdvisorOrchestrator:
         composition_policy: ResponseCompositionPolicy | None = None,
         rag_summary_policy: RagSummaryPolicy | None = None,
         course_hint_provider: Callable[[str, str], str | None] | None = None,
+        direct_answer_provider: Callable[[str, str], AdvisorResponse | None] | None = None,
     ) -> None:
         if not isinstance(llm_service, LLMService):
             raise TypeError("llm_service must be an LLMService")
@@ -336,12 +342,35 @@ class AdvisorOrchestrator:
         if course_hint_provider is not None and not callable(course_hint_provider):
             raise TypeError("course_hint_provider must be callable")
         self._course_hint_provider = course_hint_provider
+        if direct_answer_provider is not None and not callable(direct_answer_provider):
+            raise TypeError("direct_answer_provider must be callable")
+        self._direct_answer_provider = direct_answer_provider
 
     def respond(self, request: AdvisorRequest) -> AdvisorResponse:
-        """Return a direct answer or a bounded sequence of grounded rounds."""
+        """Answer one message; a student in distress is always cared for first."""
 
         if not isinstance(request, AdvisorRequest):
             raise TypeError("request must be an AdvisorRequest")
+
+        distress = detect_distress(request.user_message)
+        if distress is None:
+            return self._answer(request)
+        support = support_response(distress, request.user_message)
+        if distress != "STRAIN" or not names_course_code(request.user_message):
+            return support
+        # They also asked about a course: kindness first, then the answer.
+        answer = self._answer(request)
+        if answer.provider_failure:
+            return support
+        return answer.model_copy(update={"text": f"{support.text}\n\n{answer.text}"})
+
+    def _answer(self, request: AdvisorRequest) -> AdvisorResponse:
+        """Return a direct answer or a bounded sequence of grounded rounds."""
+
+        if self._direct_answer_provider is not None:
+            direct = self._direct_answer_provider(request.student_id, request.user_message)
+            if direct is not None:
+                return direct
 
         deadline = self._turn_deadline()
         # [SYSTEM prompt] + history + [USER current_message].  History is never

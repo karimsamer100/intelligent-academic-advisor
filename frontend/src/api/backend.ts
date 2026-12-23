@@ -10,7 +10,7 @@ import type {
 } from './types';
 
 export interface BackendApi {
-  /** POST /chat. The body is only `message` and optional `session_id`. */
+  /** POST /chat. The body is only `message` and optional `session_id` and `request_id`. */
   sendChat(body: ChatRequest, signal?: AbortSignal): Promise<ChatResponse>;
   /** GET /chat/sessions?limit= */
   listSessions(limit?: number): Promise<SessionListResponse>;
@@ -27,9 +27,12 @@ export interface BackendApi {
 export const realBackend: BackendApi = {
   sendChat(body, signal) {
     // Build the body explicitly so no other field can ever be sent (it would be a 422).
-    const payload: ChatRequest = body.session_id
-      ? { session_id: body.session_id, message: body.message }
-      : { message: body.message };
+    // `request_id` lets the server answer a repeated send once.
+    const payload: ChatRequest = {
+      ...(body.session_id ? { session_id: body.session_id } : {}),
+      message: body.message,
+      ...(body.request_id ? { request_id: body.request_id } : {}),
+    };
     return request<ChatResponse>('/chat', { method: 'POST', body: payload, timeoutMs: CHAT_TIMEOUT_MS, signal });
   },
   listSessions(limit = 20) {

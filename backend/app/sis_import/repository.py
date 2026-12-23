@@ -60,7 +60,7 @@ def build_student_state(student_id: str, record: dict[str, Any]) -> StudentState
                     passed=not failed,
                     failed=failed,
                     withdrawn=False,
-                    repeated=False,
+                    repeated=number > 1,
                     outcome=AttemptOutcome.FAILED if failed else AttemptOutcome.PASSED,
                     purpose=AttemptPurpose.INITIAL if number == 1 else AttemptPurpose.REPEAT,
                     source="sis_paste",

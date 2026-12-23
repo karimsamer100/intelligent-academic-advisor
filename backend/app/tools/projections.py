@@ -611,6 +611,9 @@ def project_degree_audit(result: DegreeAuditResult) -> dict[str, Any]:
 def _eligibility_missing_requirements(
     result: EligibilityResult,
 ) -> list[dict[str, str]]:
+    if result.eligible is True:
+        # An either/or prerequisite met one way leaves nothing missing.
+        return []
     requirements: list[dict[str, str]] = []
     seen: set[tuple[str, str]] = set()
 

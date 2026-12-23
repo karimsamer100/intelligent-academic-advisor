@@ -1,23 +1,16 @@
 import { useEffect, useId, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { isApiError, type ReviewCase } from '../../api';
+import { useAuth } from '../../auth/AuthProvider';
 import { EmptyCard, SCREEN_ICONS, Screen } from '../../components/screen';
 import { Glyph } from '../../components/shell';
 import { askAdvisor, useAssignedAdvisor, useSavedPlan } from '../../data';
 import { useI18n } from '../../i18n/I18nProvider';
 import type { MessageKey } from '../../i18n/en';
+import { readAskDraft, writeAskDraft } from '../../lib/askDraft';
 import { caseLabel } from '../../lib/format';
 
-const DRAFT = 'aa.askDraft.v1';
 const MAX = 1000;
-
-function readDraft(): string {
-  try {
-    return window.sessionStorage.getItem(DRAFT) ?? '';
-  } catch {
-    return '';
-  }
-}
 
 const ERRORS: Record<string, MessageKey> = {
   NO_ADVISOR_ASSIGNED: 'ask.errNoAdvisor',
@@ -33,7 +26,8 @@ export function AskDirectPage() {
   const advisor = useAssignedAdvisor(locale);
   const saved = useSavedPlan();
   const id = useId();
-  const [text, setText] = useState(readDraft);
+  const owner = useAuth().account?.account_id;
+  const [text, setText] = useState(() => readAskDraft(owner));
   const [withPlan, setWithPlan] = useState(params.get('plan') === '1');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<MessageKey | null>(null);
@@ -42,13 +36,7 @@ export function AskDirectPage() {
   const attach = withPlan && codes.length > 0;
   const name = advisor.data?.name ?? t('mc.advGeneric');
 
-  useEffect(() => {
-    try {
-      window.sessionStorage.setItem(DRAFT, text);
-    } catch {
-      /* storage unavailable: the text lasts until the page closes */
-    }
-  }, [text]);
+  useEffect(() => writeAskDraft(owner, text), [owner, text]);
 
   const send = async () => {
     if (!text.trim()) {
