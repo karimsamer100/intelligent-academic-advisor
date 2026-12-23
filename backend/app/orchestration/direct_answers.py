@@ -215,13 +215,27 @@ _OTHER_HOURS = _any(
 )
 
 
+# The student's own case. "What is the maximum load?" is about the rule, and the
+# bylaw search answers it with its source.
+_ABOUT_ME = _any(
+    r"i|me|my",
+    r"(?:اقدر|يحق لي|مسموح لي|مسموحلي|يمكنني|استطيع|ليا|عندي)",
+    r"(?:اخد|اخذ|اسجل)\w*",
+    r"(?:a2dar|asagel|a5od|akhod)",
+)
+# Another GPA than the one in the record.
+_WHAT_IF = _any(r"if|suppose|gpa (?:of |is |was )?\d.*|student with|لو|اذا|law")
+
+
 def asks_hour_limit(message: str) -> bool:
-    """True when the whole question is how many hours the student may register."""
+    """True when the whole question is how many hours this student may register."""
 
     text = _norm(message)
     return bool(
         _HOURS.search(text)
         and _REGISTER.search(text)
+        and _ABOUT_ME.search(text)
+        and not _WHAT_IF.search(text)
         and not _OTHER_HOURS.search(text)
         and not names_course_code(message)
     )
