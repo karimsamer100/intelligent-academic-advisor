@@ -95,6 +95,8 @@ function CaseView({ caseId }: { caseId: string }) {
 
   const notFound = isApiError(loaded.error) && loaded.error.status === 404;
   const saving = useRef<string | null>(null);
+  const noteRef = useRef(note);
+  noteRef.current = note;
   const saveNote = async () => {
     if (!kase || note === kase.private_note || saving.current === note) return;
     // Only a confirmed save updates the stored note; on failure the text stays
@@ -103,7 +105,8 @@ function CaseView({ caseId }: { caseId: string }) {
     try {
       await savePrivateNote(kase.case_id, note);
       setKase((prev) => prev && { ...prev, private_note: note });
-      setNoteState('saved');
+      // Text typed while it was saving is not saved yet.
+      if (noteRef.current === note) setNoteState('saved');
     } catch {
       setNoteState('failed');
     } finally {
@@ -133,7 +136,7 @@ function CaseView({ caseId }: { caseId: string }) {
 
       {kase && (
         <div className="v-grid">
-          <RecordAside student={kase.student} footer={<RecordLink studentId={kase.student.student_id} />} />
+          <RecordAside student={kase.student} footer={<><p className="k-why m-0 mb-2">{t('av.recNow')}</p><RecordLink studentId={kase.student.student_id} /></>} />
           <div className="flex flex-col gap-[18px]">
             <article className="k-card" aria-labelledby="v-t">
               <div className="v-sec">

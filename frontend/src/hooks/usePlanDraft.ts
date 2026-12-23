@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { isApiError } from '../api';
+import { getToken, isApiError, SIGNING_OUT_EVENT } from '../api';
 import { getSavedPlan, savePlan } from '../data';
 import { clearPendingPlan, readPendingPlan, samePlan, writePendingPlan } from '../lib/planDraft';
 
@@ -14,6 +14,8 @@ const SAVE_AFTER_MS = 500;
  */
 export function usePlanDraft(owner: string | undefined) {
   const [state, setState] = useState<PlanSaveState>('idle');
+  /** Every save goes out as the student who made it, even if someone else signs in meanwhile. */
+  const [token] = useState(getToken);
   const base = useRef<string[]>([]);
   /** The plan still to save, and the one on its way. */
   const waiting = useRef<string[] | null>(null);
@@ -32,8 +34,9 @@ export function usePlanDraft(owner: string | undefined) {
       sending.current = codes;
       setState('saving');
       try {
-        base.current = (await savePlan(codes, base.current)).course_codes;
+        base.current = (await savePlan(codes, base.current, { token })).course_codes;
         blocked.current = null;
+        if (getToken() !== token) return true; // signed out meanwhile: nothing of this plan stays in the tab
         if (waiting.current) writePendingPlan(owner, { codes: waiting.current, base: base.current });
         else {
           clearPendingPlan();
@@ -50,7 +53,7 @@ export function usePlanDraft(owner: string | undefined) {
       }
     });
     return running.current;
-  }, [owner]);
+  }, [owner, token]);
 
   const change = useCallback(
     (codes: string[]) => {
@@ -118,11 +121,20 @@ export function usePlanDraft(owner: string | undefined) {
   useEffect(() => {
     const onHide = () => {
       const codes = waiting.current ?? sending.current;
-      if (codes && blocked.current !== 'conflict') void savePlan(codes, base.current, true).catch(() => undefined);
+      if (codes && blocked.current !== 'conflict') void savePlan(codes, base.current, { token, keepalive: true }).catch(() => undefined);
+    };
+    const onSigningOut = () => {
+      window.clearTimeout(timer.current);
+      if (waiting.current) onHide();
+      waiting.current = null;
     };
     window.addEventListener('pagehide', onHide);
-    return () => window.removeEventListener('pagehide', onHide);
-  }, []);
+    window.addEventListener(SIGNING_OUT_EVENT, onSigningOut);
+    return () => {
+      window.removeEventListener('pagehide', onHide);
+      window.removeEventListener(SIGNING_OUT_EVENT, onSigningOut);
+    };
+  }, [token]);
 
   return { state, change, flush, start, settle };
 }

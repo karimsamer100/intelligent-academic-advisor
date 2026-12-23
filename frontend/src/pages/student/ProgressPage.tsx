@@ -6,7 +6,7 @@ import { hasNoRecord, HoursDifference, HoursDoneNote, ImportCard, PartialRecordN
 import { ErrorBlock } from '../../components/ui';
 import { useDegreeRequirements } from '../../data';
 import { useI18n } from '../../i18n/I18nProvider';
-import { num, programName, regulationYear } from '../../lib/format';
+import { ltr, num, programName, regulationYear } from '../../lib/format';
 import { trainingCaption } from '../../lib/training';
 
 const STEP_ICONS = [SCREEN_ICONS.plan, SCREEN_ICONS.clock, SCREEN_ICONS.flag];
@@ -193,7 +193,7 @@ export function ProgressPage() {
                         <bdi>{c.name}</bdi> <span dir="ltr" className="k-code">{c.code}</span>
                       </span>
                       <span style={{ fontWeight: 600, whiteSpace: 'nowrap', color: c.status === 'passed' ? '#18663F' : c.status === 'now' ? '#5A3B66' : '#5A657D' }}>
-                        {c.status === 'passed' ? `${t('dp.passed')} ${c.grade ?? ''}`.trim() : c.status === 'now' ? t('dp.now') : t('dp.notYet')}
+                        {c.status === 'passed' ? `${t('dp.passed')} ${c.grade ? ltr(c.grade) : ''}`.trim() : c.status === 'now' ? t('dp.now') : t('dp.notYet')}
                       </span>
                     </li>
                   ))}

@@ -32,6 +32,23 @@ describe('a student with no record yet', () => {
   });
 });
 
+describe('grades in Arabic', () => {
+  const passed = { code: 'CSE221', name_en: 'Logic Design', name_ar: '', credits: 4, grade: 'B+', status: 'PASSED' };
+
+  it('the sign stays after the letter in the record', async () => {
+    server.on('GET /student/course-history', ok([{ term_id: 'fall-2022', label_en: 'Fall 2022', label_ar: 'خريف 2022', term_gpa: 2.45, courses: [passed] }]));
+    open('/record', 'ar');
+    expect((await screen.findByText('B+')).getAttribute('dir')).toBe('ltr');
+  });
+
+  it('the sign stays after the letter in the degree progress', async () => {
+    server.on('GET /student/degree-progress', ok({ ...PROGRESS, groups: [group('technical_electives', 7, 1, { courses: [{ code: 'CSE221', name: 'Logic Design', status: 'passed', grade: 'B+' }] })] }));
+    open('/progress', 'ar');
+    // Isolated left to right inside the Arabic sentence.
+    await screen.findByText(/\u2066B\+\u2069/);
+  });
+});
+
 describe('graduation numbers', () => {
   it('explains earned hours that do not count', async () => {
     server.on('GET /student/summary', credits(153, 6));

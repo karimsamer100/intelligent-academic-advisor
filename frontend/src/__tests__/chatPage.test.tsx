@@ -75,6 +75,22 @@ describe('replies stay in their own conversation', () => {
     expect(here.path).toBe('/record');
   });
 
+  it('a reply that lands in the moment the student clicks away does not pull them back', async () => {
+    const slow = held();
+    server.on('POST /chat', () => slow.promise);
+    open('/');
+    fireEvent.change(await screen.findByRole('textbox'), { target: { value: 'from home' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    await waitFor(() => expect(server.sent('POST /chat')).toHaveLength(1));
+    // The browser has the new address already; the router has not drawn the new page yet.
+    window.history.pushState({ key: 'clicked' }, '', '/record');
+    await act(async () => slow.release(ok(answer('N', 0, 'late'))));
+    expect(here.path).toBe('/');
+    await go('/record');
+    await act(() => new Promise((resolve) => setTimeout(resolve, 700)));
+    expect(here.path).toBe('/record');
+  });
+
   it('never leaves Loading on screen after moving between conversations', async () => {
     const slow = held();
     server.on('POST /chat', ok(answer('A', 1, 'cached answer')));

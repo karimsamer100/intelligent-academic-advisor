@@ -60,6 +60,8 @@ function isErrorResponse(value: unknown): value is ErrorResponse {
 const TOKEN_KEY = 'aa.token.v1';
 /** Fired on window when the backend answers 401 to a signed-in request. */
 export const AUTH_EXPIRED_EVENT = 'aa:auth-expired';
+/** Fired on window just before the user signs out: the last moment to save as this user. */
+export const SIGNING_OUT_EVENT = 'aa:signing-out';
 
 let memoryToken: string | null = null;
 

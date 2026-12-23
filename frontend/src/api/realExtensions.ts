@@ -87,8 +87,8 @@ export const realExtensions = {
   setCurrentCourses: (courseCodes: string[], base: string[]) =>
     request<CurrentCourses>('/student/current-courses', { method: 'PUT', body: { course_codes: courseCodes, base_course_codes: base } }),
   getSavedPlan: () => request<SavedPlan>('/student/plan'),
-  savePlan: (courseCodes: string[], base: string[], keepalive = false) =>
-    request<SavedPlan>('/student/plan', { method: 'PUT', body: { course_codes: courseCodes, base_course_codes: base }, keepalive }),
+  savePlan: (courseCodes: string[], base: string[], options: { token?: string | null; keepalive?: boolean } = {}) =>
+    request<SavedPlan>('/student/plan', { method: 'PUT', body: { course_codes: courseCodes, base_course_codes: base }, ...options }),
   getSourceText: (ref: Record<string, string | number | null | undefined>) => {
     const q = new URLSearchParams();
     for (const [k, v] of Object.entries(ref)) if (v !== null && v !== undefined && v !== '') q.set(k, String(v));

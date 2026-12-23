@@ -214,7 +214,7 @@ export function PlanPage() {
       {result && <CheckResult result={result} t={t} fmtNumber={fmtNumber} />}
       <div className="flex flex-col gap-2" style={{ marginTop: 'auto' }}>
         <button type="button" className="k-btn2" disabled={!chosen.length} onClick={sendToAdvisor}>{t('pb.send')}</button>
-        <Link className="k-link" to="/" state={askState} style={{ fontSize: 14 }}>{t('pb.ask')}</Link>
+        <Link className="k-link pb-asklink" to="/" state={askState} style={{ fontSize: 14 }}>{t('pb.ask')}</Link>
         <p className="k-guide" style={{ marginTop: 4 }}>{t('pb.notice')}</p>
       </div>
     </>

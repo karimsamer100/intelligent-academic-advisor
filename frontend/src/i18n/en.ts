@@ -667,6 +667,7 @@ export const en = {
   'imp.loseP': 'Saving will remove them. If you copied only part of the page, copy all of it and paste again.',
   'imp.loseOk': 'Remove these courses from my record',
   'home.hello.plain': 'Welcome, {name}',
+  'av.recNow': 'The record as it is now. It may be newer than the one the answer used.',
 };
 
 export type MessageKey = keyof typeof en;

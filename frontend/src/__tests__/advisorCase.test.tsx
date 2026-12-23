@@ -58,6 +58,18 @@ describe('advisor: two cases one after the other', () => {
     expect(((await noteBox()) as HTMLTextAreaElement).value).toBe('n');
   });
 
+  it('does not say Saved for text typed after the save started', async () => {
+    const slow = held();
+    server.on('PUT /advisor/cases/A/note', () => slow.promise);
+    open('/advisor/cases/A');
+    const note = await noteBox();
+    fireEvent.change(note, { target: { value: 'first' } });
+    fireEvent.blur(note);
+    fireEvent.change(note, { target: { value: 'first and more' } });
+    await act(async () => slow.release({ status: 204 }));
+    expect(screen.queryByText('Saved')).toBeNull();
+  });
+
   it('keeps an unfinished reply per case, and drops it once sent', async () => {
     server.on('POST /advisor/cases/A/reply', ok(kase('A', 1, { advisor_reply: reply('x'), advisor_replies: [reply('x')] })));
     open('/advisor/cases/A');

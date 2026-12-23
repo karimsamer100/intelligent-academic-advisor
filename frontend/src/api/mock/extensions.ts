@@ -355,7 +355,7 @@ export async function getSavedPlan(): Promise<SavedPlan> {
 
 const sameCodes = (a: string[], b: string[]) => [...a].sort().join() === [...b].sort().join();
 
-export async function savePlan(courseCodes: string[], base: string[], _keepalive = false): Promise<SavedPlan> {
+export async function savePlan(courseCodes: string[], base: string[], _options: { token?: string | null; keepalive?: boolean } = {}): Promise<SavedPlan> {
   await delay(150);
   if (!sameCodes(base, mockSavedPlan) && !sameCodes(courseCodes, mockSavedPlan)) throw new ApiError(409, 'PLAN_CHANGED', 'The plan changed');
   mockSavedPlan = [...courseCodes];

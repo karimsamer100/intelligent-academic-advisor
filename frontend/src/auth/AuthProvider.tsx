@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
-import { AUTH_EXPIRED_EVENT, ext, isApiError, type AuthAccount, type Role, type SignInRequest } from '../api';
+import { AUTH_EXPIRED_EVENT, ext, getToken, isApiError, SIGNING_OUT_EVENT, type AuthAccount, type Role, type SignInRequest } from '../api';
 import { clearAskDraft } from '../lib/askDraft';
 import { clearChatCache } from '../lib/chatCache';
 import { clearPendingPlan } from '../lib/planDraft';
@@ -52,6 +52,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const signOut = useCallback(async () => {
+    window.dispatchEvent(new Event(SIGNING_OUT_EVENT));
     setEnded(null);
     setSignedOut(true);
     clearPrivateState();
@@ -66,7 +67,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     ext.fetchCurrentAccount().then(
       (fresh) => setAccount((now) => (now?.account_id === fresh.account_id ? fresh : now)),
       (err) => {
-        if (isApiError(err) && err.status === 401) setAccount(ext.getCurrentAccount());
+        if (!isApiError(err) || err.status !== 401) return;
+        // The account is still here but its token is not: nothing would work until a new sign-in.
+        if (!getToken() && ext.getCurrentAccount()) window.dispatchEvent(new Event(AUTH_EXPIRED_EVENT));
+        else setAccount(ext.getCurrentAccount());
       },
     );
   }, []);

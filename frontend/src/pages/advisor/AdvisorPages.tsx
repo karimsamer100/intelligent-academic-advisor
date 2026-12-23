@@ -10,7 +10,7 @@ import { ErrorBlock } from '../../components/ui';
 import { reviewReasonText, useAdvisorStudent, useAdvisorStudents } from '../../data';
 import { usePageTitle } from '../../hooks/usePageTitle';
 import { useI18n } from '../../i18n/I18nProvider';
-import { caseLabel, levelLabel, num, regulationYear, waitingAge } from '../../lib/format';
+import { caseLabel, levelLabel, ltr, num, regulationYear, waitingAge } from '../../lib/format';
 import { matchesStudent } from '../../lib/studentSearch';
 
 type Tab = 'waiting' | 'replied' | 'all';
@@ -196,7 +196,7 @@ export function AdvisorStudentsPage() {
           <span className="sr-only">{t('as.search')}</span>
           <input className="k-input w-full" type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t('as.ph')} />
         </label>
-        <div role="group" aria-label={t('as.filter')} className="flex gap-2">
+        <div role="group" aria-label={t('as.filter')} className="flex flex-wrap gap-2">
           {filters.map((f) => (
             <button key={f.k} type="button" className="k-btn2" aria-pressed={filter === f.k} onClick={() => setFilter(f.k)} style={{ minHeight: 40, ...(filter === f.k ? { background: '#F5EFF4', borderColor: '#5A3B66' } : {}) }}>
               <span>{t(f.k === 'all' ? 'as.fAll' : f.k === 'risk' ? 'as.fRisk' : 'as.fCase')}</span>
@@ -294,7 +294,7 @@ function StudentCourses({ detail }: { detail: AdvisorStudentDetail }) {
                 <tr key={x.code}>
                   <td>
                     <strong dir="ltr">{x.code}</strong> <span dir="auto">{(locale === 'ar' && x.name_ar) || x.name_en}</span>
-                    {!!x.attempts?.length && <span className="k-muted k-small" style={{ display: 'block' }}>{t('av.earlier', { list: x.attempts.map((a) => `${a.grade || t(`history.${a.status}`)} (${a.term})`).join(', ') })}</span>}
+                    {!!x.attempts?.length && <span className="k-muted k-small" style={{ display: 'block' }}>{t('av.earlier', { list: x.attempts.map((a) => `${a.grade ? ltr(a.grade) : t(`history.${a.status}`)} (${a.term})`).join(', ') })}</span>}
                   </td>
                   <td className="k-num" dir="ltr">{x.grade ?? '—'}</td>
                 </tr>

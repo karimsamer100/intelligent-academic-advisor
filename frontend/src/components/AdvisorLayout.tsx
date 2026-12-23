@@ -114,7 +114,7 @@ export function AdvisorLayout() {
             </Link>
             <span className="flex items-center gap-1">
               <LangButton className="n2-lang" />
-              <button type="button" onClick={leave} aria-label={t('common.signOut')} title={t('common.signOut')} className="rounded-md p-2 text-[#B5BED2] hover:bg-[#1E2A48] hover:text-white">
+              <button type="button" onClick={leave} aria-label={t('common.signOut')} title={t('common.signOut')} className="grid h-11 w-11 place-items-center rounded-md text-[#B5BED2] hover:bg-[#1E2A48] hover:text-white">
                 <Icon name="signout" className="rtl:-scale-x-100" />
               </button>
             </span>

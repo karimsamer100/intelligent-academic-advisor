@@ -10,6 +10,11 @@ export interface Call {
 type Reply = { status?: number; body?: unknown } | 'offline';
 type Handler = (call: Call) => Reply | Promise<Reply>;
 
+// A page that saves while it closes can outlive its test: it must never reach a real server.
+globalThis.fetch = async () => {
+  throw new TypeError('Failed to fetch');
+};
+
 /** A reply the test releases when it wants to. */
 export function held(): { promise: Promise<Reply>; release: (reply: Reply) => void } {
   let release!: (reply: Reply) => void;

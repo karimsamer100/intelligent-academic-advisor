@@ -47,6 +47,6 @@ export const ext = {
   sampleAccounts: USE_MOCK ? SAMPLE_ACCOUNTS.map((a) => ({ ...a, password: 'demo' })) : DEMO_ACCOUNTS,
 };
 
-export { ApiError, AUTH_EXPIRED_EVENT, isApiError } from './client';
+export { ApiError, AUTH_EXPIRED_EVENT, getToken, isApiError, SIGNING_OUT_EVENT } from './client';
 export type * from './types';
 export type * from './extensions';

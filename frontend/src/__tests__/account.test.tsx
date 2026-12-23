@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { getToken } from '../api/client';
+import { getToken, setToken } from '../api/client';
 import { ADVISOR, here, normalServer, open, signInAs, STUDENT } from './support/app';
 import { fail, held, ok, type FakeServer } from './support/fakeServer';
 
@@ -40,6 +40,38 @@ describe('signing out', () => {
     expect(screen.queryByText(/session ended/i)).toBeNull();
   });
 
+  it('saves a plan change made just before, for the student who made it', async () => {
+    signInAs(server, STUDENT, 'old-token');
+    server.on('PUT /student/plan', (c) => ok({ course_codes: c.body.course_codes }));
+    open('/plan');
+    fireEvent.click(await screen.findByRole('button', { name: 'Add a course to slot 1' }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: /CSE246/ }));
+    fireEvent.click(screen.getAllByRole('button', { name: 'Sign out' })[0]);
+    await screen.findByRole('heading', { name: 'Sign in' });
+    const sent = server.calls.filter((c) => c.method !== 'GET').map((c) => `${c.method} ${c.path} ${c.headers.Authorization}`);
+    expect(sent).toEqual(['PUT /student/plan Bearer old-token', 'POST /auth/sign-out Bearer old-token']);
+    expect(server.sent('PUT /student/plan')[0].body.course_codes).toEqual(['CSE246']);
+  });
+
+  it('never saves a waiting plan change into the next account', async () => {
+    signInAs(server, STUDENT, 'old-token');
+    const slow = held();
+    server.on('PUT /student/plan', () => slow.promise);
+    open('/plan');
+    const add = async (slot: number, code: RegExp) => {
+      fireEvent.click(await screen.findByRole('button', { name: `Add a course to slot ${slot}` }));
+      fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: code }));
+    };
+    await add(1, /CSE246/);
+    await waitFor(() => expect(server.sent('PUT /student/plan')).toHaveLength(1));
+    await add(2, /CSE281/);
+    fireEvent.click(screen.getAllByRole('button', { name: 'Sign out' })[0]);
+    await signIn({ ...STUDENT, account_id: '99P0002', display_name: 'Test Beta', first_name: 'Beta' });
+    server.on('PUT /student/plan', (c) => ok({ course_codes: c.body.course_codes }));
+    await act(async () => slow.release(ok({ course_codes: ['CSE246'] })));
+    expect(server.sent('PUT /student/plan').map((c) => c.headers.Authorization)).not.toContain('Bearer new-99P0002');
+  });
+
   it('a late refusal for the earlier account does not sign out the next one', async () => {
     signInAs(server, STUDENT, 'old-token');
     const late = held();
@@ -54,6 +86,15 @@ describe('signing out', () => {
 });
 
 describe('when the session ends by itself', () => {
+  it('asks to sign in again when the tab kept the account but lost its token', async () => {
+    signInAs(server, STUDENT);
+    setToken(null); // what a reload finds when only the account entry is left
+    server.on('GET /auth/me', fail(401, 'NOT_AUTHENTICATED'));
+    open('/');
+    await screen.findByText(/Your session ended/);
+    expect(window.sessionStorage.getItem('aa.account.v1')).toBeNull();
+  });
+
   it('says why and brings the same student back to the page', async () => {
     signInAs(server, STUDENT);
     expire();

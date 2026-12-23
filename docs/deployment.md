@@ -33,6 +33,9 @@ ADVISOR_RESPONSE_MODE=composed
 LOG_LEVEL=INFO
 ```
 
+With `APP_ENV=production` the backend refuses to start with a memory store, with an accounts file it cannot
+read, or with any account from the repository's demo file.
+
 Leave `DEV_STUDENT_ID` empty: outside development it is ignored and chat answers 403.
 
 Optional, defaults shown:
@@ -69,8 +72,9 @@ alembic upgrade head                # 0001 to 0007; safe to run on every deploy
 uvicorn app.main:app --host 0.0.0.0 --port 8000 --proxy-headers --forwarded-allow-ips=<proxy ip>
 ```
 
-- Run **one** backend worker. The failed-sign-in counter lives in the process (chat history itself is safe across processes: Postgres row locks guard it).
-  To scale out, move sign-in throttling to the proxy or a shared store first.
+- Run **one** backend worker. The failed-sign-in counter, the list of signed-out tokens and the chat `request_id` memory live
+  in the process (saved data is safe across processes: Postgres row locks guard it). To scale out, move those three to a
+  shared store first.
 - `--proxy-headers` with the proxy's address lets the backend see the real client address for
   sign-in throttling. Without it every request looks like the proxy.
 - Do not use `--reload` or the Compose `command` from `docker-compose.yml` in production.
@@ -98,6 +102,7 @@ VITE_USE_MOCK=false VITE_API_BASE_URL=https://<api host>/api/v1 npm run build
 ```
 
 Upload `frontend/dist/`. The values are baked in at build time; rebuild to change them.
+The build hides the fake demo accounts on the sign-in page; `VITE_SHOW_DEMO_ACCOUNTS=true` shows them, for a demo server only.
 
 ## 7. Data and privacy
 
@@ -106,7 +111,11 @@ Upload `frontend/dist/`. The values are baked in at build time; rebuild to chang
 - With Gemini, chat questions and the student's academic summary leave the server. Get the faculty's
   approval for that, or run a local model with `LLM_PROVIDER=ollama`.
 - Logs are JSON lines on stdout without passwords, tokens or full student records. Keep them private anyway.
-- Back up PostgreSQL daily; it holds student records and advisor notes.
+- Back up PostgreSQL daily; it holds student records and advisor notes. Keep the dumps private and encrypted:
+  `pg_dump -Fc "$PG_URL" > advisor.dump`. To restore into an empty database: `pg_restore --no-owner -d "$PG_URL" advisor.dump`,
+  then `alembic upgrade head` and check `/api/v1/ready`. Try one restore before opening to students.
+- Chat history is deleted `CHAT_HISTORY_RETENTION_DAYS` after the last message. Imported records and review cases are kept until
+  someone deletes them; agree with the faculty on how long.
 
 ## 8. Before opening to students
 

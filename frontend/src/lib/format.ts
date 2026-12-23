@@ -83,3 +83,6 @@ export function repliesOf(c: { advisor_reply: AdvisorReply | null; advisor_repli
   if (c.advisor_replies && c.advisor_replies.length) return c.advisor_replies;
   return c.advisor_reply ? [c.advisor_reply] : [];
 }
+
+/** A code, ID or grade inside a sentence: without this, Arabic text shows "B+" as "+B". */
+export const ltr = (text: string): string => `\u2066${text}\u2069`;

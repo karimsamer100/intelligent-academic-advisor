@@ -23,6 +23,7 @@ npm run typecheck           # type check only
 |---|---|---|
 | `VITE_API_BASE_URL` | `http://localhost:8000/api/v1` | Backend base URL, including `/api/v1`. |
 | `VITE_USE_MOCK` | unset | `true`: built-in mock data, no backend needed. `false`: call the real backend. Unset: mock in `npm run dev`, real backend in `npm run build` (a production build never shows sample data unless asked). |
+| `VITE_SHOW_DEMO_ACCOUNTS` | unset | `true`: a production build also lists the fake demo accounts on the sign-in page. For a demo server only. |
 
 ### Against the real backend
 
@@ -31,8 +32,9 @@ npm run typecheck           # type check only
 2. Set `VITE_USE_MOCK=false` in `frontend/.env` and restart `npm run dev`.
 
 Everything then uses the real API: sign-in returns a bearer token (kept in `sessionStorage`, sent on
-every request, dropped on any 401), SIS import, profile, course history, chat, review cases and the
-advisor workspace. The sign-in screen lists the fake demo accounts with their passwords.
+every request, dropped on sign-out and on a 401), SIS import, profile, course history, chat, review cases and the
+advisor workspace. In `npm run dev` the sign-in screen lists the fake demo accounts
+with their passwords; a production build does not, unless `VITE_SHOW_DEMO_ACCOUNTS=true`.
 
 Degree progress per group, the academic-warning card and risk labels (from the bylaw rule and the
 imported GPA) and the assigned advisor's name come from the backend in real mode. Their design samples
@@ -79,7 +81,7 @@ src/i18n/         en.ts, ar.ts and the locale/RTL provider
 src/lib/          formatting and answer helpers
 src/components/   UI, chat, layouts
 src/pages/        student, advisor, sign-in and import pages
-src/__tests__/    unit tests (translations, helpers)
+src/__tests__/    unit tests, and page tests against a fake server (support/)
 ```
 
 Pages import data only through `src/data`; they never know which mode is on.

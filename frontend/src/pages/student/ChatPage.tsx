@@ -49,6 +49,9 @@ function bannerFor(error: unknown, message: string): Banner {
   return { key, tone: 'danger', retry: message };
 }
 
+/** The browser's place in its history: it changes at the click, before the next page is drawn. */
+const historyPlace = () => `${window.location.pathname} ${(window.history.state as { key?: string } | null)?.key ?? ''}`;
+
 /** A reply arrived for a conversation whose page had been closed. */
 const CHAT_UPDATED = 'aa:chat-updated';
 
@@ -160,6 +163,12 @@ function Conversation({ sessionId, onAdopt }: { sessionId: string | undefined; o
       // One request at a time per conversation.
       if (inFlight.current || locked) return;
       inFlight.current = true;
+      const place = historyPlace();
+      /** True once the student is on another page. A page on its way out gets the time to close. */
+      const left = async () => {
+        for (let i = 0; i < 10 && open.current && historyPlace() !== place; i += 1) await new Promise((resolve) => window.setTimeout(resolve, 50));
+        return !open.current;
+      };
       try {
         // Home → chat: the home view leaves first, then the conversation settles in.
         if (!sessionId && turns.length === 0) {
@@ -176,7 +185,7 @@ function Conversation({ sessionId, onAdopt }: { sessionId: string | undefined; o
         lastSend.current = { message, session: sessionId, id };
         const response = await sendChat({ message, ...(sessionId ? { session_id: sessionId } : {}), request_id: id });
         reloadSessions();
-        if (!open.current) {
+        if (await left()) {
           // The student is somewhere else by now: leave them there. The answer is in the
           // conversation list, and in the conversation itself if they opened it again.
           dropChatCache(response.session_id);
@@ -197,7 +206,7 @@ function Conversation({ sessionId, onAdopt }: { sessionId: string | undefined; o
           navigate(`/c/${response.session_id}`, { replace: true });
         }
       } catch (err) {
-        if (!open.current) return;
+        if (await left()) return;
         if (isApiError(err) && err.code === 'CHAT_SESSION_NOT_FOUND') {
           // Expired or deleted: drop the session id and start a new chat with the same message ready.
           if (sessionId) dropChatCache(sessionId);

@@ -72,7 +72,7 @@ export function RecordPage() {
   const terms = history.data;
   const current = terms.find((tm) => tm.courses.some((c) => c.status === 'IN_PROGRESS'));
   const termName = (tm: (typeof terms)[number]) => (locale === 'ar' ? latinDigits(tm.label_ar) : tm.label_en);
-  const facts: Array<{ label: string; value: string; why: string }> = [
+  const facts: Array<{ label: string; value: string; why: string; text?: boolean }> = [
     { label: t('rec.gpa'), value: num(extras?.gpa, (v) => fmtNumber(v, 2)), why: '' },
     {
       label: t('rec.earned'),
@@ -82,7 +82,7 @@ export function RecordPage() {
     ...(current
       ? [{ label: t('rec.termGpaLabel', { term: termName(current) }), value: num(current.term_gpa, (v) => fmtNumber(v, 2)), why: current.term_gpa === null ? t('rec.termGpaWhy') : '' }]
       : []),
-    { label: t('rec.lvl'), value: extras?.level ? levelLabel(extras.level, locale) : DASH, why: '' },
+    { label: t('rec.lvl'), value: extras?.level ? levelLabel(extras.level, locale) : DASH, why: '', text: true },
   ];
 
   return (
@@ -93,7 +93,7 @@ export function RecordPage() {
           {facts.map((f, i) => (
             <div key={f.label} className="k-fact" style={i % 2 === 0 ? { borderInlineStartWidth: 0 } : undefined}>
               <p className="k-lab">{f.label}</p>
-              <strong className="k-n2">{f.value}</strong>
+              <strong className={f.text ? 'k-n2 k-n2-t' : 'k-n2'}>{f.value}</strong>
               {f.why && <p className="k-why">{f.why}</p>}
             </div>
           ))}
@@ -130,7 +130,7 @@ export function RecordPage() {
                 <span className="nm" dir="auto">{locale === 'ar' && c.name_ar?.trim() ? latinDigits(c.name_ar) : c.name_en || c.code}</span>
                 <span className="e">{latinDigits(fmtNumber(c.credits))}</span>
                 <span className="g" style={{ color: GRADE_COLOR[c.status] }}>
-                  {c.grade ?? (c.status === 'PASSED' ? DASH : <StatusChip status={c.status} />)}
+                  {c.grade ? <span dir="ltr">{c.grade}</span> : c.status === 'PASSED' ? DASH : <StatusChip status={c.status} />}
                   {c.grade && c.status !== 'PASSED' && <StatusChip status={c.status} />}
                 </span>
               </div>

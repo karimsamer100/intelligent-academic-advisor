@@ -12,7 +12,7 @@ export const deleteSession = async (sessionId: string) => {
 
 export const checkPlan = (courseCodes: string[]) => ext.checkPlan(courseCodes);
 export const setCurrentCourses = (courseCodes: string[], base: string[]) => ext.setCurrentCourses(courseCodes, base);
-export const savePlan = (courseCodes: string[], base: string[], keepalive = false) => ext.savePlan(courseCodes, base, keepalive);
+export const savePlan = (courseCodes: string[], base: string[], options: { token?: string | null; keepalive?: boolean } = {}) => ext.savePlan(courseCodes, base, options);
 export const askAdvisor = (req: AskAdvisorRequest) => ext.askAdvisor(req);
 export const createReviewCase = (req: CreateReviewCaseRequest) => ext.createReviewCase(req);
 export const previewImport = async (text: string) => {
