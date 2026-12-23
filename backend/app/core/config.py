@@ -423,6 +423,15 @@ class Settings(BaseSettings):
         return _DEFAULT_ACADEMIC_DATA_PATH
 
     @property
+    def uses_other_academic_data(self) -> bool:
+        """True when only the old setting decides, and it leaves the repository data."""
+        return (
+            self.academic_data_path is None
+            and self.academic_data_foundation_path is not None
+            and self.resolved_academic_data_path != _DEFAULT_ACADEMIC_DATA_PATH.resolve()
+        )
+
+    @property
     def docs_enabled(self) -> bool:
         """OpenAPI docs are on everywhere except production."""
         return not self.is_production

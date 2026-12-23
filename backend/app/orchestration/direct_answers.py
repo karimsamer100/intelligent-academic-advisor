@@ -6,7 +6,7 @@ These must not depend on a language model:
   mental health hotline, even when the model is down;
 * "how many hours can I register?": the number comes from the load rule in the
   bylaw and the GPA in the student's own record;
-* "what is my GPA?": it is read from that record.
+* "what is my GPA?" and "am I on warning?": both are read from that record.
 """
 
 from __future__ import annotations
@@ -29,6 +29,7 @@ from app.orchestration.verdicts import (
     ar_courses,
     ar_credit_hours,
     detect_response_language,
+    named_course_codes,
 )
 from app.planning.domain.course import Regulation
 from app.planning.domain.semester import LoadBand, TermType
@@ -36,6 +37,8 @@ from app.planning.domain.semester import LoadBand, TermType
 logger = logging.getLogger(__name__)
 
 Distress = Literal["CRISIS", "OTHER", "STRAIN"]
+# ``student_id -> (WARNING | GOOD | None, {cumulative_gpa, threshold, term})``
+StandingLookup = Callable[[str], tuple[str | None, dict[str, Any] | None]]
 
 # Ministry of Health and Population mental health line, free psychological support
 # around the clock (checked 2026-12-23), and the ambulance.
@@ -261,6 +264,21 @@ def hour_limit_intent(message: str) -> HourLimitIntent | None:
     return "ONLY"
 
 
+_TOGETHER = any_phrase(r"together|at once|same (?:term|semester|time)", r"مع بعض|سوا|معا")
+
+
+def asks_summer_plan(message: str) -> bool:
+    """Several courses in one summer. The course check knows only main terms, so the
+    summer limit has to stand next to its answer."""
+
+    text = normalize(message)
+    return bool(
+        _SUMMER.search(text)
+        and (len(named_course_codes(message)) > 1 or _TOGETHER.search(text))
+        and not _WHAT_IF.search(text)
+    )
+
+
 def asks_hour_limit(message: str) -> bool:
     """True when the whole question is how many hours this student may register."""
 
@@ -380,6 +398,45 @@ def _gpa_text(language: ResponseLanguage, gpa: float | None) -> str:
     )
 
 
+_MY_STANDING = re.compile(
+    r"(?:am i|are we) (?:currently |still |now )?(?:on|under|in) (?:an? )?(?:academic )?(?:warning|probation)"
+    r"|(?:what is |whats )?my (?:academic )?(?:standing|warning status)"
+    r"|(?:هل )?(?:انا )?(?:عليا|عندي|علي|واخد|واخده) انذار(?: اكاديمي)?"
+    r"|(?:هل )?(?:انا )?تحت (?:ال)?(?:انذار|ملاحظه)(?: الاكاديمي\w*)?"
+)
+
+
+def _asks_my_standing(message: str) -> bool:
+    # The whole message: "what happens if..." and rules belong to the documents.
+    return bool(_MY_STANDING.fullmatch(normalize(message)))
+
+
+def _standing_text(
+    language: ResponseLanguage, standing: str | None, reason: dict[str, Any] | None
+) -> str:
+    if standing not in {"WARNING", "GOOD"} or not reason:
+        return pick(
+            language,
+            "I can't tell from your record whether you are on academic warning, so I won't guess. Please ask your academic advisor.",
+            "لا أستطيع أن أعرف من سجلك هل عليك إنذار أكاديمي، لذلك لن أخمن. اسأل مرشدك الأكاديمي.",
+            "مش قادر أعرف من سجلك إذا كان عليك إنذار أكاديمي، فمش هخمّن. اسأل مرشدك الأكاديمي.",
+        )
+    gpa, line = _number(reason["cumulative_gpa"]), f"{reason['threshold']:.2f}"
+    if standing == "WARNING":
+        return pick(
+            language,
+            f"Your cumulative GPA is {gpa}, under the academic warning line of {line}. This is calculated from the SIS page you last imported. Talk to your academic advisor before you register.",
+            f"معدلك التراكمي {gpa}، وهو تحت حد الإنذار الأكاديمي {line}. هذا محسوب من آخر صفحة SIS استوردتها. تحدث مع مرشدك الأكاديمي قبل التسجيل.",
+            f"الـ GPA التراكمي بتاعك {gpa}، وده تحت حد الإنذار الأكاديمي {line}. ده محسوب من آخر صفحة SIS عملتلها import. كلّم مرشدك الأكاديمي قبل ما تسجل.",
+        )
+    return pick(
+        language,
+        f"Your cumulative GPA is {gpa}, so you are not under the academic warning line of {line}. This is calculated from the SIS page you last imported, and the faculty has the final say.",
+        f"معدلك التراكمي {gpa}، أي أنه ليس تحت حد الإنذار الأكاديمي {line}. هذا محسوب من آخر صفحة SIS استوردتها، والقرار النهائي للكلية.",
+        f"الـ GPA التراكمي بتاعك {gpa}، يعني إنت مش تحت حد الإنذار الأكاديمي {line}. ده محسوب من آخر صفحة SIS عملتلها import، والقرار النهائي للكلية.",
+    )
+
+
 def _reply(
     text: str,
     *,
@@ -408,13 +465,25 @@ class DirectAnswer:
 
 
 def build_direct_answer_provider(
-    *, student_repository: Any, load_policy: Any
+    *, student_repository: Any, load_policy: Any, standing_lookup: StandingLookup | None = None
 ) -> Callable[[str, str], DirectAnswer | None]:
     """``(student_id, message) -> answer`` from the student's record, the load rule
     or the fixed replies."""
 
     def provide(student_id: str, message: str) -> DirectAnswer | None:
+        if standing_lookup is not None and _asks_my_standing(message):
+            try:
+                standing, reason = standing_lookup(student_id)
+            except Exception:
+                logger.warning("standing lookup unavailable", exc_info=True)
+                return None
+            language = detect_response_language(message)
+            text = _standing_text(language, standing, reason)
+            return DirectAnswer(_reply(text, review=standing is None))
         intent = hour_limit_intent(message)
+        summer_plan = intent is None and asks_summer_plan(message)
+        if summer_plan:
+            intent = "PART"
         if intent is None and not _asks_my_gpa(message):
             text = fixed_reply(message)
             return None if text is None else DirectAnswer(_reply(text, status="NO_TRUSTED_FACTS"))
@@ -448,6 +517,13 @@ def build_direct_answer_provider(
             borrowed=state.regulation is Regulation.R18
             and any("2023" in (c.source_id or "") for c in used),
         )
+        if summer_plan:
+            lines.insert(0, pick(
+                language,
+                "The course check above is for a main term, not the summer. For the summer, compare your courses with this limit:",
+                "فحص المقررات أعلاه للفصل الأساسي وليس للصيف. قارن مقرراتك في الصيف بهذا الحد:",
+                "فحص المواد اللي فوق ده للترم الأساسي، مش الصيف. في الصيف قارن موادك بالحد ده:",
+            ))
         verdict = RenderedVerdict(
             call_id="hour-limit",
             source_tool="get_hour_limit",

@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../auth/AuthProvider';
 import { useStudentData } from '../../components/StudentLayout';
-import { hasNoRecord, HoursDoneNote, ImportCard, PartialRecordNote, useCountedHours } from '../../components/studentNotes';
+import { hasNoRecord, HoursDoneNote, ImportCard, PartialRecordNote, ProfileErrorNote, useCountedHours } from '../../components/studentNotes';
 import { Glyph } from '../../components/shell';
 import { ErrorBlock } from '../../components/ui';
 import { useCourseHistory, useMyCases, useOverviewWarning } from '../../data';
@@ -117,6 +117,7 @@ export function OverviewHome({ onAsk, busy }: { onAsk: (q: string) => void; busy
         </Link>
       )}
 
+      <ProfileErrorNote />
       <PartialRecordNote />
       {isNew ? (
         <ImportCard />

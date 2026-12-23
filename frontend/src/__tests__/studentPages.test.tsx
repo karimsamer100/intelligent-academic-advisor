@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { here, normalServer, open, PROFILE, PROGRESS, signInAs, STUDENT, SUMMARY } from './support/app';
 import { fail, held, ok, type FakeServer } from './support/fakeServer';
@@ -29,6 +29,19 @@ describe('a student with no record yet', () => {
     open(path);
     expect((await screen.findByRole('link', { name: 'Import my record' })).getAttribute('href')).toBe('/import');
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+});
+
+describe('a profile that did not load', () => {
+  it.each(['/', '/record'])('%s says so and can try again', async (path) => {
+    server.on('GET /student/profile', fail(503, 'DATABASE_UNAVAILABLE'));
+    server.on('GET /student/course-history', ok([{ term_id: 'fall-2022', label_en: 'Fall 2022', label_ar: 'خريف 2022', term_gpa: 3, courses: [{ code: 'CSE221', name_en: 'Logic Design', name_ar: '', credits: 4, grade: 'A', status: 'PASSED' }] }]));
+    open(path);
+    const note = await screen.findByText(/couldn’t load your GPA/i);
+    server.on('GET /student/profile', ok(PROFILE));
+    fireEvent.click(within(note.closest('[role="alert"]') as HTMLElement).getByRole('button', { name: 'Try again' }));
+    await screen.findByText('3.10');
+    expect(screen.queryByText(/couldn’t load your GPA/i)).toBeNull();
   });
 });
 

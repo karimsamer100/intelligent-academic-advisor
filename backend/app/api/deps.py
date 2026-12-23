@@ -461,6 +461,9 @@ def get_chat_orchestration(
         context_budget_policy=ContextBudgetPolicy.from_settings(settings),
         composition_policy=ResponseCompositionPolicy.from_settings(settings),
         rag_summary_policy=RagSummaryPolicy.from_settings(settings),
+        standing_lookup=(
+            get_sis_import_service(static_dependencies).standing if stored is not None else None
+        ),
     )
     return ChatOrchestration(
         orchestrator=application.orchestrator,

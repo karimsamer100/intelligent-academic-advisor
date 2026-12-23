@@ -8,6 +8,7 @@ import { askAdvisor, useAssignedAdvisor, useSavedPlan } from '../../data';
 import { useI18n } from '../../i18n/I18nProvider';
 import type { MessageKey } from '../../i18n/en';
 import { askRequestId, forgetAskRequest, readAskDraft, writeAskDraft } from '../../lib/askDraft';
+import { charCount } from '../../lib/text';
 import { caseLabel } from '../../lib/format';
 
 const MAX = 1000;
@@ -50,7 +51,7 @@ export function AskDirectPage() {
   const codes = saved.data?.course_codes ?? [];
   const attach = withPlan && codes.length > 0;
   const planFailed = saved.error != null && !saved.data && !(isApiError(saved.error) && saved.error.status === 404);
-  const length = text.trim().length;
+  const length = charCount(text.trim());
   const tooLong = length > MAX;
   const name = advisor.data?.name ?? t('mc.advGeneric');
 

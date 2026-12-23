@@ -100,6 +100,63 @@ def test_a_summer_question_is_answered_for_the_summer_first(static) -> None:
     assert "8 ساعات" in response.text
 
 
+@pytest.mark.parametrize(
+    ("message", "limit"),
+    [
+        ("Can I take CSE142 and CSE281 together in the summer term?", "8 credit hours or 2 courses"),
+        ("ينفع آخد CSE142 و CSE281 مع بعض في الصيف؟", "8 ساعات معتمدة أو مقررين"),
+    ],
+)
+def test_courses_together_in_the_summer_get_the_summer_limit(static, message, limit) -> None:
+    response, provider = ask(
+        static, message, r23(gpa=1.85),
+        call("check_semester_basket", course_codes=["CSE142", "CSE281"]),
+    )
+    assert provider.requests and limit in response.text
+    # The check itself is for a main term, and says so next to the summer limit.
+    assert "not the summer" in response.text or "مش الصيف" in response.text
+
+
+def test_one_course_or_a_main_term_gets_no_summer_note(static) -> None:
+    for message in ("Can I take CSE142 in the summer?", "Can I take CSE142 and CSE281 together in fall?"):
+        response, _ = ask(
+            static, message, r23(), call("check_course_eligibility", course_code="CSE142")
+        )
+        assert "not the summer" not in response.text
+
+
+@pytest.mark.parametrize(
+    "message",
+    ["Am I on academic warning?", "What is my academic standing?", "am i on probation",
+     "أنا عليا إنذار؟", "هل عندي إنذار أكاديمي؟"],
+)
+def test_my_warning_is_read_from_the_record(static, message) -> None:
+    reason = {"rule_id": "R23-035", "cumulative_gpa": 1.85, "threshold": 2.0, "term": "Spring 2025"}
+    response, provider = ask(static, message, r23(gpa=1.85), standing=("WARNING", reason))
+    assert provider.requests == []
+    assert "1.85" in response.text and "2" in response.text
+    assert response.rendered_verdicts == []
+    good = {**reason, "cumulative_gpa": 2.5}
+    response, _ = ask(static, message, r23(gpa=2.5), standing=("GOOD", good))
+    assert "not under" in response.text or "مش تحت" in response.text or "ليس تحت" in response.text
+    # An unknown standing is said, never guessed.
+    response, provider = ask(static, message, r23(gpa=1.85), standing=(None, None))
+    assert provider.requests == [] and "1.85" not in response.text
+
+
+@pytest.mark.parametrize(
+    "message",
+    ["What happens if I get an academic warning?", "How do I get out of academic warning?",
+     "What is the rule for academic warning?"],
+)
+def test_the_warning_rule_still_goes_to_the_documents(static, message) -> None:
+    _, provider = ask(
+        static, message, r23(), call("search_official_documents", query="academic warning"),
+        standing=("GOOD", {"rule_id": "R23-035", "cumulative_gpa": 2.5, "threshold": 2.0, "term": "Spring 2025"}),
+    )
+    assert provider.requests
+
+
 def test_gpa_is_read_from_the_record(static) -> None:
     response, provider = ask(static, "What is my GPA?", r23(gpa=2.75))
     assert "2.75" in response.text and provider.requests == []

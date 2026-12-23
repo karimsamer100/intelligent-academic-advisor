@@ -671,6 +671,12 @@ class SisImportService:
             },
         }
 
+    def standing(self, student_id: str) -> tuple[str | None, dict[str, Any] | None]:
+        """``WARNING``, ``GOOD`` or ``None`` (unknown), with the numbers behind it."""
+
+        record = self._record(student_id)
+        return self._standing(record, record.get("terms", []))
+
     def _credits_in_progress(self, record: dict[str, Any]) -> int | float | None:
         current = record.get("current_courses") or []
         if not current:

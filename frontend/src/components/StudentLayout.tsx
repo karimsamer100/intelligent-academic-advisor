@@ -20,6 +20,8 @@ interface StudentData {
   reloadRecord: () => void;
   /** GET /student/profile (undefined until the first import). */
   extras: StudentProfileExtras | undefined;
+  extrasError: unknown;
+  reloadExtras: () => void;
   sessions: SessionSummaryItem[] | undefined;
   sessionsError: unknown;
   reloadSessions: () => void;
@@ -299,6 +301,8 @@ export function StudentLayout() {
       extras.reload();
     },
     extras: extras.data,
+    extrasError: extras.error,
+    reloadExtras: extras.reload,
     sessions: listed,
     sessionsError: sessions.error,
     reloadSessions,

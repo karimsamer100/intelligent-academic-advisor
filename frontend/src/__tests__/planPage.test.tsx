@@ -107,6 +107,17 @@ describe('plan numbers', () => {
   });
 });
 
+describe('plan over the limit', () => {
+  it('says that one course less is enough when the number of courses decides', async () => {
+    server.on('GET /student/plan', plan('CSE246'));
+    server.on('POST /student/plan/check', checkResult({ status: 'INVALID', reasons: ['LOAD_LIMIT_EXCEEDED'] }, { status: 'OVER_LIMIT', total_credit_hours: 18, course_count: 6, max_credit_hours: 14, max_course_count: 5 }));
+    open('/plan');
+    await waitFor(() => expect(within(board()).getByText('CSE246')).toBeTruthy());
+    fireEvent.click(screen.getAllByRole('button', { name: 'Check this plan' })[0]);
+    await waitFor(() => expect(screen.getAllByText('Take out 1 course, or at least 4 credit hours.').length).toBeGreaterThan(0));
+  });
+});
+
 describe('plan details', () => {
   it('asks before Reset clears the plan', async () => {
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);

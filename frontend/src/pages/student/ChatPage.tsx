@@ -155,7 +155,7 @@ function Conversation({ sessionId, onAdopt }: { sessionId: string | undefined; o
   }, [sessionId, load]);
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+    bottomRef.current?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'end' });
   }, [turns.length, pending]);
 
   const send = useCallback(

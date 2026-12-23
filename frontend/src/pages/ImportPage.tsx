@@ -23,6 +23,29 @@ function ProblemBox({ title, text }: { title: string; text: string }) {
   );
 }
 
+function problemOf(err: unknown): Problem {
+  const code = isApiError(err) ? String(err.code) : '';
+  if (code === 'SIS_IDENTITY_MISMATCH') return { kind: 'other' };
+  if (code === 'SIS_PROGRAM_UNSUPPORTED') return { kind: 'program' };
+  if (code === 'PAYLOAD_TOO_LARGE') return { kind: 'big' };
+  if (code === 'SIS_PASTE_INVALID' || code === 'IMPORT_NOTHING_FOUND') return { kind: 'unreadable' };
+  return { kind: 'generic' };
+}
+
+const PROBLEM_TEXT = {
+  unreadable: ['imp.unT', 'imp.unP'],
+  other: ['imp.otT', 'imp.otP'],
+  program: ['imp.progUnT', 'imp.progUnP'],
+  big: ['imp.bigT', 'imp.bigP'],
+  generic: ['err.generic', 'imp.guide'],
+} as const;
+
+function ProblemText({ problem }: { problem: Problem }) {
+  const { t } = useI18n();
+  const [title, text] = PROBLEM_TEXT[problem.kind];
+  return <ProblemBox title={t(title)} text={t(text)} />;
+}
+
 // SIS record import: preview, then confirm with the same pasted text.
 export function ImportPage() {
   const { t, locale, fmtNumber } = useI18n();
@@ -56,12 +79,7 @@ export function ImportPage() {
       const found = await previewImport(sent);
       setChecked({ text: sent, preview: found });
     } catch (err) {
-      const code = isApiError(err) ? String(err.code) : '';
-      if (code === 'SIS_IDENTITY_MISMATCH') setProblem({ kind: 'other' });
-      else if (code === 'SIS_PROGRAM_UNSUPPORTED') setProblem({ kind: 'program' });
-      else if (code === 'PAYLOAD_TOO_LARGE') setProblem({ kind: 'big' });
-      else if (code === 'SIS_PASTE_INVALID' || code === 'IMPORT_NOTHING_FOUND') setProblem({ kind: 'unreadable' });
-      else setProblem({ kind: 'generic' });
+      setProblem(problemOf(err));
     } finally {
       setBusy(null);
     }
@@ -79,7 +97,7 @@ export function ImportPage() {
     } catch (err) {
       // The record grew since this text was checked: check again to list what would go.
       if (isApiError(err) && err.code === 'RECORD_WOULD_LOSE_COURSES') return void check(checked.text);
-      setProblem({ kind: 'generic' });
+      setProblem(problemOf(err));
       setBusy(null);
     }
   };
@@ -160,11 +178,7 @@ export function ImportPage() {
               style={problem ? { borderColor: '#C0362C' } : undefined}
             />
           </div>
-          {problem?.kind === 'unreadable' && <ProblemBox title={t('imp.unT')} text={t('imp.unP')} />}
-          {problem?.kind === 'other' && <ProblemBox title={t('imp.otT')} text={t('imp.otP')} />}
-          {problem?.kind === 'program' && <ProblemBox title={t('imp.progUnT')} text={t('imp.progUnP')} />}
-          {problem?.kind === 'big' && <ProblemBox title={t('imp.bigT')} text={t('imp.bigP')} />}
-          {problem?.kind === 'generic' && <ProblemBox title={t('err.generic')} text={t('imp.guide')} />}
+          {problem && <ProblemText problem={problem} />}
           <div className="flex flex-wrap gap-2.5">
             <button type="button" className="k-btn" onClick={() => void check()} disabled={!text.trim() || busy !== null}>
               {busy === 'check' ? t('import.checking') : t('imp.read')}
@@ -250,7 +264,7 @@ export function ImportPage() {
               ))}
             </div>
           </div>
-          {problem && <div className="k-pad"><ProblemBox title={t('err.generic')} text={t('imp.guide')} /></div>}
+          {problem && <div className="k-pad"><ProblemText problem={problem} /></div>}
           <div className="flex flex-wrap gap-2.5" style={{ padding: '16px 20px', borderTop: '1px solid #E3E6EE' }}>
             <button type="button" className="k-btn" onClick={save} disabled={busy !== null || (missing.length > 0 && !accepted)}>{busy === 'save' ? t('import.saving') : t('imp.save')}</button>
             <button type="button" className="k-btn2" onClick={() => { setChecked(null); setProblem(null); }} disabled={busy !== null}>{t('imp.pasteAgain')}</button>

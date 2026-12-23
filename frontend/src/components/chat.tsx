@@ -3,6 +3,7 @@ import type { AnswerReceipt, ChatLanguage, GroundingStatus, RenderedVerdict, Tur
 import { useI18n } from '../i18n/I18nProvider';
 import { answerDir, splitGovernance, verdictChip, uniqueCitations, type CitationRef, type Tone } from '../lib/answer';
 import type { Locale } from '../i18n/I18nProvider';
+import { charCount } from '../lib/text';
 import { Receipt, SourceButtons } from './evidence';
 import { Glyph } from './shell';
 
@@ -257,7 +258,8 @@ export function Composer({
   const id = useId();
   const ref = useRef<HTMLTextAreaElement>(null);
   const trimmed = value.trim();
-  const tooLong = value.length > MAX_MESSAGE_CHARS;
+  const length = charCount(value);
+  const tooLong = length > MAX_MESSAGE_CHARS;
   const canSend = !busy && !disabled && trimmed.length > 0 && !tooLong;
 
   useEffect(() => {
@@ -283,8 +285,8 @@ export function Composer({
   };
   const counter = tooLong
     ? t('chat.tooLong', { max: fmtNumber(MAX_MESSAGE_CHARS) })
-    : value.length > MAX_MESSAGE_CHARS * 0.8
-      ? t('chat.counter', { n: fmtNumber(value.length), max: fmtNumber(MAX_MESSAGE_CHARS) })
+    : length > MAX_MESSAGE_CHARS * 0.8
+      ? t('chat.counter', { n: fmtNumber(length), max: fmtNumber(MAX_MESSAGE_CHARS) })
       : '';
 
   return (

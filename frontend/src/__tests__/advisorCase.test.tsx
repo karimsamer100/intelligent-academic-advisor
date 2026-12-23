@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ADVISOR, here, kase, normalServer, open, reply, signInAs } from './support/app';
+import { ADVISOR, here, kase, normalServer, open, reply, signInAs, snapshot } from './support/app';
+import { remembered } from '../lib/remembered';
 import { fail, held, ok, type FakeServer } from './support/fakeServer';
 
 let server: FakeServer;
@@ -151,6 +152,27 @@ describe('advisor: lists', () => {
     fireEvent.change(screen.getByLabelText('Search cases'), { target: { value: 'احمد' } });
     expect(screen.queryByText('Question B')).toBeNull();
     expect(screen.getByText('Question A')).toBeTruthy();
+  });
+
+  it('shows the academic warning on the page of the student', async () => {
+    const student = { ...snapshot(1), gpa: 1.85, academic_standing: 'WARNING', standing_reason: { rule_id: 'R23-035', cumulative_gpa: 1.85, threshold: 2, term: 'Spring 2025' } };
+    server.on('GET /advisor/students/S-1', ok({ student, cases: [], courses: null }));
+    open('/advisor/students/S-1');
+    await screen.findByText('Under the warning line');
+  });
+
+  it('keeps the search after opening a student and going back, until sign-out', async () => {
+    server.on('GET /advisor/students', ok([{ ...snapshot(1), open_cases: 0 }, { ...snapshot(2), open_cases: 0 }]));
+    server.on('GET /advisor/students/S-1', ok({ student: snapshot(1), cases: [], courses: null }));
+    open('/advisor/students');
+    fireEvent.change(await screen.findByRole('searchbox'), { target: { value: '99P0001' } });
+    fireEvent.click(await screen.findByRole('link', { name: /Student 1/ }));
+    await screen.findByRole('heading', { level: 1 });
+    await act(async () => void here.go(-1));
+    expect(((await screen.findByRole('searchbox')) as HTMLInputElement).value).toBe('99P0001');
+    fireEvent.click(screen.getAllByRole('button', { name: 'Sign out' })[0]);
+    await screen.findByRole('heading', { name: 'Sign in' });
+    expect(remembered.size).toBe(0);
   });
 
   it('explains a student who is not on the advisor list', async () => {

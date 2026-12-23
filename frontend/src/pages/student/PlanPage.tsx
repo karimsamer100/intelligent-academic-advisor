@@ -357,10 +357,13 @@ function CheckResult({ result, t, fmtNumber }: { result: PlanCheckResult; t: Tr;
   const tone = TONE_OF[g];
   const problems = result.courses.filter((c) => c.status !== 'ELIGIBLE');
   const overLoad = result.reasons.includes('LOAD_LIMIT_EXCEEDED');
-  const { total_credit_hours: total, max_credit_hours: maxH } = result.load;
-  const lines = loadLines(t, fmtNumber, { total, maxHours: maxH, maxCourses: result.load.max_course_count, overLimit: overLoad });
+  const { total_credit_hours: total, max_credit_hours: maxH, course_count: count, max_course_count: maxCourses } = result.load;
+  const lines = loadLines(t, fmtNumber, { total, maxHours: maxH, maxCourses, overLimit: overLoad });
+  const hoursOver = overLoad && total != null && maxH != null ? Math.max(0, total - maxH) : 0;
+  // Either limit is enough: the plan passes at the allowed number of courses, whatever their hours.
+  const coursesOver = overLoad && maxCourses != null ? Math.max(0, count - maxCourses) : 0;
   const changes = [
-    ...(overLoad && total != null && maxH != null && total > maxH ? [t('pb.changeHours', { n: fmtNumber(total - maxH) })] : []),
+    ...(hoursOver && coursesOver ? [t('pb.changeLoad', { c: fmtNumber(coursesOver), n: fmtNumber(hoursOver) })] : hoursOver ? [t('pb.changeHours', { n: fmtNumber(hoursOver) })] : []),
     ...result.courses.filter((c) => groupOf(c.status) === 'no' && c.missing.length).map((c) => t(c.missing.every((code) => c.with_same_term?.includes(code)) ? 'pb.changeAdd' : 'pb.changePass', { codes: c.missing.join(', '), code: c.code })),
   ];
   return (

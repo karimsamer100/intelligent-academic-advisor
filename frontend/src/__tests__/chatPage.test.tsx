@@ -172,3 +172,23 @@ describe('conversation list', () => {
     await screen.findByText('Talk 39');
   });
 });
+
+describe('the message box', () => {
+  it('counts an emoji as one character, like the server', async () => {
+    open('/c/A');
+    await screen.findByText('answer in A');
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: '🎓'.repeat(1500) } });
+    expect((screen.getByRole('button', { name: 'Send' }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('does not animate the scroll for a student who asked for less motion', async () => {
+    Element.prototype.scrollIntoView ??= () => {};
+    const scroll = vi.spyOn(Element.prototype, 'scrollIntoView');
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('reduced-motion') || query.includes('min-width'), media: query, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+    open('/c/A');
+    await screen.findByText('answer in A');
+    await waitFor(() => expect(scroll).toHaveBeenCalled());
+    expect(scroll.mock.calls.map(([o]) => (o as ScrollIntoViewOptions).behavior)).not.toContain('smooth');
+    scroll.mockRestore();
+  });
+});

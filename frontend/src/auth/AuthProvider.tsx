@@ -4,6 +4,7 @@ import { AUTH_EXPIRED_EVENT, ext, getToken, isApiError, SIGNING_OUT_EVENT, type 
 import { clearAskDraft } from '../lib/askDraft';
 import { clearChatCache } from '../lib/chatCache';
 import { clearPendingPlan } from '../lib/planDraft';
+import { remembered } from '../lib/remembered';
 import { clearReplyDrafts } from '../lib/replyDraft';
 
 // Sign-in returns a bearer token (backend AUTH_MODE=demo). The backend binds the
@@ -33,6 +34,7 @@ function clearPrivateState() {
   clearAskDraft();
   clearReplyDrafts();
   clearPendingPlan();
+  remembered.clear();
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {

@@ -15,7 +15,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app import __version__
 from app.api.router import api_router
 from app.api.routes import health
-from app.core.config import get_settings
+from app.core.config import Settings, get_settings
 from app.core.exceptions import register_exception_handlers
 from app.core.logging import configure_logging
 from app.core.middleware import RequestContextMiddleware
@@ -38,6 +38,19 @@ async def _warm_up_embeddings() -> None:
         logger.warning("embedding warm-up failed; the model loads on first use", exc_info=True)
 
 
+def log_academic_data(settings: Settings) -> None:
+    """Say which dataset answers come from: an old one gives wrong answers quietly."""
+    logger.info(
+        "academic data", extra={"academic_data": str(settings.resolved_academic_data_path)}
+    )
+    if settings.uses_other_academic_data:
+        logger.warning(
+            "ACADEMIC_DATA_FOUNDATION_PATH points at %s, not at the data in this "
+            "repository. Remove it unless that is what you want.",
+            settings.resolved_academic_data_path,
+        )
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     settings = get_settings()
@@ -56,6 +69,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             settings,
             student_repository=app.state.advisor_static_dependencies.student_repository,
         )
+        log_academic_data(settings)
         if settings.rag_warmup_on_startup:
             await _warm_up_embeddings()
         logger.info(

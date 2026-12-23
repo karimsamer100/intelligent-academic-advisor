@@ -3,7 +3,7 @@ import type { CourseAttemptStatus } from '../../api';
 import { EmptyCard, SCREEN_ICONS, Screen } from '../../components/screen';
 import { Glyph, useIsDesktop } from '../../components/shell';
 import { useStudentData } from '../../components/StudentLayout';
-import { hasNoRecord, HoursDifference, ImportCard, PartialRecordNote } from '../../components/studentNotes';
+import { hasNoRecord, HoursDifference, ImportCard, PartialRecordNote, ProfileErrorNote } from '../../components/studentNotes';
 import { useCourseHistory } from '../../data';
 import { useI18n } from '../../i18n/I18nProvider';
 import { DASH, latinDigits, levelLabel, num } from '../../lib/format';
@@ -87,6 +87,7 @@ export function RecordPage() {
 
   return (
     <Screen title={t('rec.title')} sub={t('rec.sub')} actions={again}>
+      <ProfileErrorNote />
       <PartialRecordNote />
       <section className="k-card" aria-label={t('rec.sumLabel')}>
         <div className="k-facts grid-cols-2 lg:[grid-template-columns:repeat(4,1fr)]">

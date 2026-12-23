@@ -16,6 +16,18 @@ export function ImportCard() {
   return <EmptyCard glyph={SCREEN_ICONS.download} title={t('dp.emptyT')} text={t('rec.emptyP')} cta={t('dp.emptyCta')} to="/import" />;
 }
 
+/** Without this a profile that failed to load looks like a student with no GPA. */
+export function ProfileErrorNote() {
+  const { t } = useI18n();
+  const { extras, extrasError, reloadExtras, summary } = useStudentData();
+  if (extras || !extrasError || !summary || hasNoRecord(extrasError)) return null;
+  return (
+    <p className="i-match m-0" role="alert" style={{ color: '#7F4A00', background: '#FBF1E1', borderColor: '#E7CB9D' }}>
+      <span>{t('rec.profileT')}</span> <button type="button" className="k-link" onClick={reloadExtras}>{t('common.retry')}</button>
+    </p>
+  );
+}
+
 /** Shown where the record is used while some of its rows could not be read. */
 export function PartialRecordNote() {
   const { t } = useI18n();

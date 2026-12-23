@@ -11,6 +11,7 @@ import { createReviewCase, useAssignedAdvisor } from '../../data';
 import { useI18n } from '../../i18n/I18nProvider';
 import { caseLabel } from '../../lib/format';
 import { uniqueCitations, verdictChip } from '../../lib/answer';
+import { charCount } from '../../lib/text';
 
 const MAX_NOTE = 1000;
 
@@ -133,7 +134,7 @@ export function AskAdvisorPage() {
           <label htmlFor={noteId}>{t('ask.noteL')}</label>
           <small id={`${noteId}-h`}>{t('ask.noteH')}</small>
           <textarea id={noteId} dir="auto" readOnly={busy} className="k-ta text-start" aria-describedby={`${noteId}-h`} style={{ minHeight: 100 }} value={note} onChange={(e) => setNote(e.target.value)} />
-          <LengthNote length={note.trim().length} max={MAX_NOTE} fmt={fmtNumber} />
+          <LengthNote length={charCount(note.trim())} max={MAX_NOTE} fmt={fmtNumber} />
         </div>
         {advisor.none && !error && <p role="status" className="i-match m-0" style={{ color: '#7F4A00', background: '#FBF1E1', borderColor: '#E7CB9D' }}>{t('ask.errNoAdvisor')}</p>}
         {error && (
@@ -143,7 +144,7 @@ export function AskAdvisorPage() {
           </div>
         )}
         <div className="flex flex-wrap gap-2.5">
-          <button type="button" className="k-btn" onClick={send} disabled={busy || advisor.none || note.trim().length > MAX_NOTE}>
+          <button type="button" className="k-btn" onClick={send} disabled={busy || advisor.none || charCount(note.trim()) > MAX_NOTE}>
             <Glyph d={SCREEN_ICONS.chat} size={16} stroke={2} />
             <span>{busy ? t('ask.sending') : t('ask.send')}</span>
           </button>

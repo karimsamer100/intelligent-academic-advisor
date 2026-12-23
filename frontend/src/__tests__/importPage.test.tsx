@@ -72,3 +72,12 @@ it('a save that ends after the student left does not pull them back', async () =
   await act(async () => slow.release({ status: 204 }));
   expect(here.path).toBe('/record');
 });
+
+it('a save that is refused says why', async () => {
+  server.on('POST /student/record/preview', ok(preview()));
+  server.on('POST /student/record/confirm', fail(422, 'SIS_IDENTITY_MISMATCH'));
+  open('/import');
+  await read();
+  fireEvent.click(await saveButton());
+  await screen.findByText(/another student|different student|not your/i);
+});

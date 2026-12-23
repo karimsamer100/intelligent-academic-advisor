@@ -44,7 +44,7 @@ from app.tools.factory import build_academic_tool_registry
 from app.tools.registry import ToolRegistry
 
 from app.orchestration.course_names import build_course_hint_provider
-from app.orchestration.direct_answers import build_direct_answer_provider
+from app.orchestration.direct_answers import StandingLookup, build_direct_answer_provider
 from app.orchestration.composer import ResponseCompositionPolicy
 from app.orchestration.doc_summary import RagSummaryPolicy
 from app.orchestration.orchestrator import (
@@ -165,6 +165,7 @@ def build_advisor_application(
     context_observer: Callable[[ContextBudgetDecision], None] | None = None,
     composition_policy: ResponseCompositionPolicy | None = None,
     rag_summary_policy: RagSummaryPolicy | None = None,
+    standing_lookup: StandingLookup | None = None,
 ) -> AdvisorApplication:
     """Compose the existing services into one grounded advisor boundary.
 
@@ -209,7 +210,8 @@ def build_advisor_application(
         ),
         direct_answer_provider=(
             build_direct_answer_provider(
-                student_repository=student_repository, load_policy=load_policy
+                student_repository=student_repository, load_policy=load_policy,
+                standing_lookup=standing_lookup,
             )
             if load_policy is not None
             else None

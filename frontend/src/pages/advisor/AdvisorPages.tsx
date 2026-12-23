@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { isApiError } from '../../api';
 import type { AdvisorStudentDetail, ReviewCase } from '../../api';
@@ -11,6 +11,7 @@ import { reviewReasonText, useAdvisorStudent, useAdvisorStudents } from '../../d
 import { usePageTitle } from '../../hooks/usePageTitle';
 import { useI18n } from '../../i18n/I18nProvider';
 import { caseLabel, levelLabel, ltr, num, regulationYear, waitingAge } from '../../lib/format';
+import { useRemembered } from '../../lib/remembered';
 import { matchesStudent } from '../../lib/studentSearch';
 
 type Tab = 'waiting' | 'replied' | 'all';
@@ -52,8 +53,8 @@ export function AdvisorCasesPage() {
   const desktop = useIsDesktop();
   const [params] = useSearchParams();
   const tab = (['waiting', 'replied', 'all'].includes(params.get('tab') ?? '') ? params.get('tab') : 'waiting') as Tab;
-  const [query, setQuery] = useState('');
-  const [sort, setSort] = useState<Sort>('oldest');
+  const [query, setQuery] = useRemembered('queue.search', '');
+  const [sort, setSort] = useRemembered<Sort>('queue.sort', 'oldest');
   const q = query.trim().toLowerCase();
   // Search matches the student's name or ID, or the question itself.
   const matched = useMemo(
@@ -168,8 +169,8 @@ export function AdvisorStudentsPage() {
   const students = useAdvisorStudents();
   const risk = useRisk(students.data);
   const desktop = useIsDesktop();
-  const [query, setQuery] = useState('');
-  const [filter, setFilter] = useState<Filter>('all');
+  const [query, setQuery] = useRemembered('students.search', '');
+  const [filter, setFilter] = useRemembered<Filter>('students.filter', 'all');
   const hasRisk = !!risk.data;
   const rank = (id: string) => ({ high: 0, medium: 1, low: 2 })[risk.data?.[id]?.level ?? 'low'];
 

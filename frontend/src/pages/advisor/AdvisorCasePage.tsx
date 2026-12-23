@@ -17,6 +17,7 @@ import type { MessageKey } from '../../i18n/en';
 import { verdictChip } from '../../lib/answer';
 import { caseLabel, errorKey, repliesOf, waitingAge } from '../../lib/format';
 import { readReplyDraft, writeReplyDraft } from '../../lib/replyDraft';
+import { charCount } from '../../lib/text';
 
 /** A reply went out, no answer came back, and the case could not be read again. */
 class UnsureSent extends Error {}
@@ -121,7 +122,8 @@ function CaseView({ caseId }: { caseId: string }) {
   const done = kase?.status === 'REVIEWED';
   const replied = !!kase && repliesOf(kase).length > 0;
   const stTone = done || replied ? TONE.ok : TONE.review;
-  const tooLong = reply.trim().length > MAX_REPLY;
+  const replyLength = charCount(reply.trim());
+  const tooLong = replyLength > MAX_REPLY;
 
   return (
     <AdvisorShell wide>
@@ -224,9 +226,9 @@ function CaseView({ caseId }: { caseId: string }) {
                   <label htmlFor={replyId}>{t('av.replyL', { name: kase.student.first_name })}</label>
                   <small id={`${replyId}-h`}>{t('av.replyH')}</small>
                   <textarea id={replyId} dir="auto" className="k-ta text-start" aria-describedby={`${replyId}-h`} style={{ minHeight: 120 }} value={reply} readOnly={busy} onChange={(e) => setReply(e.target.value)} />
-                  {reply.length > MAX_REPLY * 0.9 && (
+                  {replyLength > MAX_REPLY * 0.9 && (
                     <small role={tooLong ? 'alert' : undefined} className="k-muted" style={tooLong ? { color: '#A62D24' } : undefined}>
-                      {tooLong ? t('av.tooLong', { n: fmtNumber(reply.trim().length), max: fmtNumber(MAX_REPLY) }) : t('chat.counter', { n: fmtNumber(reply.trim().length), max: fmtNumber(MAX_REPLY) })}
+                      {tooLong ? t('av.tooLong', { n: fmtNumber(replyLength), max: fmtNumber(MAX_REPLY) }) : t('chat.counter', { n: fmtNumber(replyLength), max: fmtNumber(MAX_REPLY) })}
                     </small>
                   )}
                 </div>
