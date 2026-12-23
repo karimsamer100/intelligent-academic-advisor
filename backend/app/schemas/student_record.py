@@ -139,6 +139,7 @@ class StandingReason(BaseModel):
 
 class StudentProfileExtras(BaseModel):
     display_name: str
+    display_name_ar: str | None = None
     first_name: str
     university_id: str
     level: str | None
@@ -147,6 +148,8 @@ class StudentProfileExtras(BaseModel):
     standing_reason: StandingReason | None = None
     credits_in_progress: int | float | None
     credits_check: CreditsCheck | None = None
+    # PARTIAL: some rows could not be read, so most answers need the advisor.
+    history_coverage: Literal["COMPLETE", "PARTIAL"] | None = None
     field_training: FieldTrainingProgress
 
 

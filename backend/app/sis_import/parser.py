@@ -137,7 +137,12 @@ def normalize_course_code(code: str) -> str:
     return compact.upper()
 
 
+# Direction marks a browser copies along with Arabic pages; they print as nothing.
+_DIRECTION_MARKS_RE = re.compile("[\u061c\u200b\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]")
+
+
 def parse_sis_paste(text: str) -> ParsedSis:
+    text = _DIRECTION_MARKS_RE.sub("", text)
     lines = text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
     profile = _parse_profile(lines)
 

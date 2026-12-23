@@ -134,6 +134,7 @@ class ReviewCaseService:
             or (account.account_id if account else ""),
             "display_name": profile.get("display_name")
             or (account.display_name if account else student_id),
+            "display_name_ar": profile.get("display_name_ar"),
             "first_name": profile.get("first_name")
             or (account.first_name if account else ""),
             "regulation": summary.get("regulation"),

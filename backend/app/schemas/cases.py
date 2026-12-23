@@ -62,6 +62,7 @@ class CasePlan(BaseModel):
     status: str
     total_credit_hours: int | float | None
     max_credit_hours: int | float | None
+    max_course_count: int | None = None
     courses: list[PlanCourse]
 
 
@@ -69,6 +70,7 @@ class CaseStudentSnapshot(BaseModel):
     student_id: str
     university_id: str
     display_name: str
+    display_name_ar: str | None = None  # so the advisor can search by it
     first_name: str
     regulation: str | None
     program: str | None

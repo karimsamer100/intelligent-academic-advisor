@@ -982,28 +982,28 @@ def _audit_headline(reg: str, kind: RenderedVerdictKind) -> dict[str, str]:
     table = {
         RenderedVerdictKind.REQUIREMENTS_SATISFIED: (
             ("The modeled degree-audit requirements are satisfied.", "According to the degree audit, the modeled requirements are all satisfied."),
-            ("متطلبات تدقيق الدرجة المحسوبة مستوفاة.", "وفق تدقيق الدرجة، جميع المتطلبات المحسوبة مستوفاة."),
-            ("متطلبات تدقيق الدرجة المحسوبة مستوفاة.", "حسب تدقيق الدرجة، كل المتطلبات المحسوبة مستوفاة."),
+            ("متطلبات التخرج المحسوبة مستوفاة.", "وفق حساب متطلبات التخرج، جميع المتطلبات المحسوبة مستوفاة."),
+            ("متطلبات التخرج المحسوبة مستوفاة.", "حسب حساب متطلبات التخرج، كل المتطلبات المحسوبة مستوفاة."),
         ),
         RenderedVerdictKind.REQUIREMENTS_NOT_SATISFIED: (
             ("The modeled degree-audit requirements are not satisfied.", "According to the degree audit, some modeled requirements are still not satisfied."),
-            ("متطلبات تدقيق الدرجة المحسوبة غير مستوفاة.", "وفق تدقيق الدرجة، لا تزال بعض المتطلبات المحسوبة غير مستوفاة."),
-            ("متطلبات تدقيق الدرجة المحسوبة مش مستوفاة.", "حسب تدقيق الدرجة، لسه فيه متطلبات محسوبة مش مستوفاة."),
+            ("متطلبات التخرج المحسوبة غير مستوفاة.", "وفق حساب متطلبات التخرج، لا تزال بعض المتطلبات المحسوبة غير مستوفاة."),
+            ("متطلبات التخرج المحسوبة مش مستوفاة.", "حسب حساب متطلبات التخرج، لسه فيه متطلبات محسوبة مش مستوفاة."),
         ),
         RenderedVerdictKind.REQUIRES_HUMAN_REVIEW: (
             ("The degree-audit result requires human review.", "The degree-audit result needs a human review before it can be relied on."),
-            ("نتيجة تدقيق الدرجة تتطلب مراجعة بشرية.", "نتيجة تدقيق الدرجة تحتاج إلى مراجعة بشرية قبل الاعتماد عليها."),
-            ("نتيجة تدقيق الدرجة محتاجة مراجعة بشرية.", "نتيجة تدقيق الدرجة لازم تتراجع بشريًا قبل الاعتماد عليها."),
+            ("نتيجة حساب متطلبات التخرج تتطلب مراجعة بشرية.", "نتيجة حساب متطلبات التخرج تحتاج إلى مراجعة بشرية قبل الاعتماد عليها."),
+            ("نتيجة حساب متطلبات التخرج محتاجة مراجعة بشرية.", "نتيجة حساب متطلبات التخرج لازم تتراجع بشريًا قبل الاعتماد عليها."),
         ),
         RenderedVerdictKind.UNSUPPORTED: (
             ("Planning cannot safely complete this degree audit.", "Planning is not able to safely finish this degree audit."),
-            ("لا يستطيع محرك التخطيط إكمال تدقيق الدرجة بأمان.", "تعذر على محرك التخطيط إنهاء تدقيق الدرجة بأمان."),
-            ("محرك التخطيط مش قادر يكمل تدقيق الدرجة بأمان.", "محرك التخطيط مقدرش يخلص تدقيق الدرجة بأمان."),
+            ("لا يستطيع محرك التخطيط إكمال حساب متطلبات التخرج بأمان.", "تعذر على محرك التخطيط إنهاء حساب متطلبات التخرج بأمان."),
+            ("محرك التخطيط مش قادر يكمل حساب متطلبات التخرج بأمان.", "محرك التخطيط مقدرش يخلص حساب متطلبات التخرج بأمان."),
         ),
         RenderedVerdictKind.INDETERMINATE: (
             ("The degree-audit result is indeterminate.", "The degree audit did not reach a clear result."),
-            ("نتيجة تدقيق الدرجة غير محددة.", "لم يصل تدقيق الدرجة إلى نتيجة واضحة."),
-            ("نتيجة تدقيق الدرجة مش محددة.", "تدقيق الدرجة مجاش بنتيجة واضحة."),
+            ("نتيجة حساب متطلبات التخرج غير محددة.", "لم يصل حساب متطلبات التخرج إلى نتيجة واضحة."),
+            ("نتيجة حساب متطلبات التخرج مش محددة.", "حساب متطلبات التخرج مجاش بنتيجة واضحة."),
         ),
     }
     en, ar, eg = table[kind]
@@ -1034,8 +1034,8 @@ def _degree_audit_atoms(
         texts = {
             "completed": (
                 (f"Completed credit hours: {n}.", f"You have completed {en_credit_hours(value)} in the modeled audit."),
-                (f"الساعات المكتملة: {ar_credit_hours(value)}.", f"المكتمل حتى الآن في التدقيق المحسوب: {ar_credit_hours(value)}."),
-                (f"الساعات المكتملة: {ar_credit_hours(value, egyptian=egy)}.", f"المكتمل لحد دلوقتي في التدقيق المحسوب: {ar_credit_hours(value, egyptian=egy)}."),
+                (f"الساعات المكتملة: {ar_credit_hours(value)}.", f"المكتمل حتى الآن في الحساب من سجلك: {ar_credit_hours(value)}."),
+                (f"الساعات المكتملة: {ar_credit_hours(value, egyptian=egy)}.", f"المكتمل لحد دلوقتي في الحساب من سجلك: {ar_credit_hours(value, egyptian=egy)}."),
             ),
             "required": (
                 (f"Required credit hours: {n}.", f"The modeled requirements total {en_credit_hours(value)}."),
@@ -1044,8 +1044,8 @@ def _degree_audit_atoms(
             ),
             "remaining": (
                 (f"Remaining credit hours: {n}.", f"{en_credit_hours(value)} remain in the modeled audit.".capitalize()),
-                (f"الساعات المتبقية: {ar_credit_hours(value)}.", f"المتبقي في التدقيق المحسوب: {ar_credit_hours(value)}."),
-                (f"الساعات المتبقية: {ar_credit_hours(value, egyptian=egy)}.", f"المتبقي في التدقيق المحسوب: {ar_credit_hours(value, egyptian=egy)}."),
+                (f"الساعات المتبقية: {ar_credit_hours(value)}.", f"المتبقي في الحساب من سجلك: {ar_credit_hours(value)}."),
+                (f"الساعات المتبقية: {ar_credit_hours(value, egyptian=egy)}.", f"المتبقي في الحساب من سجلك: {ar_credit_hours(value, egyptian=egy)}."),
             ),
         }[key]
         atoms.append(

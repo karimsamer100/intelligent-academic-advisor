@@ -653,6 +653,7 @@ class SisImportService:
         standing, standing_reason = self._standing(record, terms)
         return {
             "display_name": name,
+            "display_name_ar": profile.get("arabic_name"),
             "first_name": name.split()[0] if name else "",
             "university_id": profile.get("university_id") or "",
             "level": latest["level"] if latest else None,
@@ -661,6 +662,7 @@ class SisImportService:
             "standing_reason": standing_reason,
             "credits_in_progress": self._credits_in_progress(record),
             "credits_check": record.get("credits_check"),
+            "history_coverage": record.get("history_coverage"),
             "field_training": {
                 "status": status,
                 "opens_at_credits": None,

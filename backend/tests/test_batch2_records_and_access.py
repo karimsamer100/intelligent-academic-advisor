@@ -328,3 +328,32 @@ def test_a_course_passed_again_to_improve_it_still_counts_as_passed(static, betw
         {"grade": "D", "term": "Spring 2024", "hours": 3.0, "gpa": 1.0},
     ]
     assert options(static, OneStudent(data)) == plain
+
+
+# ------------------------------------------------- what the pages need to explain
+def test_the_profile_says_when_the_record_is_partial(demo: Harness, student) -> None:
+    url = "/api/v1/student/profile"
+    assert demo.client.get(url, headers=student).json()["history_coverage"] == "COMPLETE"
+    odd = make_paste([*FULL, row("NOPE1", name="")])
+    assert demo.client.post(CONFIRM, json={"text": odd}, headers=student).status_code == 204
+    assert demo.client.get(url, headers=student).json()["history_coverage"] == "PARTIAL"
+
+
+def test_the_advisor_gets_the_arabic_name_to_search_by(demo: Harness, student) -> None:
+    profile = demo.client.get("/api/v1/student/profile", headers=student).json()
+    assert profile["display_name_ar"] == parse_sis_paste(make_paste(FULL)).profile.arabic_name
+    sent = demo.client.post(QUESTION, json={"question": "hi", "include_plan": False}, headers=student).json()
+    assert sent["student"]["display_name_ar"] == profile["display_name_ar"]
+
+
+def test_the_attached_plan_keeps_the_course_limit(demo: Harness, student) -> None:
+    demo.client.put(PLAN, json={"course_codes": ["CSE142"]}, headers=student)
+    sent = demo.client.post(QUESTION, json={"question": "ok?", "include_plan": True}, headers=student).json()
+    checked = demo.client.post(PLAN + "/check", json={"course_codes": ["CSE142"]}, headers=student).json()
+    assert sent["plan"]["max_course_count"] == checked["load"]["max_course_count"]
+
+
+def test_invisible_direction_marks_change_nothing() -> None:
+    clean = make_paste(FULL)
+    marked = clean.replace("CSE141", "\u200eCSE141\u200f").replace("99P0001", "\u202a99P0001\u202c")
+    assert parse_sis_paste(marked) == parse_sis_paste(clean)

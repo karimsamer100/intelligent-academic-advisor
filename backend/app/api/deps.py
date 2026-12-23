@@ -541,6 +541,7 @@ def get_review_case_service(
             "status": result["status"],
             "total_credit_hours": result["load"].get("total_credit_hours"),
             "max_credit_hours": result["load"].get("max_credit_hours"),
+            "max_course_count": result["load"].get("max_course_count"),
             "courses": result["courses"],
         }
 
