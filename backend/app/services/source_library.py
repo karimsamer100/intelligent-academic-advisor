@@ -6,6 +6,7 @@ chunk gives the stored chunk text.  An unknown id gives no text, never a guess.
 
 from __future__ import annotations
 
+import ast
 import hashlib
 import json
 from functools import lru_cache
@@ -28,6 +29,38 @@ def _load(path: Path) -> list[dict[str, Any]]:
     return [item for item in data if isinstance(item, dict)] if isinstance(data, list) else []
 
 
+# Units that only say what kind of value it is; the value reads better alone.
+_WORDLESS_UNITS = {
+    "advisor", "condition", "conditions", "exemption", "grade", "grading", "sequence",
+    "table values", "warning counter",
+}
+
+
+def _rule_summary(raw: Any) -> str | None:
+    """A readable line for rules stored as fields instead of a quotation."""
+
+    if isinstance(raw, str) and raw.lstrip().startswith("{"):
+        try:
+            raw = ast.literal_eval(raw.strip())
+        except (ValueError, SyntaxError):
+            return None
+    if not isinstance(raw, dict):
+        return None
+    condition, value, unit, effect = (
+        str(raw.get(name) if raw.get(name) is not None else "").strip()
+        for name in ("condition", "threshold_or_value", "unit", "effect")
+    )
+    # "21 CH OR 8 courses" already has its units; "whichever greater" explains it.
+    value = value.replace(" OR ", " or ").replace(" CH", " credit hours")
+    unit = {"CH": "credit hours", "whichever greater": "whichever is greater",
+            "whichever less": "whichever is less"}.get(unit, unit)
+    if unit in _WORDLESS_UNITS:
+        unit = ""
+    number = f"{value} ({unit})" if unit.startswith("whichever") else f"{value} {unit}".strip()
+    head = f"{condition}: {number}" if condition and number else condition or number
+    return "\n".join(part for part in (head, effect) if part) or None
+
+
 class SourceLibrary:
     def __init__(self, dataset_root: Path) -> None:
         folder = Path(dataset_root) / "normalized"
@@ -39,8 +72,11 @@ class SourceLibrary:
         for name, key, text_key in _RULE_FILES:
             for item in _load(folder / name):
                 if item.get(key) and item.get(text_key):
+                    summary = _rule_summary(item[text_key])
                     self._rules[str(item[key])] = {
-                        "text": str(item[text_key]).strip(),
+                        "text": summary or str(item[text_key]).strip(),
+                        # Our own short form of the rule, not words of the bylaw.
+                        "is_summary": summary is not None,
                         "source_id": item.get("source_id"),
                         "page": item.get("source_page"),
                         # "R23:CAIE:CSE482" -> "CSE482"; None for a general rule.

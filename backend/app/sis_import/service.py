@@ -10,12 +10,15 @@ import logging
 from dataclasses import dataclass
 from typing import Any, Protocol
 
-from app.core.exceptions import AcademicDataUnavailableError
+from app.core.exceptions import AcademicDataUnavailableError, AppError
 from app.planning.audit.degree_groups import PoolSpec, degree_groups, pool_specs
 from app.planning.domain.course import Program, Regulation
 from app.sis_import.errors import (
+    CurrentCoursesChangedError,
     CurrentCoursesInvalidError,
+    PlanChangedError,
     PlanCoursesInvalidError,
+    RecordWouldLoseCoursesError,
     SisIdentityMismatchError,
     SisPasteInvalidError,
     SisPasteTooLargeError,
@@ -24,6 +27,7 @@ from app.sis_import.errors import (
 )
 from app.sis_import.parser import (
     PARSER_VERSION,
+    WITHDRAWN_GRADE,
     ParsedAttempt,
     ParsedCourseRow,
     ParsedSis,
@@ -184,8 +188,10 @@ def evaluate_attempts(row: ParsedCourseRow) -> tuple[str | None, tuple[dict[str,
     )  # stable: pasted order (newest first) is kept for equal terms
     final, rest = ordered[0], ordered[1:]
     unknown = False
-    # A course the SIS lists as Succeeded cannot end in F: do not trust that line.
-    grade = final.grade if final.grade_known and final.grade != "F" else None
+    # A course the SIS lists as Succeeded cannot end in F or W: do not trust that line.
+    grade = (
+        final.grade if final.grade_known and final.grade not in {"F", WITHDRAWN_GRADE} else None
+    )
     if grade is None:
         unknown = True
     earlier: list[dict[str, Any]] = []
@@ -236,14 +242,23 @@ class ValidatedImport:
         # A readable course we simply do not model does not hide anything else.
         isolated = sum(1 for r in self.rows if r.isolated)
         blocking = self.issues_count - isolated
-        return "PARTIAL" if blocking or self.parsed.malformed_term_rows else "COMPLETE"
+        if blocking or self.parsed.malformed_term_rows:
+            return "PARTIAL"
+        # An empty course table cannot be the whole story of a student with passed hours.
+        if not self.rows and any(t.cumulative_hours > 0 for t in self.parsed.terms):
+            return "PARTIAL"
+        return "COMPLETE"
 
     @property
     def credits_check(self) -> dict[str, Any] | None:
         """SIS cumulative hours against the hours of the passed courses in the paste."""
 
         latest = self.latest_term
-        if latest is None or latest.cumulative_hours is None:
+        if (
+            latest is None
+            or latest.cumulative_hours is None
+            or self.parsed.latest_term_unreadable
+        ):
             return None
         counted = sum(float(r.row.hours or 0) for r in self.rows if r.imported or r.isolated)
         return {
@@ -352,9 +367,15 @@ class SisImportService:
         )
 
     # --------------------------------------------------------------- preview
-    def preview(self, text: str, *, expected_university_id: str | None = None) -> dict[str, Any]:
+    def preview(
+        self,
+        text: str,
+        *,
+        expected_university_id: str | None = None,
+        student_id: str | None = None,
+    ) -> dict[str, Any]:
         v = self.validate(text, expected_university_id=expected_university_id)
-        latest = v.latest_term
+        latest = None if v.parsed.latest_term_unreadable else v.latest_term
         profile = v.parsed.profile
         return {
             "rows": [self._preview_row(v, r) for r in v.rows]
@@ -363,6 +384,7 @@ class SisImportService:
             "issues_count": v.issues_count,
             "history_coverage": v.history_coverage,
             "credits_check": v.credits_check,
+            "missing_courses": self._missing_from(student_id, v) if student_id else [],
             "profile": {
                 "name": profile.english_name,
                 "name_ar": profile.arabic_name,
@@ -478,6 +500,7 @@ class SisImportService:
                 }
                 for t in v.parsed.terms
             ],
+            "latest_term_unreadable": v.parsed.latest_term_unreadable,
             "history_coverage": v.history_coverage,
             "excluded_rows": v.issues_count,
             "credits_check": v.credits_check,
@@ -490,18 +513,37 @@ class SisImportService:
             "planned_courses": [],
         }
 
+    def _missing_from(self, student_id: str, v: ValidatedImport) -> list[dict[str, Any]]:
+        stored = self._store.get_active(student_id)
+        return _lost_courses(stored.record, self.build_record(v)) if stored else []
+
     def confirm(
-        self, student_id: str, text: str, *, expected_university_id: str | None = None
+        self,
+        student_id: str,
+        text: str,
+        *,
+        expected_university_id: str | None = None,
+        accept_missing_courses: bool = False,
     ) -> bool:
         v = self.validate(text, expected_university_id=expected_university_id)
         record = self.build_record(v)
-        previous = self._store.get_active(student_id)
-        if previous is not None and _same_plan(previous.record, record):
+
+        def merge(previous: dict[str, Any] | None) -> dict[str, Any]:
+            if previous is None:
+                return record
+            if _lost_courses(previous, record) and not accept_missing_courses:
+                raise RecordWouldLoseCoursesError()
+            if not _same_plan(previous, record):
+                return record
             # Courses the student said they are taking now stay, unless they are passed.
             passed = {c["code"] for c in record["courses"]}
-            for key in ("current_courses", "planned_courses"):
-                record[key] = [c for c in previous.record.get(key, []) if c not in passed]
-        return self._store.save(student_id, record, PARSER_VERSION)
+            kept = {
+                key: [c for c in previous.get(key, []) if c not in passed]
+                for key in ("current_courses", "planned_courses")
+            }
+            return {**record, **kept}
+
+        return self._store.save(student_id, merge, PARSER_VERSION)
 
     # -------------------------------------------------------- current courses
     def current_courses(self, student_id: str) -> dict[str, Any]:
@@ -518,8 +560,14 @@ class SisImportService:
             ]
         }
 
-    def set_current_courses(self, student_id: str, codes: list[str]) -> dict[str, Any]:
-        """Replace the courses the student says they are taking this term."""
+    def set_current_courses(
+        self, student_id: str, codes: list[str], *, base: list[str] | None = None
+    ) -> dict[str, Any]:
+        """Replace the courses the student says they are taking this term.
+
+        ``base`` is the list the page showed: a page left open on another device must
+        not bring back what was removed since.
+        """
 
         record = self._record(student_id)
         catalog = self._catalog.courses_for(Regulation(record["regulation"]), record["program"])
@@ -528,18 +576,36 @@ class SisImportService:
         passed = {c["code"] for c in record.get("courses", [])}
         if None in wanted or len(set(wanted)) != len(wanted) or passed.intersection(wanted):
             raise CurrentCoursesInvalidError()
-        self._edit(student_id, "current_courses", sorted(wanted))
+        self._edit(
+            student_id, "current_courses", sorted(wanted), base, CurrentCoursesChangedError
+        )
         return self.current_courses(student_id)
 
-    def _edit(self, student_id: str, key: str, codes: list[str]) -> None:
-        if self._store.change(student_id, lambda record: {**record, key: codes}) is None:
+    def _edit(
+        self,
+        student_id: str,
+        key: str,
+        codes: list[str],
+        base: list[str] | None,
+        changed: type[AppError],
+    ) -> None:
+        def edit(record: dict[str, Any]) -> dict[str, Any]:
+            now = record.get(key) or []
+            # Saving again what is already there (a retry) is not a conflict.
+            if base is not None and set(now) not in (set(base), set(codes)):
+                raise changed()
+            return {**record, key: codes}
+
+        if self._store.change(student_id, edit) is None:
             raise StudentRecordNotFoundError()
 
     # ------------------------------------------------------------- saved plan
     def saved_plan(self, student_id: str) -> dict[str, Any]:
         return {"course_codes": list(self._record(student_id).get("planned_courses") or [])}
 
-    def save_plan(self, student_id: str, codes: list[str]) -> dict[str, Any]:
+    def save_plan(
+        self, student_id: str, codes: list[str], *, base: list[str] | None = None
+    ) -> dict[str, Any]:
         """Keep the student's draft plan; it is checked again each time it is read."""
 
         record = self._record(student_id)
@@ -548,7 +614,7 @@ class SisImportService:
         wanted = [by_key.get(normalize_course_code(code).casefold()) for code in codes]
         if None in wanted or len(set(wanted)) != len(wanted):
             raise PlanCoursesInvalidError()
-        self._edit(student_id, "planned_courses", wanted)
+        self._edit(student_id, "planned_courses", wanted, base, PlanChangedError)
         return self.saved_plan(student_id)
 
     def courses_for_advisor(self, student_id: str) -> dict[str, Any] | None:
@@ -573,7 +639,7 @@ class SisImportService:
         record = self._record(student_id)
         profile = record["profile"]
         terms = record.get("terms", [])
-        latest = max(terms, key=lambda t: term_sort_key(t["term"], t["study_year"]), default=None)
+        latest = _latest_term(record)
         name = profile.get("english_name") or ""
         weeks_done = profile.get("training_weeks_approved")
         weeks_required = self._catalog.required_training_weeks(
@@ -621,7 +687,7 @@ class SisImportService:
         rule_lookup = getattr(self._catalog, "academic_warning_rule", None)
         rule = rule_lookup(Regulation(record["regulation"]), record["program"]) if rule_lookup else None
         main_terms = [t for t in terms if t["term"].split()[0] in {"Fall", "Spring"}]
-        if rule is None or not main_terms:
+        if rule is None or not main_terms or record.get("latest_term_unreadable"):
             return None, None
         latest = max(main_terms, key=lambda t: term_sort_key(t["term"], t["study_year"]))
         if latest.get("cumulative_gpa") is None:
@@ -726,7 +792,9 @@ class SisImportService:
                         {
                             "term": a["term"],
                             "grade": a["grade"],
-                            "status": "FAILED" if a["grade"] == "F" else "PASSED",
+                            "status": {"F": "FAILED", WITHDRAWN_GRADE: "WITHDRAWN"}.get(
+                                a["grade"], "PASSED"
+                            ),
                         }
                         for a in course.get("attempts", [])
                     ],
@@ -754,6 +822,31 @@ class SisImportService:
 
 def _name_key(name: str | None) -> str:
     return "".join(ch for ch in (name or "").casefold() if ch.isalnum())
+
+
+def _latest_term(record: dict[str, Any]) -> dict[str, Any] | None:
+    """The newest term, or None when the paste had a newer one we could not read."""
+
+    if record.get("latest_term_unreadable"):
+        return None
+    return max(
+        record.get("terms", []),
+        key=lambda t: term_sort_key(t["term"], t["study_year"]),
+        default=None,
+    )
+
+
+def _lost_courses(before: dict[str, Any], after: dict[str, Any]) -> list[dict[str, Any]]:
+    """Courses of the saved record that the new one does not have."""
+
+    keys = ("courses", "unrecognized_courses")
+    kept = {c["code"] for key in keys for c in after.get(key, [])}
+    return [
+        {"code": c["code"], "name": c.get("name")}
+        for key in keys
+        for c in before.get(key, [])
+        if c["code"] not in kept
+    ]
 
 
 def _same_plan(a: dict[str, Any], b: dict[str, Any]) -> bool:

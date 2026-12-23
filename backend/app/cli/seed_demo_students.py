@@ -59,7 +59,9 @@ def seed(
         if not apply:
             out(f"{account_id}: would import ({summary})")
             continue
-        changed = service.confirm(student_id, text, expected_university_id=account_id)
+        changed = service.confirm(
+            student_id, text, expected_university_id=account_id, accept_missing_courses=True
+        )
         out(f"{account_id}: {'imported' if changed else 'unchanged'} ({summary})")
     return 1 if failures else 0
 

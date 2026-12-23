@@ -42,7 +42,7 @@ def create_case(
     status_code=201,
     summary="Ask my advisor directly, optionally with my saved plan",
     responses={
-        409: {"model": ErrorResponse, "description": "NO_ADVISOR_ASSIGNED, OPEN_QUESTION_LIMIT or PLAN_NOT_SAVED"},
+        409: {"model": ErrorResponse, "description": "NO_ADVISOR_ASSIGNED, OPEN_QUESTION_LIMIT, PLAN_NOT_SAVED, PLAN_CHANGED or REQUEST_ID_REUSED"},
     },
 )
 def ask_advisor(
@@ -50,7 +50,13 @@ def ask_advisor(
     student_id: CurrentStudentIdDependency,
     service: ReviewCaseServiceDependency,
 ) -> Any:
-    return service.ask(student_id, question=body.question, include_plan=body.include_plan)
+    return service.ask(
+        student_id,
+        question=body.question,
+        include_plan=body.include_plan,
+        plan_course_codes=body.plan_course_codes,
+        request_id=str(body.request_id) if body.request_id else None,
+    )
 
 
 @router.get(

@@ -46,6 +46,11 @@ class SavedPlan(BaseModel):
     course_codes: list[str] = Field(max_length=8)
 
 
+class SavePlanRequest(SavedPlan):
+    # The plan the page showed. When the saved one changed since, the save is refused.
+    base_course_codes: list[str] | None = Field(default=None, max_length=50)
+
+
 class PlanCheckResponse(BaseModel):
     status: str
     authoritative: Literal[False]

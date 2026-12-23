@@ -23,6 +23,9 @@ _REPO_ROOT_ENV_FILE = _REPO_ROOT / ".env"
 _DEFAULT_ACADEMIC_DATA_PATH = _REPO_ROOT / "data" / "academic"
 _LEGACY_ACADEMIC_PATH_BASE = _REPO_ROOT / "backend"
 
+# Its passwords are written in the documentation, so anyone can sign in with them.
+_PUBLISHED_ACCOUNTS = _REPO_ROOT / "data" / "students" / "demo_accounts.json"
+
 _VALID_LOG_LEVELS = {"CRITICAL", "ERROR", "WARNING", "INFO", "DEBUG"}
 
 
@@ -30,6 +33,15 @@ def _resolve_academic_path(value: Path, *, base: Path) -> Path:
     """Resolve one configured academic root independently of process CWD."""
 
     return (value if value.is_absolute() else base / value).resolve()
+
+
+def _password_hashes(path: Path) -> set[str]:
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+        people = [*raw.get("students", []), *raw.get("advisors", [])]
+        return {str(person["password_hash"]) for person in people}
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return set()
 
 
 class Settings(BaseSettings):
@@ -144,7 +156,7 @@ class Settings(BaseSettings):
     # for the fake accounts in DEMO_ACCOUNTS_PATH.  AUTH_SECRET is then required.
     auth_mode: Literal["off", "demo"] = "off"
     auth_secret: SecretStr | None = None
-    demo_accounts_path: Path = _REPO_ROOT / "data" / "students" / "demo_accounts.json"
+    demo_accounts_path: Path = _PUBLISHED_ACCOUNTS
     # Failed sign-ins allowed per account and per client address inside the
     # window before /auth/sign-in answers 429.  In-process: one API worker.
     sign_in_max_failures: int = Field(default=5, gt=0)
@@ -249,6 +261,37 @@ class Settings(BaseSettings):
                 raise ValueError(
                     "AUTH_MODE=demo requires AUTH_SECRET of at least 32 characters "
                     "(set it in the local .env, never commit it)."
+                )
+        return self
+
+    @model_validator(mode="after")
+    def _refuse_demo_setup_in_production(self) -> "Settings":
+        """Production must not lose data on restart or accept published passwords."""
+
+        if not self.is_production:
+            return self
+        in_memory = [
+            name.upper()
+            for name in (
+                "chat_session_store_backend",
+                "student_record_store_backend",
+                "review_case_store_backend",
+            )
+            if getattr(self, name) != "postgres"
+        ]
+        if in_memory:
+            raise ValueError(
+                f"APP_ENV=production needs {', '.join(in_memory)}=postgres: "
+                "the memory store loses everything on restart."
+            )
+        if self.auth_mode == "demo":
+            hashes = _password_hashes(self.demo_accounts_path)
+            if not hashes:
+                raise ValueError("DEMO_ACCOUNTS_PATH has no readable accounts.")
+            if hashes & _password_hashes(_PUBLISHED_ACCOUNTS):
+                raise ValueError(
+                    "APP_ENV=production cannot use the demo accounts published in the "
+                    "repository. Point DEMO_ACCOUNTS_PATH to your own accounts file."
                 )
         return self
 

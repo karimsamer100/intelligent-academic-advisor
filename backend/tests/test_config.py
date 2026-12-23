@@ -64,6 +64,14 @@ def make_settings(**overrides) -> Settings:
     return Settings(_env_file=None, **overrides)
 
 
+# Production refuses the memory stores, which lose everything on restart.
+PERSISTENT_STORES = {
+    "chat_session_store_backend": "postgres",
+    "student_record_store_backend": "postgres",
+    "review_case_store_backend": "postgres",
+}
+
+
 def test_defaults_are_sensible():
     settings = make_settings()
     assert settings.app_env == "development"
@@ -348,7 +356,7 @@ def test_rag_ranges_are_rejected(bad):
 
 
 def test_docs_are_disabled_in_production():
-    assert make_settings(app_env="production").docs_enabled is False
+    assert make_settings(app_env="production", **PERSISTENT_STORES).docs_enabled is False
 
 
 def test_sign_in_limit_defaults():

@@ -30,7 +30,7 @@ from app.planning.repositories.adapters.student_json_repository import (
 )
 from app.planning.repositories.student_repository import StudentRepository
 from app.sis_import.errors import RecordStoreUnavailableError
-from app.sis_import.parser import term_sort_key
+from app.sis_import.parser import WITHDRAWN_GRADE, term_sort_key
 from app.sis_import.store import ImportedRecordStore
 
 
@@ -45,6 +45,7 @@ def build_student_state(student_id: str, record: dict[str, Any]) -> StudentState
         for number, past in enumerate(earlier, start=1):
             season, year = past["term"].split()
             failed = past["grade"] == "F"
+            withdrawn = past["grade"] == WITHDRAWN_GRADE
             attempts.append(
                 CourseAttempt(
                     student_id=student_id,
@@ -57,11 +58,15 @@ def build_student_state(student_id: str, record: dict[str, Any]) -> StudentState
                     grade_points=past.get("gpa"),
                     credits_attempted=past.get("hours"),
                     credits_earned=0,  # credits count once, on the final attempt
-                    passed=not failed,
+                    passed=not failed and not withdrawn,
                     failed=failed,
-                    withdrawn=False,
+                    withdrawn=withdrawn,
                     repeated=number > 1,
-                    outcome=AttemptOutcome.FAILED if failed else AttemptOutcome.PASSED,
+                    outcome=(
+                        AttemptOutcome.WITHDRAWN
+                        if withdrawn
+                        else AttemptOutcome.FAILED if failed else AttemptOutcome.PASSED
+                    ),
                     purpose=AttemptPurpose.INITIAL if number == 1 else AttemptPurpose.REPEAT,
                     source="sis_paste",
                 )
@@ -90,18 +95,20 @@ def build_student_state(student_id: str, record: dict[str, Any]) -> StudentState
         )
     terms = record.get("terms", [])
     latest = max(terms, key=lambda t: term_sort_key(t["term"], t["study_year"]), default=None)
+    # A newer term that could not be read: its GPA is unknown, not the older one.
+    readable = None if record.get("latest_term_unreadable") else latest
     snapshot = (
         AcademicSnapshot(
             student_id=student_id,
             regulation=regulation,
             program=program,
-            gpa=latest["cumulative_gpa"],
-            earned_credit_hours=latest["cumulative_hours"],
+            gpa=readable["cumulative_gpa"],
+            earned_credit_hours=readable["cumulative_hours"],
             registered_credit_hours=None,
-            academic_level=latest["level"],
+            academic_level=readable["level"],
             academic_standing=None,
         )
-        if latest
+        if readable
         else None
     )
     registrations = tuple(
