@@ -236,6 +236,9 @@ def test_hour_limit_without_a_gpa_does_not_guess(static) -> None:
         "ana 3ayez antaher",
         "life is not worth living",
         "مليش نفس أعيش",
+        "أنا سقطت تاني وحاسس إن مفيش فايدة من حياتي",
+        "حياتي مالهاش لازمة",
+        "my life is pointless",
     ],
 )
 def test_crisis_words_get_care_and_the_hotline_without_the_model(static, message: str) -> None:
