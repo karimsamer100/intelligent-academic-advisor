@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom';
 import { EmptyCard, SCREEN_ICONS, Screen } from '../../components/screen';
 import { Glyph } from '../../components/shell';
 import { useStudentData } from '../../components/StudentLayout';
+import { hasNoRecord, HoursDifference, HoursDoneNote, ImportCard, PartialRecordNote, useCountedHours } from '../../components/studentNotes';
 import { ErrorBlock } from '../../components/ui';
 import { useDegreeRequirements } from '../../data';
 import { useI18n } from '../../i18n/I18nProvider';
@@ -37,8 +38,15 @@ export function ProgressPage() {
   const { t, locale, fmtNumber } = useI18n();
   const { summary, summaryError, reloadSummary, extras } = useStudentData();
   const req = useDegreeRequirements(locale);
+  const { counted, note: countedNote } = useCountedHours();
 
-  if (summaryError)
+  if (hasNoRecord(summaryError))
+    return (
+      <Screen title={t('dp.title')}>
+        <ImportCard />
+      </Screen>
+    );
+  if (summaryError && !summary)
     return (
       <Screen title={t('dp.title')}>
         <ErrorBlock error={summaryError} onRetry={reloadSummary} />
@@ -57,7 +65,8 @@ export function ProgressPage() {
   const earned = credits.completed;
   const inProg = extras?.credits_in_progress ?? null;
   const pct = (v: number | null) => (v !== null && required ? Math.min(100, (v / required) * 100) : 0);
-  const notStarted = required !== null && earned !== null ? Math.max(0, required - earned - (inProg ?? 0)) : null;
+  const left = credits.remaining ?? (required !== null && earned !== null ? required - earned : null);
+  const notStarted = left !== null ? Math.max(0, left - (inProg ?? 0)) : null;
   const training = extras?.field_training;
   const weeksDone = training?.weeks_completed ?? null;
   const weeksTotal = training?.weeks_required ?? null;
@@ -99,6 +108,7 @@ export function ProgressPage() {
 
   return (
     <Screen title={t('dp.title')} sub={sub} side={side}>
+      <PartialRecordNote />
       <section className="k-card" aria-labelledby="g-cr">
         <div className="k-pad flex flex-col gap-3">
           <p className="k-lab" id="g-cr">{t('dp.credits')}</p>
@@ -117,7 +127,7 @@ export function ProgressPage() {
                 : t('common.unavailable')
             }
           >
-            <i className="e" style={{ width: `${pct(earned)}%` }} />
+            <i className="e" style={{ width: `${pct(counted)}%` }} />
             <i className="p" style={{ width: `${pct(inProg)}%` }} />
           </div>
           <div className="k-leg">
@@ -125,6 +135,9 @@ export function ProgressPage() {
             {inProg !== null && <span><i style={{ background: '#D6C7DD' }} />{t('dp.lTerm', { n: fmtNumber(inProg) })}</span>}
             <span><i style={{ background: '#E3E6EE', boxShadow: 'inset 0 0 0 1px #D2D7E3' }} />{t('dp.lLeft', { n: num(notStarted, fmtNumber) })}</span>
           </div>
+          {countedNote && <p className="k-small" style={{ margin: 0 }}>{countedNote}</p>}
+          <HoursDoneNote />
+          <HoursDifference />
           <p className="k-why">{t('progress.calcNote')}</p>
         </div>
       </section>
@@ -153,7 +166,7 @@ export function ProgressPage() {
                 <strong style={{ fontWeight: 600 }}>{fmtNumber(g.earned)}</strong>{' '}
                 <span className="k-muted">
                   {g.required !== null ? t('common.of', { a: '', b: fmtNumber(g.required) }).trim() : ''}
-                  {g.unit ? ` ${t(g.unit === 'courses' ? 'dp.unit.courses' : 'dp.unit.credits')}` : ''}
+                  {g.unit ? ` ${t(g.unit === 'courses' ? 'dp.unit.courses' : 'dp.unit.credits', { n: g.required ?? g.earned })}` : ''}
                 </span>
               </span>
               {g.required !== null && (
@@ -177,7 +190,7 @@ export function ProgressPage() {
                   {g.courses.map((c) => (
                     <li key={`${c.code}-${c.name}`}>
                       <span>
-                        {c.name} <span dir="ltr" className="k-code">{c.code}</span>
+                        <bdi>{c.name}</bdi> <span dir="ltr" className="k-code">{c.code}</span>
                       </span>
                       <span style={{ fontWeight: 600, whiteSpace: 'nowrap', color: c.status === 'passed' ? '#18663F' : c.status === 'now' ? '#5A3B66' : '#5A657D' }}>
                         {c.status === 'passed' ? `${t('dp.passed')} ${c.grade ?? ''}`.trim() : c.status === 'now' ? t('dp.now') : t('dp.notYet')}
@@ -189,6 +202,8 @@ export function ProgressPage() {
               )}
             </div>
           ))
+        ) : req.error != null && !hasNoRecord(req.error) ? (
+          <div className="k-pad"><ErrorBlock error={req.error} onRetry={req.reload} /></div>
         ) : (
           <div className="k-pad flex flex-col gap-3">
             <p className="k-small" style={{ margin: 0, color: '#353B49' }}>

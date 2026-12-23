@@ -1,14 +1,19 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { useAuth } from '../../auth/AuthProvider';
 import { isApiError, type PlanCheckResult, type PlanCourse } from '../../api';
 import { EmptyCard, SCREEN_ICONS, Screen } from '../../components/screen';
 import { Glyph } from '../../components/shell';
 import { useStudentData } from '../../components/StudentLayout';
 import { ErrorBlock } from '../../components/ui';
-import { checkPlan, savePlan, setCurrentCourses, useCurrentCourses, usePlanOptions, useSavedPlan } from '../../data';
+import { checkPlan, setCurrentCourses, useCurrentCourses, usePlanOptions, useSavedPlan } from '../../data';
+import { usePlanDraft } from '../../hooks/usePlanDraft';
 import { useI18n } from '../../i18n/I18nProvider';
+import type { MessageKey } from '../../i18n/en';
+import { matchesCourse } from '../../lib/courseSearch';
 import { regulationYear } from '../../lib/format';
 import { blockedInPicker } from '../../lib/planCourse';
+import { hoursLine, knownHours, loadLines } from '../../lib/planHours';
 
 const OK = { fg: '#18663F', bg: '#E7F2EC', line: '#B5D6C3', icon: '#1E7A4C' };
 const WAIT = { fg: '#7F4A00', bg: '#FBF1E1', line: '#E7CB9D', icon: '#A86200' };
@@ -19,10 +24,6 @@ const DEFAULT_SLOTS = 6;
 
 type Tr = ReturnType<typeof useI18n>['t'];
 type Group = 'ok' | 'cond' | 'review' | 'no';
-
-function hoursLabel(t: Tr, fmtNumber: (v: number) => string, n: number): string {
-  return n === 1 ? t('pl.hour1') : t('pl.hours', { n: fmtNumber(n) });
-}
 
 function groupOf(status: string): Group {
   if (status === 'ELIGIBLE') return 'ok';
@@ -46,48 +47,7 @@ function whyText(t: Tr, c: PlanCourse): string {
 
 function opensText(t: Tr, fmtNumber: (v: number) => string, codes: string[]): string {
   const shown = codes.length > 4 ? `${codes.slice(0, 4).join(', ')}…` : codes.join(', ');
-  return codes.length === 1 ? t('pb.opens1', { codes: shown }) : t('pb.opens', { n: fmtNumber(codes.length), codes: shown });
-}
-
-type SaveState = 'idle' | 'saving' | 'saved' | 'error';
-
-/** Saves the plan shortly after each change, one save at a time, newest last. */
-function usePlanDraft() {
-  const [state, setState] = useState<SaveState>('idle');
-  const waiting = useRef<string[] | null>(null);
-  const timer = useRef(0);
-  const running = useRef<Promise<boolean>>(Promise.resolve(true));
-  const failed = useRef(false);
-
-  const flush = useCallback((): Promise<boolean> => {
-    window.clearTimeout(timer.current);
-    running.current = running.current.then(async () => {
-      const codes = waiting.current;
-      if (!codes) return !failed.current;
-      waiting.current = null;
-      setState('saving');
-      try {
-        await savePlan(codes);
-        failed.current = false;
-        if (!waiting.current) setState('saved');
-        return true;
-      } catch {
-        failed.current = true;
-        waiting.current ??= codes; // "Save again" retries this plan
-        setState('error');
-        return false;
-      }
-    });
-    return running.current;
-  }, []);
-  const change = (codes: string[]) => {
-    waiting.current = codes;
-    window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => void flush(), 500);
-  };
-  // Leaving the page saves what is still waiting.
-  useEffect(() => () => void (waiting.current && flush()), [flush]);
-  return { state, change, flush };
+  return t('pb.opens', { n: fmtNumber(codes.length), codes: shown });
 }
 
 function StatusChip({ status, t }: { status: string; t: Tr }) {
@@ -108,16 +68,19 @@ function StatusChip({ status, t }: { status: string; t: Tr }) {
  */
 export function PlanPage() {
   const { t, fmtNumber } = useI18n();
-  const { summary } = useStudentData();
+  const { summary, reloadRecord } = useStudentData();
   const options = usePlanOptions();
   const current = useCurrentCourses();
   const saved = useSavedPlan();
-  const draft = usePlanDraft();
+  const draft = usePlanDraft(useAuth().account?.account_id);
+  const [settling, setSettling] = useState(false);
+  const [settleError, setSettleError] = useState(false);
   const navigate = useNavigate();
   const [slots, setSlots] = useState<Array<string | null>>(() => Array(DEFAULT_SLOTS).fill(null));
   const [picking, setPicking] = useState<number | 'now' | null>(null);
   const [savingNow, setSavingNow] = useState(false);
-  const [nowError, setNowError] = useState(false);
+  const [nowError, setNowError] = useState<MessageKey | null>(null);
+  const addNow = useRef<HTMLButtonElement>(null);
   const [result, setResult] = useState<PlanCheckResult | null>(null);
   const [checking, setChecking] = useState(false);
   const [checkError, setCheckError] = useState(false);
@@ -125,7 +88,7 @@ export function PlanPage() {
 
   const byCode = useMemo(() => new Map((options.data?.courses ?? []).map((c) => [c.code, c])), [options.data]);
   const chosen = slots.filter((c): c is string => c !== null).map((c) => byCode.get(c)).filter((c): c is PlanCourse => !!c);
-  const hours = chosen.reduce((a, c) => a + (c.credit_hours ?? 0), 0);
+  const load = knownHours(chosen);
   const max = options.data?.max_courses ?? 8;
 
   // Any change to the plan makes the last check stale.
@@ -137,17 +100,41 @@ export function PlanPage() {
     setResult(null);
     setCheckError(false);
   };
-  const put = (index: number, code: string) => update(slots.map((s, i) => (i === index ? code : s)));
-  const clear = (index: number) => update(slots.map((s, i) => (i === index ? null : s)));
+  // The focus stays on the slot that changed: on Remove after a pick, on Add after a removal.
+  const board = useRef<HTMLOListElement>(null);
+  const focusSlot = useRef<number | null>(null);
+  const set = (index: number, code: string | null) => {
+    focusSlot.current = index;
+    update(slots.map((s, i) => (i === index ? code : s)));
+  };
+  useEffect(() => {
+    if (focusSlot.current === null) return;
+    board.current?.children[focusSlot.current]?.querySelector('button')?.focus();
+    focusSlot.current = null;
+  }, [slots]);
 
+  const show = (codes: string[]) => {
+    const kept = codes.filter((c) => byCode.has(c));
+    revision.current += 1;
+    setResult(null);
+    setSlots([...kept, ...Array(Math.max(0, DEFAULT_SLOTS - kept.length)).fill(null)]);
+  };
   // Put the saved plan back once, leaving out courses no longer on offer (passed since).
   const restored = useRef(false);
   useEffect(() => {
     if (restored.current || !options.data || !saved.data) return;
     restored.current = true;
-    const kept = saved.data.course_codes.filter((c) => byCode.has(c));
-    if (kept.length) setSlots((now) => (now.some(Boolean) ? now : [...kept, ...Array(Math.max(0, DEFAULT_SLOTS - kept.length)).fill(null)]));
-  }, [options.data, saved.data, byCode]);
+    show(draft.start(saved.data.course_codes));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [options.data, saved.data]);
+
+  const settle = async (keep: 'mine' | 'newer') => {
+    setSettling(true);
+    const plan = await draft.settle(keep);
+    setSettling(false);
+    setSettleError(plan === null);
+    if (plan && keep === 'newer') show(plan);
+  };
 
   const sendToAdvisor = async () => {
     if (await draft.flush()) navigate('/cases/ask?plan=1');
@@ -156,9 +143,9 @@ export function PlanPage() {
   const nowCodes = (current.data?.courses ?? []).map((c) => c.code);
   const saveNow = async (codes: string[]) => {
     setSavingNow(true);
-    setNowError(false);
+    setNowError(null);
     try {
-      await setCurrentCourses(codes);
+      await setCurrentCourses(codes, nowCodes);
       // What is open next term depends on this list, so the board is read again.
       // Unchanged slots are not written: the saved plan may not be on screen yet.
       if (slots.some((s) => s && codes.includes(s))) update(slots.map((s) => (s && codes.includes(s) ? null : s)));
@@ -168,10 +155,15 @@ export function PlanPage() {
       }
       current.reload();
       options.reload();
-    } catch {
-      setNowError(true);
+      reloadRecord(); // hours in progress are counted from this list
+    } catch (error) {
+      const changed = isApiError(error) && error.code === 'CURRENT_COURSES_CHANGED';
+      setNowError(changed ? 'err.CURRENT_COURSES_CHANGED' : 'pb.nowErr');
+      if (changed) current.reload();
     } finally {
       setSavingNow(false);
+      // The dialog and the removed course took the focus with them.
+      window.setTimeout(() => document.activeElement === document.body && addNow.current?.focus(), 0);
     }
   };
 
@@ -204,8 +196,7 @@ export function PlanPage() {
     );
   }
 
-  const hoursText = (n: number) => hoursLabel(t, fmtNumber, n);
-  const coursesText = (n: number) => (n === 1 ? t('pl.course1') : t('pl.courses', { n: fmtNumber(n) }));
+  const mainLine = t('pl.mline', { h: hoursLine(t, fmtNumber, load), c: t('pl.courses', { n: fmtNumber(chosen.length) }) });
   const codes = chosen.map((c) => c.code).join(', ');
   const askState = { fresh: Date.now(), ask: chosen.length ? t('pb.askQ', { codes }) : t('pb.askQNone') };
 
@@ -213,8 +204,8 @@ export function PlanPage() {
     <>
       <h2 className="k-sec">{t('pl.yourPlan')}</h2>
       <div className="p2-big">
-        <strong className="p2-n">{fmtNumber(hours)}</strong>
-        <span>{t('pb.hoursIn', { c: coursesText(chosen.length) })}</span>
+        <strong className="p2-n">{fmtNumber(load.hours)}</strong>
+        <span>{t(load.unknown ? 'pb.hoursInAtLeast' : 'pb.hoursIn', { n: fmtNumber(load.hours), c: t('pl.courses', { n: fmtNumber(chosen.length) }) })}</span>
       </div>
       <button type="button" className="k-btn" onClick={runCheck} disabled={!chosen.length || checking}>
         {checking ? t('pb.checking') : t('pb.check')}
@@ -222,10 +213,6 @@ export function PlanPage() {
       {checkError && <p role="alert" className="k-small" style={{ color: NO.fg, margin: 0 }}>{t('pb.checkErr')}</p>}
       {result && <CheckResult result={result} t={t} fmtNumber={fmtNumber} />}
       <div className="flex flex-col gap-2" style={{ marginTop: 'auto' }}>
-        <p className="k-small k-muted" role="status" style={{ margin: 0, minHeight: 18 }}>
-          {draft.state === 'saving' ? t('pb.saving') : draft.state === 'saved' ? t('pb.saved') : ''}
-          {draft.state === 'error' && <><span style={{ color: NO.fg }}>{t('pb.saveErr')}</span> <button type="button" className="o2-link" onClick={() => void draft.flush()}>{t('pb.saveRetry')}</button></>}
-        </p>
         <button type="button" className="k-btn2" disabled={!chosen.length} onClick={sendToAdvisor}>{t('pb.send')}</button>
         <Link className="k-link" to="/" state={askState} style={{ fontSize: 14 }}>{t('pb.ask')}</Link>
         <p className="k-guide" style={{ marginTop: 4 }}>{t('pb.notice')}</p>
@@ -236,7 +223,7 @@ export function PlanPage() {
   const bar = (
     <div className="p2-bar">
       <div className="tx">
-        <strong className="p2-ml">{t('pl.mline', { h: hoursText(hours), c: coursesText(chosen.length) })}</strong>
+        <strong className="p2-ml">{mainLine}</strong>
       </div>
       <button type="button" className="k-btn" onClick={runCheck} disabled={!chosen.length || checking} style={{ padding: '0 14px' }}>{t('pl.checkShort')}</button>
     </div>
@@ -244,6 +231,12 @@ export function PlanPage() {
 
   return (
     <Screen title={t('pb.title')} sub={t('pb.sub', { reg })} side={side} bar={bar}>
+      {current.error != null && !current.data && (
+        <section className="k-card k-pad flex flex-wrap items-center gap-2.5" role="alert">
+          <span>{t('pb.nowLoadErr')}</span>
+          <button type="button" className="k-btn2" onClick={current.reload}>{t('common.retry')}</button>
+        </section>
+      )}
       {current.data && (
         <section className="k-card k-pad flex flex-col gap-2.5" aria-labelledby="pb-now">
           <h2 className="k-sec" id="pb-now">{t('pb.nowT')}</h2>
@@ -259,30 +252,50 @@ export function PlanPage() {
               </span>
             ))}
             {nowCodes.length < 10 && (
-              <button type="button" className="pb-more" style={{ margin: 0 }} disabled={savingNow || !options.data} onClick={() => setPicking('now')}>
+              <button ref={addNow} type="button" className="pb-more" style={{ margin: 0 }} disabled={savingNow || !options.data} onClick={() => setPicking('now')}>
                 <Glyph d="M12 5v14M5 12h14" size={14} stroke={2} />
                 <span>{t('pb.nowAdd')}</span>
               </button>
             )}
           </div>
-          {nowError && <p role="alert" className="k-small" style={{ color: NO.fg, margin: 0 }}>{t('pb.nowErr')}</p>}
+          {nowError && <p role="alert" className="k-small" style={{ color: NO.fg, margin: 0 }}>{t(nowError)}</p>}
         </section>
       )}
       <section className="pb-col" aria-labelledby="pb-term">
         <header className="pb-head">
           <h2 id="pb-term">{t('pb.term')}</h2>
-          <span className="pb-hrs">{t('pl.mline', { h: hoursText(hours), c: coursesText(chosen.length) })}</span>
+          <span className="pb-hrs">{mainLine}</span>
           <span className="sp" />
+          <span className="pb-hrs" role="status">{draft.state === 'saving' ? t('pb.saving') : draft.state === 'saved' ? t('pb.saved') : ''}</span>
           {chosen.length > 0 && (
-            <button type="button" className="pb-reset" onClick={() => update(Array(DEFAULT_SLOTS).fill(null))}>
+            <button type="button" className="pb-reset" onClick={() => window.confirm(t('pb.resetAsk')) && update(Array(DEFAULT_SLOTS).fill(null))}>
               <Glyph d={SCREEN_ICONS.retry} size={14} stroke={2} />
               <span>{t('pb.reset')}</span>
             </button>
           )}
         </header>
-        {!options.data && <div role="status" aria-label={t('common.loading')} className="k-pad"><span className="k-sk aa-skel" style={{ width: '50%', height: 14 }} /></div>}
-        {options.data && (saved.data || saved.error != null) && (
-          <ol className="pb-slots">
+        {draft.state === 'error' && (
+          <div className="pb-note" role="alert">
+            <span>{t('pb.saveErr')}</span>
+            <button type="button" className="k-btn2" onClick={() => void draft.flush()}>{t('pb.saveRetry')}</button>
+          </div>
+        )}
+        {draft.state === 'conflict' && (
+          <div className="pb-note" role="alert">
+            <span>{t('pb.conflict')}{settleError && ` ${t('pb.conflictErr')}`}</span>
+            <button type="button" className="k-btn2" disabled={settling} onClick={() => void settle('newer')}>{t('pb.conflictNew')}</button>
+            <button type="button" className="k-btn2" disabled={settling} onClick={() => void settle('mine')}>{t('pb.conflictMine')}</button>
+          </div>
+        )}
+        {saved.error != null && !saved.data && (
+          <div className="pb-note" role="alert">
+            <span><strong>{t('pb.savedErrT')}</strong> {t('pb.savedErrP')}</span>
+            <button type="button" className="k-btn2" onClick={saved.reload}>{t('common.retry')}</button>
+          </div>
+        )}
+        {(!options.data || (!saved.data && saved.error == null)) && <div role="status" aria-label={t('common.loading')} className="k-pad"><span className="k-sk aa-skel" style={{ width: '50%', height: 14 }} /></div>}
+        {options.data && saved.data && (
+          <ol className="pb-slots" ref={board} aria-labelledby="pb-term">
             {slots.map((code, i) => {
               const c = code ? byCode.get(code) : undefined;
               const flag = result?.courses.find((r) => r.code === code);
@@ -290,14 +303,14 @@ export function PlanPage() {
                 <li key={i}>
                   {c ? (
                     <div className={`pb-card pb-${groupOf((flag ?? c).status) === 'cond' ? 'review' : groupOf((flag ?? c).status)}`}>
-                      <button type="button" className="pb-x" aria-label={t('pl.remove', { name: c.name ?? c.code })} onClick={() => clear(i)}>
+                      <button type="button" className="pb-x" aria-label={t('pl.remove', { name: c.name ?? c.code })} onClick={() => set(i, null)}>
                         <Glyph d="M6 6l12 12M18 6L6 18" size={14} stroke={2.2} />
                       </button>
                       <strong dir="ltr">{c.code}</strong>
                       <span className="pb-nm" dir="auto">{c.name}</span>
                       <span className="pb-meta">
                         <StatusChip status={(flag ?? c).status} t={t} />
-                        {c.credit_hours != null && <span>{hoursText(c.credit_hours)}</span>}
+                        {c.credit_hours != null && <span>{t('pl.hours', { n: fmtNumber(c.credit_hours) })}</span>}
                       </span>
                       {whyText(t, flag ?? c) && <span className="k-small k-muted">{whyText(t, flag ?? c)}</span>}
                       {!!c.opens?.length && <span className="k-small k-muted">{opensText(t, fmtNumber, c.opens)}</span>}
@@ -312,7 +325,7 @@ export function PlanPage() {
             })}
           </ol>
         )}
-        {options.data && slots.length < max && (
+        {options.data && saved.data && slots.length < max && (
           <button type="button" className="pb-more" onClick={() => update([...slots, null])}>
             <Glyph d="M12 5v14M5 12h14" size={14} stroke={2} />
             <span>{t('pb.addSlot')}</span>
@@ -327,7 +340,7 @@ export function PlanPage() {
           any={picking === 'now'}
           onPick={(code) => {
             if (picking === 'now') void saveNow([...nowCodes, code]);
-            else put(picking, code);
+            else set(picking, code);
             setPicking(null);
           }}
           onClose={() => setPicking(null)}
@@ -345,6 +358,7 @@ function CheckResult({ result, t, fmtNumber }: { result: PlanCheckResult; t: Tr;
   const problems = result.courses.filter((c) => c.status !== 'ELIGIBLE');
   const overLoad = result.reasons.includes('LOAD_LIMIT_EXCEEDED');
   const { total_credit_hours: total, max_credit_hours: maxH } = result.load;
+  const lines = loadLines(t, fmtNumber, { total, maxHours: maxH, maxCourses: result.load.max_course_count, overLimit: overLoad });
   const changes = [
     ...(overLoad && total != null && maxH != null && total > maxH ? [t('pb.changeHours', { n: fmtNumber(total - maxH) })] : []),
     ...result.courses.filter((c) => groupOf(c.status) === 'no' && c.missing.length).map((c) => t(c.missing.every((code) => c.with_same_term?.includes(code)) ? 'pb.changeAdd' : 'pb.changePass', { codes: c.missing.join(', '), code: c.code })),
@@ -352,9 +366,7 @@ function CheckResult({ result, t, fmtNumber }: { result: PlanCheckResult; t: Tr;
   return (
     <div className="pb-res" role="status" style={{ color: tone.fg, background: tone.bg, borderColor: tone.line }}>
       <strong>{t(`pb.res.${g}` as 'pb.res.ok')}</strong>
-      <span className="k-small">
-        {maxH != null ? t('pb.loadMax', { n: fmtNumber(total ?? 0), m: fmtNumber(maxH) }) : t('pb.loadUnknown', { n: fmtNumber(total ?? 0) })}
-      </span>
+      {lines.map((line) => <span key={line} className="k-small">{line}</span>)}
       {overLoad && <span className="k-small">{t('pb.overload')}</span>}
       {problems.length > 0 && (
         <ul>
@@ -395,13 +407,15 @@ function CoursePicker({
   fmtNumber: (n: number) => string;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const search = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState('');
   useEffect(() => {
     const d = ref.current;
     if (d && !d.open) d.showModal();
+    // showModal puts the focus on the first button (Close), so it is moved after it.
+    search.current?.focus();
   }, []);
-  const q = query.trim().toLowerCase();
-  const shown = courses.filter((c) => !q || c.code.toLowerCase().includes(q) || (c.name ?? '').toLowerCase().includes(q));
+  const shown = courses.filter((c) => matchesCourse(c, query));
   const groups: Group[] = ['ok', 'cond', 'review', 'no'];
 
   return (
@@ -415,7 +429,7 @@ function CoursePicker({
         </header>
         <label className="k-field">
           <span className="sr-only">{t('pb.search')}</span>
-          <input className="k-input w-full" type="search" autoFocus value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t('pb.searchPh')} />
+          <input ref={search} className="k-input w-full" type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t('pb.searchPh')} />
         </label>
         <div className="pb-list">
           {groups.map((g) => {
@@ -435,7 +449,7 @@ function CoursePicker({
                         {!any && !!c.opens?.length && <small>{opensText(t, fmtNumber, c.opens)}</small>}
                       </span>
                       <span className="pb-opt-side">
-                        {inPlan ? t('pb.inPlan') : (g === 'no' || g === 'cond') && whyText(t, c) ? whyText(t, c) : c.credit_hours != null ? hoursLabel(t, fmtNumber, c.credit_hours) : ''}
+                        {inPlan ? t('pb.inPlan') : (g === 'no' || g === 'cond') && whyText(t, c) ? whyText(t, c) : c.credit_hours != null ? t('pl.hours', { n: fmtNumber(c.credit_hours) }) : ''}
                       </span>
                     </button>
                   );

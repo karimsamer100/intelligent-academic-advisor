@@ -64,6 +64,7 @@ export interface CurrentCourses {
 
 export interface StudentProfileExtras {
   display_name: string;
+  display_name_ar?: string | null;
   first_name: string;
   /** University student number shown in the UI (not the backend binding id). */
   university_id: string;
@@ -73,6 +74,8 @@ export interface StudentProfileExtras {
   standing_reason?: StandingReason | null;
   credits_in_progress: number | null;
   credits_check?: CreditsCheck | null;
+  /** PARTIAL: some rows of the import could not be read. */
+  history_coverage?: 'COMPLETE' | 'PARTIAL' | null;
   field_training: FieldTrainingProgress;
 }
 
@@ -125,7 +128,7 @@ export interface CourseAttempt {
   grade: string | null;
   status: CourseAttemptStatus;
   /** Earlier attempts of the same course (e.g. an F before the pass). */
-  attempts?: Array<{ term: string; grade: string; status: 'PASSED' | 'FAILED' }>;
+  attempts?: Array<{ term: string; grade: string; status: 'PASSED' | 'FAILED' | 'WITHDRAWN' }>;
 }
 
 export interface CourseHistoryTerm {
@@ -191,6 +194,8 @@ export interface ImportPreview {
   issues_count: number;
   history_coverage: 'COMPLETE' | 'PARTIAL';
   credits_check?: CreditsCheck | null;
+  /** Courses of the saved record that this text no longer has. */
+  missing_courses?: Array<{ code: string; name: string | null }>;
   profile: ImportProfile;
   terms: ImportTerm[];
 }
@@ -205,6 +210,7 @@ export interface CaseStudentSnapshot {
   student_id: string;
   university_id: string;
   display_name: string;
+  display_name_ar?: string | null;
   first_name: string;
   regulation: string | null;
   program: string | null;
@@ -256,6 +262,7 @@ export interface CasePlan {
   status: string;
   total_credit_hours: number | null;
   max_credit_hours: number | null;
+  max_course_count?: number | null;
   courses: PlanCourse[];
 }
 
@@ -263,6 +270,10 @@ export interface CasePlan {
 export interface AskAdvisorRequest {
   question: string;
   include_plan: boolean;
+  /** The plan the student saw: the server refuses (409 PLAN_CHANGED) when it is another one now. */
+  plan_course_codes?: string[];
+  /** A UUID that stays the same when the same question is sent again. */
+  request_id?: string;
 }
 
 /** GET /sources/text: `text` is null when the original is not stored. */
@@ -273,6 +284,8 @@ export interface SourceText {
   kind: 'RULE' | 'DOCUMENT' | null;
   text: string | null;
   course_code?: string | null;
+  /** True: a readable summary of a stored rule, not words quoted from the document. */
+  is_summary?: boolean;
 }
 
 /** GET/PUT /student/plan. */

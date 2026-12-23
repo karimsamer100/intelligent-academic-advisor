@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
 import type { AnswerReceipt, ChatLanguage, GroundingStatus, RenderedVerdict, TurnStatus } from '../api';
 import { useI18n } from '../i18n/I18nProvider';
-import { answerDir, kindLabelKey, kindTone, splitGovernance, uniqueCitations, type CitationRef, type Tone } from '../lib/answer';
+import { answerDir, splitGovernance, verdictChip, uniqueCitations, type CitationRef, type Tone } from '../lib/answer';
 import type { Locale } from '../i18n/I18nProvider';
 import { Receipt, SourceButtons } from './evidence';
 import { Glyph } from './shell';
@@ -90,7 +90,8 @@ function VerdictChecks({ verdicts, locale }: { verdicts: RenderedVerdict[]; loca
       <h3>{tIn(locale, 'chat.checked')}</h3>
       <ul>
         {verdicts.map((v) => {
-          const tone = TONES[kindTone(v.kind)];
+          const chip = verdictChip(v);
+          const tone = TONES[chip.tone];
           const named = Boolean(v.course_name || v.course_code);
           const src = v.requires_human_review || v.kind === 'REQUIRES_HUMAN_REVIEW' ? 'adv' : v.source_basis === 'RAG' ? 'doc' : 'rec';
           return (
@@ -102,7 +103,7 @@ function VerdictChecks({ verdicts, locale }: { verdicts: RenderedVerdict[]; loca
                 <span dir="auto" className="nm">{v.course_name || v.course_code || v.headline}</span>
                 {v.course_code && v.course_name && <span className="cd" dir="ltr">{v.course_code}</span>}
                 <span className="o2-chip" style={{ color: tone.fg, background: tone.bg, borderColor: tone.line }}>
-                  {tIn(locale, kindLabelKey(v.kind))}
+                  {tIn(locale, chip.key)}
                 </span>
               </div>
               {named && <p dir="auto" className="why">{v.headline}</p>}
@@ -154,18 +155,20 @@ export function AssistantMessage({
   const ml = messageLocale(language, ui);
   const failed = turnStatus === 'failed';
   const dir = answerDir(language);
-  const untrusted = !failed && (grounding === 'NO_TRUSTED_FACTS' || grounding === 'SAFE_FALLBACK');
+  // Small talk or a question back: nothing in it was checked, so it says so.
+  const unchecked = !failed && grounding === 'NO_TRUSTED_FACTS' && verdicts.length === 0;
   return (
     <article className="o2-a aa-in" aria-label={t('chat.assistant')} dir={dir === 'auto' ? undefined : dir} lang={dir === 'auto' ? undefined : ml}>
       <AssistantHeader
         locale={ml}
-        extra={untrusted ? <span className="o2-src">{t('chat.noTrusted')}</span> : undefined}
+        extra={unchecked ? <span className="o2-src">{t('chat.noTrusted')}</span> : undefined}
       />
       {failed && (
         <div className="o2-fail" role="alert">
           <p>
-            <strong>{t('chat.failTitle')}</strong> {t('chat.failText')}
+            <strong>{t('chat.failTitle')}</strong>
           </p>
+          <AnswerText answer={answer} language={language} />
           {onRetry && (
             <button type="button" className="o2-btn2" onClick={onRetry} disabled={retryDisabled}>
               <Glyph d={ICONS.retry} size={16} stroke={2} />
@@ -174,7 +177,7 @@ export function AssistantMessage({
           )}
         </div>
       )}
-      <AnswerText answer={answer} language={language} />
+      {!failed && <AnswerText answer={answer} language={language} />}
       {!failed && <VerdictChecks verdicts={verdicts} locale={ml} />}
       {footer}
       {!failed && uniqueCitations(citations).length > 0 && (

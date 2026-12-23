@@ -3,6 +3,7 @@ import type { AnswerReceipt, CasePlan, SourceText } from '../api';
 import { getSourceText } from '../data';
 import { useI18n, type Locale } from '../i18n/I18nProvider';
 import { sourceName, uniqueCitations, type CitationRef } from '../lib/answer';
+import { loadLines } from '../lib/planHours';
 import { SCREEN_ICONS } from './screen';
 import { Glyph } from './shell';
 
@@ -38,7 +39,8 @@ function SourceDialog({ source, locale, onClose }: { source: Source; locale: Loc
   const { tIn } = useI18n();
   const ref = useRef<HTMLDialogElement>(null);
   const [texts, setTexts] = useState<SourceText[] | null>(null);
-  const [failed, setFailed] = useState(false);
+  /** How many of the texts could not be read. */
+  const [failed, setFailed] = useState(0);
   const [tick, setTick] = useState(0);
 
   useEffect(() => {
@@ -47,15 +49,15 @@ function SourceDialog({ source, locale, onClose }: { source: Source; locale: Loc
   }, []);
   useEffect(() => {
     let alive = true;
-    setFailed(false);
+    setFailed(0);
     setTexts(null);
-    Promise.all(source.refs.map((r) => getSourceText({ source_id: source.source_id, page: source.page, ...r })))
-      .then((found) => {
-        if (!alive) return;
-        // Two rules can quote the same line of the bylaw: show it once.
-        setTexts(found.filter((f, i) => f.text && found.findIndex((x) => x.text === f.text && x.course_code === f.course_code) === i));
-      })
-      .catch(() => alive && setFailed(true));
+    void Promise.allSettled(source.refs.map((r) => getSourceText({ source_id: source.source_id, page: source.page, ...r }))).then((results) => {
+      if (!alive) return;
+      const found = results.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []));
+      setFailed(results.length - found.length);
+      // Two rules can quote the same line of the bylaw: show it once.
+      setTexts(found.filter((f, i) => f.text && found.findIndex((x) => x.text === f.text && x.course_code === f.course_code) === i));
+    });
     return () => {
       alive = false;
     };
@@ -72,22 +74,23 @@ function SourceDialog({ source, locale, onClose }: { source: Source; locale: Loc
           </button>
         </header>
         <div className="pb-list">
-          {!texts && !failed && <span role="status" aria-label={tIn(locale, 'common.loading')} className="k-sk aa-skel" style={{ width: '70%', height: 14 }} />}
-          {failed && (
+          {!texts && <span role="status" aria-label={tIn(locale, 'common.loading')} className="k-sk aa-skel" style={{ width: '70%', height: 14 }} />}
+          {failed > 0 && (
             <div role="alert" className="flex flex-col items-start gap-2.5">
-              <p className="m-0">{tIn(locale, 'src.failed')}</p>
+              <p className="m-0">{tIn(locale, texts?.length ? 'src.failedSome' : 'src.failed')}</p>
               <button type="button" className="k-btn2" onClick={() => setTick((n) => n + 1)}>{tIn(locale, 'common.retry')}</button>
             </div>
           )}
-          {texts?.length === 0 && <p className="m-0">{tIn(locale, 'src.none')}</p>}
+          {texts?.length === 0 && failed === 0 && <p className="m-0">{tIn(locale, 'src.none')}</p>}
           {texts?.map((s, i) => (
             <figure key={i} className="ev-q">
               {s.course_code && <p className="k-lab">{tIn(locale, 'src.prereq', { code: s.course_code })}</p>}
+              {s.is_summary && <p className="k-lab">{tIn(locale, 'src.summary')}</p>}
               <blockquote dir="auto">{s.text}</blockquote>
               {s.title && <figcaption dir="ltr">{s.title}</figcaption>}
             </figure>
           ))}
-          {!!texts?.length && <p className="k-guide m-0">{tIn(locale, texts.every((s) => s.kind === 'DOCUMENT') ? 'src.note' : 'src.noteRule')}</p>}
+          {!!texts?.length && <p className="k-guide m-0">{tIn(locale, texts.some((s) => s.is_summary) ? 'src.noteSummary' : texts.every((s) => s.kind === 'DOCUMENT') ? 'src.note' : 'src.noteRule')}</p>}
         </div>
       </div>
     </dialog>
@@ -130,9 +133,7 @@ export function AttachedPlan({ plan }: { plan: CasePlan }) {
         })}
       </ul>
       <p className="k-muted k-small m-0">
-        {plan.max_credit_hours != null
-          ? t('pb.loadMax', { n: fmtNumber(plan.total_credit_hours ?? 0), m: fmtNumber(plan.max_credit_hours) })
-          : t('pb.loadUnknown', { n: fmtNumber(plan.total_credit_hours ?? 0) })}{' · '}
+        {loadLines(t, fmtNumber, { total: plan.total_credit_hours, maxHours: plan.max_credit_hours, maxCourses: plan.max_course_count, overLimit: plan.max_course_count ? plan.courses.length > plan.max_course_count : overall === 'no' }).join(' ')}{' · '}
         {t('cp.checked', { date: fmtDate(plan.checked_at) })}
       </p>
     </div>

@@ -5,6 +5,30 @@ import { en, type MessageKey } from './en';
 export type Locale = 'en' | 'ar';
 type Vars = Record<string, string | number>;
 
+/** Which of the forms of `{n|…}` a number takes: English one/other, Arabic one/two/few/other. */
+function pluralForm(locale: Locale, n: number, forms: string[]): string {
+  if (locale === 'en') return n === 1 ? forms[0] : forms[1];
+  const tail = n % 100;
+  if (n === 1) return forms[0];
+  if (n === 2) return forms[1];
+  return Number.isInteger(n) && tail >= 3 && tail <= 10 ? forms[2] : forms[3];
+}
+
+/**
+ * Fills a message. `{name}` is replaced by the value; `{n|1 course|# courses}` picks
+ * the form that fits the number, with `#` standing for it.
+ */
+export function fillMessage(locale: Locale, template: string, vars?: Vars): string {
+  if (!vars) return template;
+  return template.replace(/\{(\w+)(?:\|([^}]*))?\}/g, (whole, name: string, forms?: string) => {
+    const value = vars[name];
+    if (value === undefined) return whole;
+    if (forms === undefined) return String(value);
+    const n = Number(String(value).replace(/[,٬]/g, ''));
+    return pluralForm(locale, n, forms.split('|')).replace('#', String(value));
+  });
+}
+
 const DICTS = { en, ar } as const;
 const STORAGE_KEY = 'aa.locale';
 
@@ -41,7 +65,6 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     // The whole UI flips with the locale. Answers set their own dir from `language`.
     document.documentElement.lang = locale;
     document.documentElement.dir = dir;
-    document.title = DICTS[locale]['app.name'];
     try {
       window.localStorage.setItem(STORAGE_KEY, locale);
     } catch {
@@ -51,7 +74,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
 
   const tIn = useCallback((loc: Locale, key: MessageKey, vars?: Vars) => {
     const template = DICTS[loc][key] ?? en[key] ?? key;
-    return vars ? template.replace(/\{(\w+)\}/g, (_, name: string) => String(vars[name] ?? `{${name}}`)) : template;
+    return fillMessage(loc, template, vars);
   }, []);
   const t = useCallback((key: MessageKey, vars?: Vars) => tIn(locale, key, vars), [locale, tIn]);
 

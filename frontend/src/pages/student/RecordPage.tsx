@@ -3,6 +3,7 @@ import type { CourseAttemptStatus } from '../../api';
 import { EmptyCard, SCREEN_ICONS, Screen } from '../../components/screen';
 import { Glyph, useIsDesktop } from '../../components/shell';
 import { useStudentData } from '../../components/StudentLayout';
+import { hasNoRecord, HoursDifference, ImportCard, PartialRecordNote } from '../../components/studentNotes';
 import { useCourseHistory } from '../../data';
 import { useI18n } from '../../i18n/I18nProvider';
 import { DASH, latinDigits, levelLabel, num } from '../../lib/format';
@@ -39,13 +40,19 @@ export function RecordPage() {
     </Link>
   );
 
-  if (history.error != null)
+  if (hasNoRecord(history.error))
+    return (
+      <Screen title={t('rec.title')} sub={t('rec.sub')}>
+        <ImportCard />
+      </Screen>
+    );
+  if (history.error != null && !history.data)
     return (
       <Screen title={t('rec.title')} actions={again}>
         <EmptyCard alert glyph={SCREEN_ICONS.warn} title={t('rec.errT')} text={t('rec.errP')} cta={t('rec.errCta')} onClick={history.reload} />
       </Screen>
     );
-  if (history.loading || !history.data)
+  if (!history.data)
     return (
       <Screen title={t('rec.title')} actions={again}>
         <div role="status" aria-label={t('common.loading')} className="k-card k-pad flex flex-col gap-3">
@@ -80,6 +87,7 @@ export function RecordPage() {
 
   return (
     <Screen title={t('rec.title')} sub={t('rec.sub')} actions={again}>
+      <PartialRecordNote />
       <section className="k-card" aria-label={t('rec.sumLabel')}>
         <div className="k-facts grid-cols-2 lg:[grid-template-columns:repeat(4,1fr)]">
           {facts.map((f, i) => (
@@ -97,7 +105,7 @@ export function RecordPage() {
         const isCurrent = tm === current;
         const meta = [
           t('imp.terms', { n: fmtNumber(tm.courses.length) }),
-          `${fmtNumber(hours)} ${t('rec.hours').toLowerCase()}`,
+          t('pl.hours', { n: fmtNumber(hours) }),
           tm.term_gpa !== null ? `${t('history.termGpa')} ${fmtNumber(tm.term_gpa, 2)}` : null,
         ]
           .filter(Boolean)
@@ -122,7 +130,7 @@ export function RecordPage() {
                 <span className="nm" dir="auto">{locale === 'ar' && c.name_ar?.trim() ? latinDigits(c.name_ar) : c.name_en || c.code}</span>
                 <span className="e">{latinDigits(fmtNumber(c.credits))}</span>
                 <span className="g" style={{ color: GRADE_COLOR[c.status] }}>
-                  {c.grade ?? <StatusChip status={c.status} />}
+                  {c.grade ?? (c.status === 'PASSED' ? DASH : <StatusChip status={c.status} />)}
                   {c.grade && c.status !== 'PASSED' && <StatusChip status={c.status} />}
                 </span>
               </div>
@@ -130,11 +138,7 @@ export function RecordPage() {
           </section>
         );
       })}
-      {extras?.credits_check && !extras.credits_check.matches && (
-        <p className="k-small" style={{ margin: 0, color: '#7F4A00' }}>
-          {t('imp.hoursDiff', { sis: fmtNumber(extras.credits_check.sis_hours), n: fmtNumber(extras.credits_check.counted_hours) })}
-        </p>
-      )}
+      <HoursDifference />
       <p className="k-guide">{t('imp.unverified')} {t('rec.foot')}</p>
     </Screen>
   );

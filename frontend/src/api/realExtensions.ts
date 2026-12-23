@@ -2,7 +2,7 @@
  * Real-mode implementation of the extension endpoints (docs/backend-api-handoff.md).
  * Every call carries the bearer token from ./client.ts.
  */
-import { request, setToken } from './client';
+import { getToken, request, setToken } from './client';
 import type {
   AdvisorCaseDetail,
   AdvisorStudentDetail,
@@ -46,14 +46,12 @@ export const realExtensions = {
     return res.account;
   },
   async signOut(): Promise<void> {
-    try {
-      await request<void>('/auth/sign-out', { method: 'POST' });
-    } catch {
-      /* stateless on the server: dropping the token below is what signs out */
-    } finally {
-      setToken(null);
-      storeAccount(null);
-    }
+    // This browser forgets the account first; the server is told in the background,
+    // so a slow server never keeps someone signed in on a shared computer.
+    const token = getToken();
+    setToken(null);
+    storeAccount(null);
+    if (token) void request<void>('/auth/sign-out', { method: 'POST', token, keepalive: true }).catch(() => undefined);
   },
   getCurrentAccount(): AuthAccount | null {
     try {
@@ -65,8 +63,9 @@ export const realExtensions = {
   },
   /** GET /auth/me: re-reads the account (e.g. first_sign_in after an import). */
   async fetchCurrentAccount(): Promise<AuthAccount> {
+    const token = getToken();
     const account = await request<AuthAccount>('/auth/me');
-    storeAccount(account);
+    if (token === getToken()) storeAccount(account);
     return account;
   },
   forgetAccount(): void {
@@ -79,14 +78,17 @@ export const realExtensions = {
 
   previewImport: (text: string) => request<ImportPreview>('/student/record/preview', { method: 'POST', body: { text } }),
   /** The server re-parses the same text; nothing from the preview is trusted. */
-  confirmImport: (text: string) => request<void>('/student/record/confirm', { method: 'POST', body: { text } }),
+  confirmImport: (text: string, acceptMissingCourses = false) =>
+    request<void>('/student/record/confirm', { method: 'POST', body: { text, ...(acceptMissingCourses ? { accept_missing_courses: true } : {}) } }),
 
   getPlanOptions: () => request<PlanOptions>('/student/plan/options'),
   getCurrentCourses: () => request<CurrentCourses>('/student/current-courses'),
-  setCurrentCourses: (courseCodes: string[]) =>
-    request<CurrentCourses>('/student/current-courses', { method: 'PUT', body: { course_codes: courseCodes } }),
+  /** `base` is the list the page started from: the server refuses the save (409) when it changed since. */
+  setCurrentCourses: (courseCodes: string[], base: string[]) =>
+    request<CurrentCourses>('/student/current-courses', { method: 'PUT', body: { course_codes: courseCodes, base_course_codes: base } }),
   getSavedPlan: () => request<SavedPlan>('/student/plan'),
-  savePlan: (courseCodes: string[]) => request<SavedPlan>('/student/plan', { method: 'PUT', body: { course_codes: courseCodes } }),
+  savePlan: (courseCodes: string[], base: string[], keepalive = false) =>
+    request<SavedPlan>('/student/plan', { method: 'PUT', body: { course_codes: courseCodes, base_course_codes: base }, keepalive }),
   getSourceText: (ref: Record<string, string | number | null | undefined>) => {
     const q = new URLSearchParams();
     for (const [k, v] of Object.entries(ref)) if (v !== null && v !== undefined && v !== '') q.set(k, String(v));

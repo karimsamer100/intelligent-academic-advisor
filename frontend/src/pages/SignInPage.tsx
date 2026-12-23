@@ -1,10 +1,11 @@
 import { useId, useState, type FormEvent, type ReactNode } from 'react';
-import { Link, Navigate, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { isApiError, type Role } from '../api';
 import { sampleAccounts } from '../data';
-import { homePathFor, useAuth } from '../auth/AuthProvider';
+import { landingPath, useAuth } from '../auth/AuthProvider';
 import { Button, Disclaimer, Icon, LanguageToggle } from '../components/ui';
 import { Logo } from '../components/Logo';
+import { usePageTitle } from '../hooks/usePageTitle';
 import { useI18n } from '../i18n/I18nProvider';
 
 /** Two-column frame shared by sign-in, welcome and import. */
@@ -55,8 +56,10 @@ export function AuthFrame({ children }: { children: ReactNode }) {
 
 export function SignInPage() {
   const { t } = useI18n();
-  const { account, signIn } = useAuth();
+  const { account, signIn, ended } = useAuth();
   const navigate = useNavigate();
+  const from = (useLocation().state as { from?: string } | null)?.from;
+  usePageTitle(t('signin.title'));
   const idField = useId();
   const pwField = useId();
   const [role, setRole] = useState<Role>('student');
@@ -65,7 +68,7 @@ export function SignInPage() {
   const [error, setError] = useState<'empty' | 'invalid' | 'limited' | 'other' | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
-  if (account) return <Navigate to={homePathFor(account)} replace />;
+  if (account) return <Navigate to={landingPath(account, ended, from)} replace />;
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -77,7 +80,7 @@ export function SignInPage() {
     setError(null);
     try {
       const signedIn = await signIn({ role, account_id: accountId, password });
-      navigate(homePathFor(signedIn), { replace: true });
+      navigate(landingPath(signedIn, ended, from), { replace: true });
     } catch (err) {
       setError(isApiError(err) && err.status === 401 ? 'invalid' : isApiError(err) && err.status === 429 ? 'limited' : 'other');
     } finally {
@@ -90,6 +93,13 @@ export function SignInPage() {
       <h1 className="text-[30px] font-semibold tracking-tight">{t('signin.title')}</h1>
       <p className="mt-1 text-muted">{t('signin.subtitle')}</p>
 
+      {ended && (
+        <p role="status" className="mt-5 flex items-center gap-2 rounded-xl border border-review/30 bg-review-soft p-3.5 text-[15px]">
+          <Icon name="info" />
+          {t('signin.ended')}
+        </p>
+      )}
+
       <form onSubmit={submit} noValidate className="mt-7 space-y-5">
         <fieldset>
           <legend className="mb-2 text-sm font-medium">{t('signin.role')}</legend>
@@ -100,6 +110,10 @@ export function SignInPage() {
                 type="button"
                 aria-pressed={role === r}
                 onClick={() => {
+                  if (r !== role) {
+                    setAccountId('');
+                    setPassword('');
+                  }
                   setRole(r);
                   setError(null);
                 }}
@@ -123,7 +137,7 @@ export function SignInPage() {
             autoComplete="username"
             value={accountId}
             onChange={(e) => setAccountId(e.target.value)}
-            placeholder={role === 'student' ? '2025-10473' : 'ST-0217'}
+            placeholder={role === 'student' ? t('signin.idHint') : undefined}
             aria-invalid={error === 'empty' && !accountId.trim() ? true : undefined}
             className="field code text-start"
           />
@@ -154,7 +168,7 @@ export function SignInPage() {
       </form>
 
       {/* Demo accounts (fake). Remove with university sign-in. */}
-      <section className="mt-8 rounded-xl border border-dashed border-ink/25 p-4" aria-labelledby="samples-h">
+      {sampleAccounts.length > 0 && <section className="mt-8 rounded-xl border border-dashed border-ink/25 p-4" aria-labelledby="samples-h">
         <h2 id="samples-h" className="flex items-center gap-2 text-sm font-semibold"><span aria-hidden="true" className="inline-block h-2 w-2 bg-plum" />{t('signin.samples')}</h2>
         <p className="text-[13px] text-muted">{t('signin.samplesNote')}</p>
         <ul className="mt-2.5 space-y-1.5">
@@ -179,7 +193,7 @@ export function SignInPage() {
             </li>
           ))}
         </ul>
-      </section>
+      </section>}
     </AuthFrame>
   );
 }
@@ -187,6 +201,7 @@ export function SignInPage() {
 export function WelcomePage() {
   const { t } = useI18n();
   const { account } = useAuth();
+  usePageTitle(t('welcome.cta'));
   const steps = [
     ['welcome.s1.t', 'welcome.s1.d'],
     ['welcome.s2.t', 'welcome.s2.d'],

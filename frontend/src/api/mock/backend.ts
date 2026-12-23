@@ -57,7 +57,7 @@ function title(message: string): string {
 export const mockBackend: BackendApi = {
   async sendChat(body: ChatRequest, signal?: AbortSignal): Promise<ChatResponse> {
     const message = typeof body.message === 'string' ? body.message.trim() : '';
-    const extra = Object.keys(body).filter((k) => k !== 'message' && k !== 'session_id');
+    const extra = Object.keys(body).filter((k) => !['message', 'session_id', 'request_id'].includes(k));
     if (!message || message.length > MAX_MESSAGE_CHARS || extra.length) {
       await delay(150, signal);
       throw new ApiError(422, 'VALIDATION_ERROR', 'Request validation failed', [

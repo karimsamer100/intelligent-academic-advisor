@@ -14,8 +14,11 @@ import { realExtensions } from './realExtensions';
 
 export const api: BackendApi = USE_MOCK ? mockBackend : realBackend;
 
-/** Demo accounts listed on the sign-in screen (fake, AUTH_MODE=demo). Real mode uses the backend seed. */
-const DEMO_ACCOUNTS = [
+/**
+ * Demo accounts listed on the sign-in screen (fake, AUTH_MODE=demo). A production build
+ * leaves them out unless it is built with VITE_SHOW_DEMO_ACCOUNTS=true (a demo server).
+ */
+const DEMO_ACCOUNTS = import.meta.env.PROD && import.meta.env.VITE_SHOW_DEMO_ACCOUNTS !== 'true' ? [] : [
   { role: 'student' as const, account_id: '99P0002', label: 'Demo student · near graduation', password: 'Demo-Student-2!' },
   { role: 'student' as const, account_id: '99P0003', label: 'Demo student · GPA under 2.00', password: 'Demo-Student-3!' },
   { role: 'student' as const, account_id: '99P0004', label: 'Demo student · first sign-in', password: 'Demo-Student-4!' },

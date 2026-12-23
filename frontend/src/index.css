@@ -599,3 +599,22 @@ textarea::placeholder,input::placeholder{color:#5A657D;opacity:1}
 .ev-check small{display:block;color:#5A657D;font-size:13px;text-align:start}
 .ev-term caption{caption-side:top;text-align:start;padding:12px 16px;border-bottom:1px solid #E3E6EE}
 .ev-term caption span{margin-inline-start:10px}
+
+/* Notes above the plan board: save failed, changed elsewhere, not loaded */
+.pb-note{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:0 18px 14px;padding:10px 14px;border:1px solid #E7CB9D;border-radius:12px;background:#FBF1E1;color:#353B49;font-size:14px}
+.pb-note>span{flex:1 1 220px}
+.pb-note .k-btn2{min-height:40px}
+
+/* One long word (a pasted link, "aaaa…") wraps instead of widening the page */
+body{overflow-wrap:break-word}
+.aa-text,.o2-u p,.o2-a .text,.c-bub,.c-reply p,.c-dh h2,.a-q,.q-q,.c-item strong{overflow-wrap:anywhere}
+
+/* Finger-sized targets on a phone */
+@media (max-width:1023px){
+  .pb-x{width:44px;height:44px;top:0;inset-inline-end:0}
+  .pb-dlg-in header .pb-x{top:-8px}
+  .pb-now-x{width:44px;height:44px;margin-block:-10px;margin-inline-end:-10px}
+  .o2-send{width:44px;height:44px}
+  .pb-reset,.pb-more{min-height:44px}
+}
+@media (max-width:480px){.g-cs{grid-template-columns:1fr}}

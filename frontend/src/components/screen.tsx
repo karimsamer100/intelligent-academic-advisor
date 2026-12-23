@@ -42,10 +42,10 @@ export function Screen({
               {sub && <p>{sub}</p>}
             </div>
             <span className="flex shrink-0 items-center gap-2.5">
-              <span className="max-lg:hidden"><span className="k-reg">
+              {summary && <span className="max-lg:hidden"><span className="k-reg">
                 <Glyph d={DOC} size={14} stroke={1.8} />
-                <span>{t('nav.regShort', { reg: regulationYear(summary?.regulation) })}</span>
-              </span></span>
+                <span>{t('nav.regShort', { reg: regulationYear(summary.regulation) })}</span>
+              </span></span>}
               {actions}
             </span>
           </section>

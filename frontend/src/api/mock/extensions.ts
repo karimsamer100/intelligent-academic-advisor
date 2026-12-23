@@ -150,7 +150,7 @@ export async function previewImport(text: string): Promise<ImportPreview> {
 }
 
 /** Like the backend, confirm re-reads the same text instead of trusting the preview. */
-export async function confirmImport(text: string): Promise<void> {
+export async function confirmImport(text: string, _acceptMissingCourses = false): Promise<void> {
   const preview = await previewImport(text);
   await delay(600);
   const account = requireRole('student');
@@ -225,6 +225,7 @@ export async function askAdvisor(req: AskAdvisorRequest): Promise<ReviewCase> {
   await delay(600);
   requireRole('student');
   const s = currentMockStudent();
+  if (req.include_plan && req.plan_course_codes && !sameCodes(req.plan_course_codes, mockSavedPlan)) throw new ApiError(409, 'PLAN_CHANGED', 'The plan changed');
   if (req.include_plan && !mockSavedPlan.length) throw new ApiError(409, 'PLAN_NOT_SAVED', 'No saved plan');
   const checked = req.include_plan ? await checkPlan(mockSavedPlan) : null;
   const created: AdvisorCaseDetail = {
@@ -352,8 +353,11 @@ export async function getSavedPlan(): Promise<SavedPlan> {
   return { course_codes: [...mockSavedPlan] };
 }
 
-export async function savePlan(courseCodes: string[]): Promise<SavedPlan> {
+const sameCodes = (a: string[], b: string[]) => [...a].sort().join() === [...b].sort().join();
+
+export async function savePlan(courseCodes: string[], base: string[], _keepalive = false): Promise<SavedPlan> {
   await delay(150);
+  if (!sameCodes(base, mockSavedPlan) && !sameCodes(courseCodes, mockSavedPlan)) throw new ApiError(409, 'PLAN_CHANGED', 'The plan changed');
   mockSavedPlan = [...courseCodes];
   return { course_codes: [...mockSavedPlan] };
 }
@@ -365,7 +369,8 @@ export async function getCurrentCourses(): Promise<CurrentCourses> {
   return { courses: found.map((c) => ({ code: c.code, name: c.name, credits: c.credit_hours })) };
 }
 
-export async function setCurrentCourses(courseCodes: string[]): Promise<CurrentCourses> {
+export async function setCurrentCourses(courseCodes: string[], base: string[]): Promise<CurrentCourses> {
+  if (!sameCodes(base, mockCurrent) && !sameCodes(courseCodes, mockCurrent)) throw new ApiError(409, 'CURRENT_COURSES_CHANGED', 'The list changed');
   mockCurrent = [...courseCodes];
   return getCurrentCourses();
 }
