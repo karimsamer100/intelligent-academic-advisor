@@ -16,5 +16,7 @@ class SourceText(BaseModel):
     kind: Literal["RULE", "DOCUMENT"] | None
     # None when the original text is not stored; the document and page still help.
     text: str | None
+    # True when ``text`` is our short form of the rule, not the document's own words.
+    is_summary: bool = False
     # The course a prerequisite rule belongs to.
     course_code: str | None = None

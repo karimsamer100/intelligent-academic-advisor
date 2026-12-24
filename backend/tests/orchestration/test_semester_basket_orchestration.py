@@ -182,7 +182,7 @@ def assert_no_english_leak(text: str) -> None:
 
 
 def test_basket_tool_is_offered_to_the_model(static_dependencies) -> None:
-    _, provider = respond(static_dependencies, [GenerationResponse(content="Hello")], "Hello")
+    _, provider = respond(static_dependencies, [GenerationResponse(content="Hello")], "Check my plan")
 
     names = [definition.name for definition in provider.requests[0].tools]
     assert TOOL in names

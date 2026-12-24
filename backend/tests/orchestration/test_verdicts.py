@@ -326,10 +326,10 @@ def test_course_information_preserves_nested_and_or_not_and_unknown_corequisites
     verdict = rendered.verdicts[0]
 
     assert verdict.kind is RenderedVerdictKind.COURSE_INFORMATION
-    assert "AND" in rendered.text
-    assert "OR" in rendered.text
-    assert "NOT" in rendered.text
-    assert "CSE241" in rendered.text and "CSE361" in rendered.text
+    assert (
+        "Prerequisites: (passing CSE241 and passing CSE361) or not being registered in CSE362."
+        in rendered.text
+    )
     assert "absence is not established" in rendered.text
     assert verdict.approval_status == "SOURCE_VERIFIED"
     assert verdict.verification_status == "SOURCE_VERIFIED"

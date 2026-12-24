@@ -42,14 +42,16 @@ export type RenderedVerdictKind =
   | 'DOCUMENTARY_EVIDENCE'
   | 'UNAVAILABLE'
   | 'BASKET_VALID'
-  | 'BASKET_INVALID';
+  | 'BASKET_INVALID'
+  | 'HOUR_LIMIT';
 
 export type VerdictSourceTool =
   | 'check_course_eligibility'
   | 'get_course_information'
   | 'degree_audit'
   | 'search_official_documents'
-  | 'check_semester_basket';
+  | 'check_semester_basket'
+  | 'get_hour_limit';
 
 export interface RenderedCitation {
   source_id: string;
@@ -201,6 +203,10 @@ export type KnownErrorCode =
   | 'ACADEMIC_DATA_UNAVAILABLE' // 503
   | 'PLAN_DATA_UNAVAILABLE' // 503
   | 'REVIEW_CASE_REPLY_LIMIT' // 409
+  | 'PLAN_CHANGED' // 409: the saved plan is not the one the page started from
+  | 'CURRENT_COURSES_CHANGED' // 409
+  | 'RECORD_WOULD_LOSE_COURSES' // 409: a shorter paste needs accept_missing_courses
+  | 'REQUEST_ID_REUSED' // 409
   | 'NO_ADVISOR_ASSIGNED' // 409 (POST /cases: the student has no advisor yet)
   | 'DATABASE_UNAVAILABLE' // 503
   | 'INTERNAL_SERVER_ERROR'; // 500

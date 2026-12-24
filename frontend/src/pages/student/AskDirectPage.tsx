@@ -1,54 +1,61 @@
 import { useEffect, useId, useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { isApiError, type ReviewCase } from '../../api';
+import { useAuth } from '../../auth/AuthProvider';
 import { EmptyCard, SCREEN_ICONS, Screen } from '../../components/screen';
 import { Glyph } from '../../components/shell';
 import { askAdvisor, useAssignedAdvisor, useSavedPlan } from '../../data';
 import { useI18n } from '../../i18n/I18nProvider';
 import type { MessageKey } from '../../i18n/en';
+import { askRequestId, forgetAskRequest, readAskDraft, writeAskDraft } from '../../lib/askDraft';
+import { charCount } from '../../lib/text';
 import { caseLabel } from '../../lib/format';
 
-const DRAFT = 'aa.askDraft.v1';
 const MAX = 1000;
-
-function readDraft(): string {
-  try {
-    return window.sessionStorage.getItem(DRAFT) ?? '';
-  } catch {
-    return '';
-  }
-}
 
 const ERRORS: Record<string, MessageKey> = {
   NO_ADVISOR_ASSIGNED: 'ask.errNoAdvisor',
   OPEN_QUESTION_LIMIT: 'ad.errLimit',
   PLAN_NOT_SAVED: 'ad.errNoPlan',
+  PLAN_CHANGED: 'ad.errPlanChanged',
 };
+
+/** Length of a text near or over its limit; nothing the student typed is ever cut. */
+export function LengthNote({ length, max, fmt }: { length: number; max: number; fmt: (n: number) => string }) {
+  const { t } = useI18n();
+  if (length <= max * 0.9) return null;
+  const over = length > max;
+  return (
+    <small role={over ? 'alert' : undefined} className="k-muted" style={over ? { color: '#A62D24' } : undefined}>
+      {t(over ? 'ad.tooLong' : 'chat.counter', { n: fmt(length), max: fmt(max) })}
+    </small>
+  );
+}
 
 /** A question written straight to the advisor, with or without the saved plan. */
 export function AskDirectPage() {
-  const { t, locale } = useI18n();
+  const { t, locale, fmtNumber } = useI18n();
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const advisor = useAssignedAdvisor(locale);
   const saved = useSavedPlan();
   const id = useId();
-  const [text, setText] = useState(readDraft);
+  const owner = useAuth().account?.account_id;
+  /** A question the page before suggests; a draft already started wins. */
+  const suggested = (useLocation().state as { ask?: string } | null)?.ask;
+  const [text, setText] = useState(() => readAskDraft(owner) || suggested || '');
   const [withPlan, setWithPlan] = useState(params.get('plan') === '1');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<MessageKey | null>(null);
   const [sent, setSent] = useState<ReviewCase | null>(null);
   const codes = saved.data?.course_codes ?? [];
   const attach = withPlan && codes.length > 0;
+  const planFailed = saved.error != null && !saved.data && !(isApiError(saved.error) && saved.error.status === 404);
+  const length = charCount(text.trim());
+  const tooLong = length > MAX;
   const name = advisor.data?.name ?? t('mc.advGeneric');
 
-  useEffect(() => {
-    try {
-      window.sessionStorage.setItem(DRAFT, text);
-    } catch {
-      /* storage unavailable: the text lasts until the page closes */
-    }
-  }, [text]);
+  useEffect(() => writeAskDraft(owner, text), [owner, text]);
 
   const send = async () => {
     if (!text.trim()) {
@@ -58,11 +65,19 @@ export function AskDirectPage() {
     setBusy(true);
     setError(null);
     try {
-      const created = await askAdvisor({ question: text.trim(), include_plan: attach });
+      const question = text.trim();
+      const plan = attach ? { plan_course_codes: codes } : {};
+      const request_id = askRequestId(owner, JSON.stringify([question, attach ? codes : null]));
+      const created = await askAdvisor({ question, include_plan: attach, ...plan, request_id });
+      writeAskDraft(owner, '');
+      forgetAskRequest();
       setText('');
       setSent(created);
     } catch (err) {
-      setError((isApiError(err) && ERRORS[String(err.code)]) || 'ask.error');
+      const code = isApiError(err) ? String(err.code) : '';
+      if (code === 'PLAN_CHANGED') saved.refresh();
+      if (code === 'REQUEST_ID_REUSED') forgetAskRequest();
+      setError(ERRORS[code] ?? (isApiError(err) && err.status === 0 ? 'ad.errUnsure' : 'ask.error'));
     } finally {
       setBusy(false);
     }
@@ -81,8 +96,17 @@ export function AskDirectPage() {
         <div className="k-field">
           <label htmlFor={id}>{t('ad.qL')}</label>
           <small id={`${id}-h`}>{t('ad.qH')}</small>
-          <textarea id={id} dir="auto" className="k-ta text-start" style={{ minHeight: 140 }} aria-describedby={`${id}-h`} aria-invalid={error === 'ad.errEmpty' || undefined} maxLength={MAX} value={text} onChange={(e) => { setText(e.target.value); if (error === 'ad.errEmpty') setError(null); }} />
+          <textarea id={id} dir="auto" className="k-ta text-start" style={{ minHeight: 140 }} aria-describedby={`${id}-h`} aria-invalid={error === 'ad.errEmpty' || undefined} readOnly={busy} value={text} onChange={(e) => { setText(e.target.value); if (error === 'ad.errEmpty') setError(null); }} />
+          <LengthNote length={length} max={MAX} fmt={fmtNumber} />
         </div>
+        {advisor.none && <p role="status" className="i-match m-0" style={{ color: '#7F4A00', background: '#FBF1E1', borderColor: '#E7CB9D' }}>{t('ask.errNoAdvisor')}</p>}
+        {planFailed && withPlan && (
+          <div className="pb-note" role="alert" style={{ margin: 0 }}>
+            <span>{t('pb.savedErrT')}. {t('ad.planErr')}</span>
+            <button type="button" className="k-btn2" onClick={saved.reload}>{t('ad.planAgain')}</button>
+            <button type="button" className="k-btn2" onClick={() => setWithPlan(false)}>{t('ad.planWithout')}</button>
+          </div>
+        )}
         {codes.length > 0 ? (
           <label className="ev-check">
             <input type="checkbox" checked={withPlan} onChange={(e) => setWithPlan(e.target.checked)} />
@@ -101,7 +125,7 @@ export function AskDirectPage() {
           </div>
         )}
         <div className="flex flex-wrap gap-2.5">
-          <button type="button" className="k-btn" onClick={send} disabled={busy || (withPlan && saved.loading)}>
+          <button type="button" className="k-btn" onClick={send} disabled={busy || advisor.none || tooLong || (withPlan && (saved.loading || planFailed))}>
             <Glyph d={SCREEN_ICONS.chat} size={16} stroke={2} />
             <span>{busy ? t('ask.sending') : t('ask.send')}</span>
           </button>

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from typing import Any
 
 from app.core.config import Settings
 from app.planning.audit.service import DegreeAuditService
@@ -39,11 +40,13 @@ from app.services.planning_service import PlanningService
 from app.services.rag_service import RAGService
 from app.llm.context_budget import ContextBudgetDecision, ContextBudgetPolicy
 from app.tools.degree_audit import AcademicAuditDataSource
+from app.sis_import.service import AcademicDataCatalog
 from app.tools.errors import ToolCompositionError
 from app.tools.factory import build_academic_tool_registry
 from app.tools.registry import ToolRegistry
 
 from app.orchestration.course_names import build_course_hint_provider
+from app.orchestration.direct_answers import StandingLookup, build_direct_answer_provider
 from app.orchestration.composer import ResponseCompositionPolicy
 from app.orchestration.doc_summary import RagSummaryPolicy
 from app.orchestration.orchestrator import (
@@ -164,6 +167,8 @@ def build_advisor_application(
     context_observer: Callable[[ContextBudgetDecision], None] | None = None,
     composition_policy: ResponseCompositionPolicy | None = None,
     rag_summary_policy: RagSummaryPolicy | None = None,
+    standing_lookup: StandingLookup | None = None,
+    progress_lookup: Callable[[str], dict[str, Any]] | None = None,
 ) -> AdvisorApplication:
     """Compose the existing services into one grounded advisor boundary.
 
@@ -183,16 +188,17 @@ def build_advisor_application(
     if not isinstance(academic_data, AcademicAuditDataSource):
         raise ToolCompositionError()
 
+    load_policy = (
+        SemesterLoadPolicyAdapter(academic_data)
+        if isinstance(academic_data, AcademicLoadRuleSource)
+        else None
+    )
     tool_registry = build_academic_tool_registry(
         planning_service=planning_service,
         rag_service=rag_service,
         student_repository=student_repository,
         academic_data=academic_data,
-        semester_load_policy=(
-            SemesterLoadPolicyAdapter(academic_data)
-            if isinstance(academic_data, AcademicLoadRuleSource)
-            else None
-        ),
+        semester_load_policy=load_policy,
     )
     orchestrator = AdvisorOrchestrator(
         llm_service,
@@ -205,6 +211,16 @@ def build_advisor_application(
         course_hint_provider=build_course_hint_provider(
             student_repository=student_repository, academic_data=academic_data
         ),
+        direct_answer_provider=(
+            build_direct_answer_provider(
+                student_repository=student_repository, load_policy=load_policy,
+                standing_lookup=standing_lookup, academic_data=academic_data,
+                training_weeks=AcademicDataCatalog(academic_data).required_training_weeks,
+            )
+            if load_policy is not None
+            else None
+        ),
+        progress_lookup=progress_lookup,
     )
     return AdvisorApplication(
         llm_service=llm_service,

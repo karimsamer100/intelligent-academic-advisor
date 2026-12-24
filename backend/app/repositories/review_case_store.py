@@ -9,7 +9,7 @@ from dataclasses import dataclass, field, replace
 from datetime import datetime
 from typing import Any, Protocol
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -64,8 +64,14 @@ class CaseRecord:
 _MUTABLE = ("status", "opened_at", "reviewed_at", "advisor_reply", "advisor_replies", "private_note")
 
 
+# Looks at the student's cases before a new one is added; raises to refuse it.
+AddGuard = Callable[[list[CaseRecord]], None]
+
+
 class ReviewCaseStore(Protocol):
-    def add(self, record: CaseRecord) -> None: ...
+    def add(self, record: CaseRecord, guard: AddGuard | None = None) -> None:
+        """Add a case. ``guard`` sees the student's cases with no other add in between."""
+        ...
 
     def get(self, case_id: str) -> CaseRecord | None: ...
 
@@ -93,8 +99,10 @@ class InMemoryReviewCaseStore:
         self._lock = threading.Lock()
         self._cases: dict[str, CaseRecord] = {}
 
-    def add(self, record: CaseRecord) -> None:
+    def add(self, record: CaseRecord, guard: AddGuard | None = None) -> None:
         with self._lock:
+            if guard is not None:
+                guard([r for r in self._cases.values() if r.student_id == record.student_id])
             for other in self._cases.values():
                 if (other.student_id, other.source_session_id, other.source_turn_index) == (
                     record.student_id, record.source_session_id, record.source_turn_index,
@@ -165,9 +173,17 @@ class SqlReviewCaseStore:
     def __init__(self, session_factory: sessionmaker[Session]) -> None:
         self._factory = session_factory
 
-    def add(self, record: CaseRecord) -> None:
+    def add(self, record: CaseRecord, guard: AddGuard | None = None) -> None:
         try:
             with self._factory() as db:
+                if guard is not None:
+                    if db.get_bind().dialect.name == "postgresql":
+                        key = func.hashtextextended(record.student_id, 2)
+                        db.execute(select(func.pg_advisory_xact_lock(key)))
+                    rows = db.execute(
+                        select(ReviewCaseRow).where(ReviewCaseRow.student_id == record.student_id)
+                    ).scalars()
+                    guard([_to_record(row) for row in rows])
                 db.add(
                     ReviewCaseRow(
                         case_id=record.case_id,

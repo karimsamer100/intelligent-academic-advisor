@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import type { CaseStudentSnapshot, ReviewCase } from '../api';
 import { useAdvisorRisk, type RiskLevel } from '../data';
@@ -48,6 +49,8 @@ export function levelText(level: string | null, locale: 'en' | 'ar', t: (k: 'as.
 /** Student record side card, shared by the case view and the student page. */
 export function RecordAside({ student: s, footer, currentTermNote = false }: { student: CaseStudentSnapshot; footer?: React.ReactNode; currentTermNote?: boolean }) {
   const { t, locale, fmtNumber } = useI18n();
+  const students = useMemo(() => [s], [s]);
+  const risk = useRisk(students);
   const kv: Array<{ l: string; v: string; w: string }> = [
     { l: t('av.gpa'), v: num(s.gpa, (v) => fmtNumber(v, 2)), w: '' },
     { l: t('av.hrs'), v: num(s.credits_completed, fmtNumber), w: s.credits_required !== null ? t('av.hrsOf', { total: fmtNumber(s.credits_required) }) : '' },
@@ -67,6 +70,7 @@ export function RecordAside({ student: s, footer, currentTermNote = false }: { s
           <span className="k-reg">{t('nav.regShort', { reg: regulationYear(s.regulation) })}</span>
           {s.level && <span className="k-reg">{levelText(s.level, locale, t)}</span>}
         </div>
+        {risk.data?.[s.student_id] && <div><RiskBadge studentId={s.student_id} risks={risk.data} showWhy /></div>}
       </div>
       <div className="v-sec">
         <div className="v-kv">

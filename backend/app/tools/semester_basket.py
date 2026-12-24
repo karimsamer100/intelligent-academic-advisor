@@ -125,6 +125,12 @@ class CheckSemesterBasketTool(AcademicTool[CheckSemesterBasketArguments]):
         if len(set(identities)) != len(identities):
             raise ToolArgumentValidationError(self.name)
 
+        missing = [
+            i.course_code for i in identities if self._academic_data.get_course(i).value is None
+        ]
+        if missing:
+            raise ToolCourseNotFoundError(self.name, *missing)
+
         courses: list[Course] = []
         rule_sets = []
         for identity in identities:

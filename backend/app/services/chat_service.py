@@ -79,6 +79,14 @@ class ChatSessionBusyError(AppError):
     message = "A message is already being processed for this session."
 
 
+class ChatRequestReusedError(AppError):
+    """A request id names one send; another question needs another id."""
+
+    status_code = 409
+    code = "REQUEST_ID_REUSED"
+    message = "This request id was already used for another message."
+
+
 class ChatSessionTurnLimitError(AppError):
     status_code = 409
     code = "CHAT_SESSION_TURN_LIMIT"
@@ -503,32 +511,42 @@ class _RequestLog:
 
     def __init__(self) -> None:
         self._guard = threading.Lock()
-        self._running: set[tuple[str, str]] = set()
-        self._done: OrderedDict[tuple[str, str], ChatTurnResult] = OrderedDict()
+        # What was sent under an id: (conversation or None, message).
+        self._running: dict[tuple[str, str], tuple[str | None, str]] = {}
+        self._done: OrderedDict[
+            tuple[str, str], tuple[tuple[str | None, str], ChatTurnResult]
+        ] = OrderedDict()
 
-    def begin(self, key: tuple[str, str]) -> ChatTurnResult | None:
+    def begin(
+        self, key: tuple[str, str], sent: tuple[str | None, str]
+    ) -> ChatTurnResult | None:
         """The earlier answer, or None when this call must produce it."""
 
         with self._guard:
             if key in self._running:
+                if self._running[key] != sent:
+                    raise ChatRequestReusedError()
                 raise ChatSessionBusyError()
             found = self._done.get(key)
             if found is None:
-                self._running.add(key)
-            return found
+                self._running[key] = sent
+                return None
+            if found[0] != sent:
+                raise ChatRequestReusedError()
+            return found[1]
 
     def end(self, key: tuple[str, str], result: ChatTurnResult | None) -> None:
         with self._guard:
-            self._running.discard(key)
+            sent = self._running.pop(key, None)
             # A failed turn is not kept: sending it again must try again.
-            if result is not None and result.turn_status == "completed":
-                self._done[key] = result
+            if sent is not None and result is not None and result.turn_status == "completed":
+                self._done[key] = (sent, result)
                 while len(self._done) > _REQUEST_MEMORY:
                     self._done.popitem(last=False)
 
     def forget_session(self, session_id: str) -> None:
         with self._guard:
-            for key in [k for k, v in self._done.items() if v.session_id == session_id]:
+            for key in [k for k, (_, v) in self._done.items() if v.session_id == session_id]:
                 del self._done[key]
 
 
@@ -624,7 +642,7 @@ class ChatService:
         if request_id is None:
             return run()
         key = (student_id, request_id)
-        earlier = self._requests.begin(key)
+        earlier = self._requests.begin(key, (session_id, message))
         if earlier is not None:
             return earlier
         result: ChatTurnResult | None = None

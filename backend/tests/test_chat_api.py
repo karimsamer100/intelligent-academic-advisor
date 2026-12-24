@@ -21,6 +21,7 @@ from tests.orchestration.test_multi_turn import (
     ScriptedOrchestrations,
     eligibility_call,
 )
+from tests.test_config import PERSISTENT_STORES
 
 CHAT = "/api/v1/chat"
 ALLOWED_RESPONSE_KEYS = {
@@ -147,7 +148,7 @@ def test_other_students_session_is_indistinguishable_from_unknown(
 @pytest.mark.parametrize(
     "settings",
     [
-        {"app_env": "production", "dev_student_id": BOUND_STUDENT},
+        {"app_env": "production", "dev_student_id": BOUND_STUDENT, **PERSISTENT_STORES},
         {"app_env": "staging", "dev_student_id": BOUND_STUDENT},
         {"app_env": "development", "dev_student_id": "  "},
     ],

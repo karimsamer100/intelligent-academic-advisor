@@ -51,6 +51,14 @@ from app.orchestration.contracts import (
     CompositionMetadata,
     RagSummaryMetadata,
 )
+from app.orchestration.course_names import hinted_courses
+from app.orchestration.degree_left import what_is_left_text
+from app.orchestration.direct_answers import (
+    DirectAnswer,
+    detect_distress,
+    names_course_code,
+    support_response,
+)
 from app.orchestration.doc_summary import (
     SUMMARY_SYSTEM_PROMPT,
     RagSummaryPolicy,
@@ -67,8 +75,16 @@ from app.orchestration.prompts import ADVISOR_SYSTEM_PROMPT
 from app.orchestration.verdicts import (
     ResponseLanguage,
     ToolErrorContext,
+    degree_progress_text,
+    detect_official_approval_pressure,
     detect_response_language,
+    named_course_codes,
+    other_course_name_text,
+    refers_to_unspecified_course,
     render_advisor_response,
+    scope_boundary_kind,
+    skipped_courses_text,
+    unspecified_course_text,
 )
 from app.services.llm_service import LLMService
 from app.tools.context import ToolExecutionContext
@@ -301,6 +317,8 @@ class AdvisorOrchestrator:
         composition_policy: ResponseCompositionPolicy | None = None,
         rag_summary_policy: RagSummaryPolicy | None = None,
         course_hint_provider: Callable[[str, str], str | None] | None = None,
+        direct_answer_provider: Callable[[str, str], DirectAnswer | None] | None = None,
+        progress_lookup: Callable[[str], dict[str, Any]] | None = None,
     ) -> None:
         if not isinstance(llm_service, LLMService):
             raise TypeError("llm_service must be an LLMService")
@@ -336,23 +354,110 @@ class AdvisorOrchestrator:
         if course_hint_provider is not None and not callable(course_hint_provider):
             raise TypeError("course_hint_provider must be callable")
         self._course_hint_provider = course_hint_provider
+        if direct_answer_provider is not None and not callable(direct_answer_provider):
+            raise TypeError("direct_answer_provider must be callable")
+        self._direct_answer_provider = direct_answer_provider
+        if progress_lookup is not None and not callable(progress_lookup):
+            raise TypeError("progress_lookup must be callable")
+        self._progress_lookup = progress_lookup
 
     def respond(self, request: AdvisorRequest) -> AdvisorResponse:
-        """Return a direct answer or a bounded sequence of grounded rounds."""
+        """Answer one message; a student in distress is always cared for first."""
 
         if not isinstance(request, AdvisorRequest):
             raise TypeError("request must be an AdvisorRequest")
+
+        distress = detect_distress(request.user_message)
+        if distress is None:
+            return self._answer(request)
+        support = support_response(distress, request.user_message)
+        if distress != "STRAIN" or not names_course_code(request.user_message):
+            return support
+        # They also asked about a course: kindness first, then the answer.
+        answer = self._answer(request)
+        if answer.provider_failure:
+            return support
+        return answer.model_copy(update={"text": f"{support.text}\n\n{answer.text}"})
+
+    def _answer(self, request: AdvisorRequest) -> AdvisorResponse:
+        """What the backend can say by itself, the tools' answer, or both."""
+
+        direct = (
+            self._direct_answer_provider(request.student_id, request.user_message)
+            if self._direct_answer_provider is not None
+            else None
+        )
+        if direct is not None and direct.complete:
+            return direct.response
+        # Course names -> catalog codes, so "graduation project" reaches the tools.
+        hint = None
+        if self._course_hint_provider is not None:
+            hint = self._course_hint_provider(request.student_id, request.user_message)
+            if direct is None and self.needs_course_name(request, hint):
+                language = detect_response_language(request.user_message)
+                return AdvisorResponse(
+                    text=unspecified_course_text(language),
+                    grounding=AdvisorGroundingAssessment(status="NO_TRUSTED_FACTS"),
+                )
+        answer = self._ask_tools(request, hint)
+        if answer.provider_failure:
+            return answer
+        answer = _with_answer_notes(request.user_message, answer, self._what_is_left(request))
+        answer = _with_other_course_name(request.user_message, answer, hinted_courses(hint))
+        if direct is None:
+            return answer
+        parts = [direct.response, answer] if direct.first else [answer, direct.response]
+        return answer.model_copy(
+            update={
+                "text": "\n\n".join(part.text for part in parts),
+                "rendered_verdicts": [v for part in parts for v in part.rendered_verdicts],
+                "requires_human_review": (
+                    answer.requires_human_review or direct.response.requires_human_review
+                ),
+                "grounding": (
+                    direct.response.grounding
+                    if answer.grounding.status == "NO_TRUSTED_FACTS"
+                    else answer.grounding
+                ),
+            }
+        )
+
+    def _what_is_left(self, request: AdvisorRequest) -> Callable[[], str | None]:
+        """The parts of the degree still open, from the same numbers as the progress page."""
+
+        def text() -> str | None:
+            if self._progress_lookup is None:
+                return None
+            try:
+                progress = self._progress_lookup(request.student_id)
+            except Exception:
+                logger.warning("degree progress unavailable", exc_info=True)
+                return None
+            return what_is_left_text(progress, detect_response_language(request.user_message))
+
+        return text
+
+    @staticmethod
+    def needs_course_name(request: AdvisorRequest, hint: str | None) -> bool:
+        """ "Can I take it?" as the first message: the model must not pick a course."""
+
+        return (
+            not request.history
+            and hint is None
+            and len(request.user_message.split()) <= _MAX_UNNAMED_COURSE_WORDS
+            and refers_to_unspecified_course(request.user_message)
+        )
+
+    def _ask_tools(self, request: AdvisorRequest, hint: str | None) -> AdvisorResponse:
+        """Run a bounded sequence of grounded tool rounds."""
 
         deadline = self._turn_deadline()
         # [SYSTEM prompt] + history + [USER current_message].  History is never
         # sent as SYSTEM; assistant history entries are backend-written notes.
         # With no history this is exactly the original single-turn payload.
         system_prompt = self._system_prompt
-        if self._course_hint_provider is not None:
-            # Course names -> catalog codes, so "graduation project" reaches the tools.
-            hint = self._course_hint_provider(request.student_id, request.user_message)
-            if hint:
-                system_prompt = f"{system_prompt}\n\n{hint}"
+        if hint:
+            system_prompt = f"{system_prompt}\n\n{hint}"
         messages = [LLMMessage(role=MessageRole.SYSTEM, content=system_prompt)]
         for turn in request.history:
             messages.append(LLMMessage(role=MessageRole.USER, content=turn.user_message))
@@ -370,6 +475,7 @@ class AdvisorOrchestrator:
         composition_meta: CompositionMetadata | None = None
         bounced = False
         # "on" mode: the summary step asked for one more tool round (at most once).
+        messages_looked_up = False
         doc_bounced = False
         doc_bounce_pending = False  # the very next generation must call a new tool
         rag_meta: RagSummaryMetadata | None = None
@@ -414,6 +520,14 @@ class AdvisorOrchestrator:
                     executions=executions,
                     transcript=messages,
                 )
+
+            if not generation_response.tool_calls and not executions and not messages_looked_up:
+                # A question the model answered without looking anything up: its words are
+                # never shown, so look it up here instead of asking to reword the question.
+                messages_looked_up = True
+                lookup = _default_lookup(request.user_message, hint, generation_response.content)
+                if lookup is not None:
+                    generation_response = GenerationResponse(tool_calls=[lookup])
 
             bounce_pending, doc_bounce_pending = doc_bounce_pending, False
             if not generation_response.tool_calls:
@@ -585,6 +699,10 @@ class AdvisorOrchestrator:
                     status = "failed"
                     code, message = _safe_tool_error(exc, tool_name=call.name)
                     tool_result = {"error": {"code": code, "message": message}}
+                    if isinstance(exc, ToolCourseNotFoundError):
+                        tool_result["error"]["course_codes"] = [
+                            c for c in map(_safe_course_code, exc.course_codes) if c
+                        ]
                     tool_message_content = _serialize_tool_result(tool_result)
                 except Exception:
                     logger.exception(
@@ -1192,7 +1310,7 @@ class AdvisorOrchestrator:
         language = detect_response_language(question)
         if language is ResponseLanguage.MIXED:
             raise SummaryFailure("REGISTER_UNSUPPORTED")
-        selected = select_document_excerpts(facts.official_documents[0].results)
+        selected = select_document_excerpts(facts.official_documents[0].results, question=question)
         if not selected:
             raise SummaryFailure("NO_DISPLAYABLE_EXCERPTS")
         excerpts = [item.excerpt for item in selected]
@@ -1386,6 +1504,84 @@ class AdvisorOrchestrator:
             transcript=transcript,
             notice="The advisor could not safely complete the request.",
         ).model_copy(update={"provider_failure": True})
+
+
+# "Can I take it?" is short; a longer message usually says which course it means.
+_MAX_UNNAMED_COURSE_WORDS = 8
+
+
+_ASKS = re.compile(
+    r"[?؟]|^\W*(?:can|could|may|should|what|how|when|where|which|why|who|is|are|am|do|does|will|check|tell|explain|show)\b"
+    r"|(?<!\w)(?:عايزه?|عاوزه?|ينفع|[اأ]قدر|ممكن|[اإ]زاي|[اإ]يه|كام|[اإ]مت[ىي]|ليه|هل|راجع|شوف|وريني)(?!\w)",
+    re.IGNORECASE,
+)
+# What the documents can answer; "a course next term" is not one of them.
+_BYLAW_TOPIC = re.compile(
+    r"\b(?:bylaws?|regulations?|polic(?:y|ies)|rules?|training|project|thesis|honou?rs?|transfer|incomplete|"
+    r"grad(?:e|es|ing)|points?|gpa|levels?|electives?|advisor|certificate|excuses?|summer)\b|"
+    r"لا[ئي]ح[ةه]|قاعد[ةه]|قواعد|تدريب|مشروع|شرف|تحويل|[اأ]حو[ّ]?ل|تقدير|معدل|مستوى|عذر|[اأ]عذار|شهاد[ةه]",
+    re.IGNORECASE,
+)
+
+
+def _default_lookup(question: str, hint: str | None, content: str | None) -> ToolCall | None:
+    """The tool an academic question needs, chosen by the course codes in it."""
+
+    if (
+        not _ASKS.search(question)
+        or detect_official_approval_pressure(question)
+        or refers_to_unspecified_course(question)
+        or scope_boundary_kind(question, content) is not None
+    ):
+        return None
+    codes = list(dict.fromkeys([*named_course_codes(question), *hinted_courses(hint)]))
+    if len(codes) == 1:
+        name, arguments = "check_course_eligibility", {"course_code": codes[0]}
+    elif codes:
+        name, arguments = "check_semester_basket", {"course_codes": codes}
+    elif _BYLAW_TOPIC.search(question) or is_important_topic(question):
+        name, arguments = "search_official_documents", {"query": question}
+    else:
+        return None
+    return ToolCall(call_id="backend-lookup", name=name, arguments=arguments)
+
+
+def _with_other_course_name(
+    question: str, answer: AdvisorResponse, named: dict[str, str]
+) -> AdvisorResponse:
+    """ "CSE244 Operating Systems": the code decides, and the answer says so."""
+
+    typed = named_course_codes(question)
+    checked = [v for v in answer.rendered_verdicts if v.course_code and v.course_name]
+    if len(typed) != 1 or not named or {v.course_code for v in checked} != set(typed):
+        return answer
+    note = other_course_name_text(
+        typed[0], checked[0].course_name or "", list(named.items()), detect_response_language(question)
+    )
+    return answer.model_copy(update={"text": f"{note}\n\n{answer.text}"})
+
+
+def _with_answer_notes(
+    question: str, answer: AdvisorResponse, what_is_left: Callable[[], str | None]
+) -> AdvisorResponse:
+    """Say what the answer leaves out: a course it skipped, or where the full list is."""
+
+    language = detect_response_language(question)
+    executed = [e for e in answer.tool_executions if e.status == "executed"]
+    notes: list[str] = []
+    if any(e.tool_name == "check_semester_basket" for e in executed):
+        checked = _canonical_json([[e.arguments, e.result] for e in executed]).casefold()
+        skipped = [c for c in named_course_codes(question) if c.casefold() not in checked]
+        if skipped:
+            notes.append(skipped_courses_text(skipped, language))
+    if any(e.tool_name == "degree_audit" for e in executed):
+        left = what_is_left()
+        if left:
+            notes.append(left)
+        notes.append(degree_progress_text(language))
+    if not notes:
+        return answer
+    return answer.model_copy(update={"text": "\n".join([answer.text, *notes])})
 
 
 # Neutral text used where no model prose exists (F3 two-call path); it is never
@@ -1699,6 +1895,9 @@ def _tool_error_contexts(
         course_code = None
         if code == "COURSE_NOT_FOUND":
             course_code = _safe_course_code(execution.arguments.get("course_code"))
+            if course_code is None and isinstance(error, Mapping):
+                named = error.get("course_codes")
+                course_code = ", ".join(named) or None if isinstance(named, list) else None
         key = (execution.tool_name, code, course_code)
         if key in seen:
             continue

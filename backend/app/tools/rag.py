@@ -12,11 +12,18 @@ from app.rag.metadata.taxonomy import (
     SUPPORTED_DOCUMENT_TYPES,
     canonical_document_type_filters,
 )
-from app.schemas.rag import RAGRequest
+from app.rag.topics import topics_in
+from app.schemas.rag import RAGRequest, RAGResponse, RAGResult
 from app.services.rag_service import RAGService
 from app.planning.repositories.student_repository import StudentRepository
 from app.tools.context import ToolExecutionContext, resolve_student_state
 from app.tools.interface import AcademicTool
+
+
+REGULATION_DOCUMENT_TYPE = "REGULATION"
+# The model often guesses the category: the rule is in the bylaw whichever it picks.
+_POLICY_TYPES = {REGULATION_DOCUMENT_TYPE, "PROCEDURE", "TRAINING_HANDBOOK", "COURSE_HANDBOOK"}
+_RESULTS_PER_TOPIC = 4
 
 
 class SearchOfficialDocumentsArguments(BaseModel):
@@ -50,7 +57,9 @@ class SearchOfficialDocumentsTool(AcademicTool[SearchOfficialDocumentsArguments]
     name = "search_official_documents"
     description = (
         "Search official academic documents for policy wording, procedures, "
-        "and document evidence. Do not use this for structured course facts, "
+        "and document evidence: fees, attendance and absence, withdrawal, "
+        "transfer between programs, honours, dismissal, incomplete grades, "
+        "grade points, graduation project and training rules. Do not use this for structured course facts, "
         "prerequisites, eligibility, or degree calculations. "
         "document_types is optional; use only canonical values from the input "
         "schema or omit it when uncertain."
@@ -100,7 +109,27 @@ class SearchOfficialDocumentsTool(AcademicTool[SearchOfficialDocumentsArguments]
             top_k=get_settings().rag_candidate_top_k,
         )
         response = self._rag_service.search(request)
+        if arguments.document_types is None or _POLICY_TYPES & set(arguments.document_types):
+            response = self._with_official_wording(request, response)
         return response.model_dump(mode="json")
+
+    def _with_official_wording(self, request: RAGRequest, response: RAGResponse) -> RAGResponse:
+        """Search known topics again in the words of the bylaw, and put those first."""
+
+        found: list[RAGResult] = []
+        for topic in topics_in(request.query):
+            again = request.model_copy(
+                update={
+                    "query": topic.official_wording,
+                    "document_types": [REGULATION_DOCUMENT_TYPE],
+                    "exclude_document_types": None,
+                }
+            )
+            found += self._rag_service.search(again).results[:_RESULTS_PER_TOPIC]
+        if not found:
+            return response
+        unique = {result.chunk_id: result for result in [*found, *response.results]}
+        return RAGResponse(results=list(unique.values())[: request.top_k])
 
 
 __all__ = [

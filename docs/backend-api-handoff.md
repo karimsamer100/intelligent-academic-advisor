@@ -54,7 +54,7 @@ Common errors: `401 UNAUTHORIZED` (no, bad or expired token), `403 FORBIDDEN` (w
 |---|---|---|---|
 | POST | `/auth/sign-in` | `{role, account_id, password}` | `{token, account: AuthAccount}`. One generic 401 for any bad credential |
 | GET | `/auth/me` | | `AuthAccount` (`role, account_id, display_name, first_name, first_sign_in`) |
-| POST | `/auth/sign-out` | | 204 (stateless: the client drops the token) |
+| POST | `/auth/sign-out` | | 204. The token stops working at once |
 
 The token is HS256 and expires after 8h. `first_sign_in` stays true until the student confirms an import.
 Existing `/chat`, `/chat/sessions*` and `/student/summary` use the token identity in demo mode (student role).
@@ -63,7 +63,7 @@ Existing `/chat`, `/chat/sessions*` and `/student/summary` use the token identit
 | Method | Path | Request | Response / errors |
 |---|---|---|---|
 | POST | `/student/record/preview` | `{text}` | `ImportPreview`. Nothing saved. 413 `PAYLOAD_TOO_LARGE` (>100 KB), 422 `SIS_PASTE_INVALID`, `SIS_PROGRAM_UNSUPPORTED`, `SIS_IDENTITY_MISMATCH` |
-| POST | `/student/record/confirm` | `{text}` (server re-parses) | 204. Same errors. A re-import supersedes the old record and never deletes it |
+| POST | `/student/record/confirm` | `{text, accept_missing_courses?}` (server re-parses) | 204. Same errors, plus 409 `RECORD_WOULD_LOSE_COURSES` when the paste lacks courses the saved record has: ask the student, then send `accept_missing_courses: true`. A re-import supersedes the old record and never deletes it |
 | GET | `/student/profile` | | `StudentProfileExtras`. 404 if no import |
 | GET | `/student/course-history` | | `CourseHistoryTerm[]`, newest first. 404 if no import |
 
@@ -106,8 +106,8 @@ Unassigned students and cases return the same 404 as missing ones. No route retu
 2. Import confirm sends `{ text }` again, not the preview rows. It returns 204.
 3. `ImportPreview` adds `profile` (`name, name_ar, university_id, plan{bylaw, program, regulation, program_code}, level, cumulative_gpa, cumulative_gpa_hours, training_weeks_approved`), `terms[]` (`term, study_year, level, term_gpa, term_hours, cumulative_gpa, passed_hours`) and `history_coverage` (`COMPLETE | PARTIAL`). Rows add `grade`, `attempts_count` and `severity` (`info | warning | error | null`).
 4. `ImportIssue` values: `UNKNOWN_CODE`, `DUPLICATE`, `BYLAW_MISMATCH`, `MALFORMED_ROW`, `ORPHAN_ATTEMPT`, `UNKNOWN_GRADE`, `MISSING_GRADE` (info only, not counted in `issues_count`; the row is still imported).
-5. Course grades: `grade` is a letter (`A … F`), `P`, or `null` (no grade sub-table pasted). `status` is `PASSED | FAILED`. History courses add `attempts[]` (`{term, grade, status}`, earlier attempts). `name_ar` is `""` (the SIS has none, so fall back to `name_en`). `term_id` looks like `fall-2024`. Term GPA comes from the SIS and is never recomputed.
-6. `academic_standing` is computed from the bylaw's `ACADEMIC_WARNING` rule (R23-035: cumulative GPA under 2.00 after a main term) and the latest Fall/Spring cumulative GPA: `WARNING`, `GOOD`, or `null` when the rule or the GPA is unknown. `standing_reason` carries `{rule_id, cumulative_gpa, threshold, term}` on the profile and the advisor's student snapshot. `PROBATION` is never produced. `credits_in_progress` is always `null` (the SIS paste has no current term).
+5. Course grades: `grade` is a letter (`A … F`), `P`, or `null` (no grade sub-table pasted). `status` is `PASSED | FAILED | WITHDRAWN` (grade `W`; a withdrawn course neither passes nor blocks). History courses add `attempts[]` (`{term, grade, status}`, earlier attempts). `name_ar` is `""` (the SIS has none, so fall back to `name_en`). `term_id` looks like `fall-2024`. Term GPA comes from the SIS and is never recomputed.
+6. `academic_standing` is computed from the bylaw's `ACADEMIC_WARNING` rule (R23-035: cumulative GPA under 2.00 after a main term) and the latest Fall/Spring cumulative GPA: `WARNING`, `GOOD`, or `null` when the rule or the GPA is unknown. `standing_reason` carries `{rule_id, cumulative_gpa, threshold, term}` on the profile and the advisor's student snapshot. `PROBATION` is never produced. `credits_in_progress` is the hours of the courses the student added as current (the SIS paste has no current term).
 7. `CreateReviewCaseRequest = { session_id, turn_index, student_note }`. The server builds the case from the stored chat turn, so take `session_id` and `turn_index` from the chat response. 409 if that answer was already flagged.
 8. `ReviewCase.review_reasons` are the uncertainty lines of the flagged answer's verdicts, copied verbatim (sentences in the answer's language), so the UI shows them as they come.
 9. The advisor list, reviewed and reply endpoints return `AdvisorCaseDetail` (a superset of `ReviewCase`, adds `private_note`).
@@ -121,7 +121,7 @@ Unassigned students and cases return the same 404 as missing ones. No route retu
 - A pasted course code that is not in the academic data gets `UNKNOWN_CODE`. A readable unknown course affects only itself, not the whole record.
 - Migrations 0001 to 0007 run up, down and up on real PostgreSQL + pgvector in CI (`.github/workflows/ci.yml`), with the full backend suite and evals.
 - No push notification when an advisor replies: poll `GET /cases/mine`.
-- Sign-out is stateless: a token stays valid until its 8h expiry. Failed sign-ins are throttled per account and per client address (`SIGN_IN_MAX_FAILURES`, `SIGN_IN_MAX_FAILURES_PER_ADDRESS`, `SIGN_IN_WINDOW_SECONDS`, 429 `SIGN_IN_RATE_LIMITED`); the counter is in-process, so run one API worker.
+- Sign-out revokes the token in the memory of the API process, so after a restart an old token works again until its 8h expiry. Failed sign-ins are throttled per account and per client address (`SIGN_IN_MAX_FAILURES`, `SIGN_IN_MAX_FAILURES_PER_ADDRESS`, `SIGN_IN_WINDOW_SECONDS`, 429 `SIGN_IN_RATE_LIMITED`); the counter is in-process, so run one API worker.
 - With `CHAT_SESSION_STORE_BACKEND=postgres`, chat history is kept `CHAT_HISTORY_RETENTION_DAYS` (default 180) after the last message. The memory store still expires after 30 idle minutes.
 - Advisor replies form a thread (`advisor_replies`, oldest first, max 20); `advisor_reply` is the latest one.
 - The 100 KB paste limit is checked on the `text` field after the body is read. Put a proxy body limit in front for real deployments.
@@ -155,3 +155,16 @@ Run `alembic upgrade head` (migration `0007`).
 - `GET`/`PUT /student/plan` `{course_codes}`: the saved draft plan.
 - `GET /advisor/students/{id}` has `courses` (terms, grades, current courses), null before an import.
 - `/student/plan/options` courses have `opens` (later courses that need this one); verdicts have `courses_to_pass`.
+
+## 9. Two devices, retries and partial records
+
+- `PUT /student/plan` and `PUT /student/current-courses` take `base_course_codes`: the list the page showed. If the saved
+  list changed since, the answer is `409 PLAN_CHANGED` / `409 CURRENT_COURSES_CHANGED` and nothing is saved. Without it the
+  last write wins.
+- `POST /cases/question` takes `plan_course_codes` (the plan the student saw; `409 PLAN_CHANGED` if it is not the saved one)
+  and `request_id` (UUID; the same id again returns the first case, `409 REQUEST_ID_REUSED` for a different question).
+- `/student/record/preview` has `missing_courses`: courses of the saved record that the new paste lacks.
+- `/student/profile` has `history_coverage`; with `PARTIAL` the pages say that some rows could not be read.
+- `GET /sources/text` has `is_summary`: true when the text is our short form of the rule, not the document's own words.
+- A question about the hour limit gets a verdict of kind `HOUR_LIMIT`, computed from the load rule without the LLM. In a
+  question that asks for more than that, it is added to the normal answer.

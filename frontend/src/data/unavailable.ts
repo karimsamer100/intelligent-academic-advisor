@@ -17,6 +17,9 @@ export interface Unavailable<T> {
   unavailable: boolean;
   /** Real mode only: the backend call is still running. */
   loading?: boolean;
+  /** Real mode only: why the last call failed, and a way to try again. */
+  error?: unknown;
+  reload?: () => void;
 }
 
 function gated<T>(sample: T | undefined): Unavailable<T> {
@@ -50,6 +53,8 @@ export interface DegreeRequirements {
   groups: DegreeGroup[];
   /** Next-step lines, e.g. "8 courses are open to you". */
   nextSteps: DegreeStep[];
+  /** Part of it needs an advisor's confirmation. */
+  needsReview: boolean;
 }
 
 export type RiskLevel = 'low' | 'medium' | 'high';
@@ -75,9 +80,15 @@ export interface ImportIdentityCheck {
 
 type T = ReturnType<typeof useI18n>['t'];
 
-function fromBackend<V>(state: { data: V | undefined; loading: boolean; error: unknown }): Unavailable<V> {
+function fromBackend<V>(state: { data: V | undefined; loading: boolean; error: unknown; reload: () => void }): Unavailable<V> {
   if (state.data !== undefined) return { data: state.data, unavailable: false };
-  return { data: undefined, unavailable: !state.loading, loading: state.loading };
+  return { data: undefined, unavailable: !state.loading, loading: state.loading, error: state.error, reload: state.reload };
+}
+
+function electiveStep(required: number, earned: number, left: MessageKey, done: MessageKey, t: T, fmt: (n: number) => string): DegreeStep {
+  return earned >= required
+    ? { title: t(done), text: t('dp.n.teDoneP', { n: fmt(required) }) }
+    : { title: t(left, { n: fmt(required - earned) }), text: t('dp.n.teP', { n: fmt(required) }) };
 }
 
 /** Group names, notes and next steps for GET /student/degree-progress. */
@@ -103,16 +114,15 @@ export function toDegreeRequirements(p: DegreeProgress, t: T, fmt: (n: number) =
     );
   }
   const asu = p.groups.find((g) => g.id === 'university_electives');
-  if (asu && asu.required !== null && asu.required > asu.earned) {
-    nextSteps.push({ title: t('dp.n.asuT', { n: fmt(asu.required - asu.earned) }), text: t('dp.n.teP', { n: fmt(asu.required) }) });
+  if (asu && asu.required !== null && asu.required > 0) {
+    nextSteps.push(electiveStep(asu.required, asu.earned, 'dp.n.asuT', 'dp.n.asuDoneT', t, fmt));
   }
   const te = p.groups.find((g) => g.id === 'technical_electives');
-  if (te && te.required !== null) {
-    const left = Math.max(0, te.required - te.earned);
-    nextSteps.push({ title: t('dp.n.teT', { n: fmt(left) }), text: t('dp.n.teP', { n: fmt(te.required) }) });
+  if (te && te.required !== null && te.required > 0) {
+    nextSteps.push(electiveStep(te.required, te.earned, 'dp.n.teT', 'dp.n.teDoneT', t, fmt));
   }
   if (p.requires_human_review) nextSteps.push({ title: t('dp.n.reviewT'), text: t('dp.n.reviewP') });
-  return { groups, nextSteps };
+  return { groups, nextSteps, needsReview: p.requires_human_review || p.groups.some((g) => g.requires_review) };
 }
 
 export function useDegreeRequirements(locale: 'en' | 'ar'): Unavailable<DegreeRequirements> {
@@ -120,7 +130,7 @@ export function useDegreeRequirements(locale: 'en' | 'ar'): Unavailable<DegreeRe
   const state = useAsync(() => (isMock ? Promise.resolve(undefined) : ext.getDegreeProgress()));
   const mapped = useMemo(() => (state.data ? toDegreeRequirements(state.data, t, fmtNumber) : undefined), [state.data, t, fmtNumber]);
   if (isMock) return gated(mockData.degree?.[locale]);
-  return fromBackend({ data: mapped, loading: state.loading, error: state.error });
+  return fromBackend({ data: mapped, loading: state.loading, error: state.error, reload: state.reload });
 }
 
 function riskFrom(s: CaseStudentSnapshot, t: T, fmt: (n: number) => string): AdvisorRisk | undefined {
@@ -163,11 +173,16 @@ export function useOverviewWarning(locale: 'en' | 'ar', reason?: StandingReason 
 export const useThisTermCourses = (): Unavailable<ThisTermCourse[]> => gated(mockData.thisTerm);
 
 /** The advisor's name before any reply exists, for "Who gets this" (GET /student/advisor). */
-export function useAssignedAdvisor(locale: 'en' | 'ar'): Unavailable<AdvisorLabel> {
+export function useAssignedAdvisor(locale: 'en' | 'ar'): Unavailable<AdvisorLabel> & {
+  /** The server said that no advisor is assigned, so there is nobody to write to. */
+  none?: boolean;
+} {
   const state = useAsync(() => (isMock ? Promise.resolve(undefined) : ext.getAssignedAdvisor()));
   if (isMock) return gated(mockData.advisor?.[locale]);
-  if (state.error && !(isApiError(state.error) && state.error.status === 404)) return { data: undefined, unavailable: true };
-  return fromBackend({ data: state.data ? { name: state.data.display_name } : undefined, loading: state.loading, error: state.error });
+  return {
+    ...fromBackend({ data: state.data ? { name: state.data.display_name } : undefined, loading: state.loading, error: state.error, reload: state.reload }),
+    none: isApiError(state.error) && state.error.status === 404,
+  };
 }
 
 

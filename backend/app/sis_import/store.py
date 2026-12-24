@@ -13,12 +13,15 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any, Protocol, runtime_checkable
 
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.db.models.student_record import StudentImportedRecordRow
 from app.sis_import.errors import RecordStoreUnavailableError
+
+# Builds the record to store from the active one (or None), inside the write lock.
+Merge = Callable[[dict[str, Any] | None], dict[str, Any]]
 
 
 @dataclass(frozen=True, slots=True)
@@ -32,8 +35,14 @@ class StoredImport:
 class ImportedRecordStore(Protocol):
     def get_active(self, student_id: str) -> StoredImport | None: ...
 
-    def save(self, student_id: str, record: dict[str, Any], parser_version: str) -> bool:
-        """Store ``record`` as the active import.  False when it is identical to the active one."""
+    def save(
+        self, student_id: str, record: dict[str, Any] | Merge, parser_version: str
+    ) -> bool:
+        """Store ``record`` as the active import.  False when it is identical to the active one.
+
+        A callable gets the active record and returns the new one, with no other write
+        to this student in between.
+        """
         ...
 
     def has_active(self, student_id: str) -> bool: ...
@@ -62,9 +71,13 @@ class InMemoryImportedRecordStore:
                 json.loads(_canonical(found.record)), found.parser_version, found.imported_at
             )
 
-    def save(self, student_id: str, record: dict[str, Any], parser_version: str) -> bool:
+    def save(
+        self, student_id: str, record: dict[str, Any] | Merge, parser_version: str
+    ) -> bool:
         with self._lock:
             current = self._active.get(student_id)
+            if callable(record):
+                record = record(json.loads(_canonical(current.record)) if current else None)
             if current is not None:
                 if _canonical(current.record) == _canonical(record):
                     return False
@@ -93,6 +106,13 @@ class InMemoryImportedRecordStore:
 class SqlImportedRecordStore:
     def __init__(self, session_factory: sessionmaker[Session]) -> None:
         self._factory = session_factory
+
+    @staticmethod
+    def _lock_student(db: Session, student_id: str) -> None:
+        """One write at a time per student, also before the first import exists."""
+
+        if db.get_bind().dialect.name == "postgresql":
+            db.execute(select(func.pg_advisory_xact_lock(func.hashtextextended(student_id, 1))))
 
     def _active_row(
         self, db: Session, student_id: str, *, lock: bool = False
@@ -126,6 +146,7 @@ class SqlImportedRecordStore:
     ) -> StoredImport | None:
         try:
             with self._factory() as db:
+                self._lock_student(db, student_id)
                 row = self._active_row(db, student_id, lock=True)
                 if row is None:
                     return None
@@ -135,10 +156,17 @@ class SqlImportedRecordStore:
         except SQLAlchemyError:
             raise RecordStoreUnavailableError() from None
 
-    def save(self, student_id: str, record: dict[str, Any], parser_version: str) -> bool:
+    def save(
+        self, student_id: str, record: dict[str, Any] | Merge, parser_version: str
+    ) -> bool:
         try:
             with self._factory() as db:
-                current = self._active_row(db, student_id)
+                self._lock_student(db, student_id)
+                current = self._active_row(db, student_id, lock=True)
+                if callable(record):
+                    record = record(
+                        json.loads(_canonical(dict(current.parsed))) if current else None
+                    )
                 if current is not None and _canonical(dict(current.parsed)) == _canonical(record):
                     return False
                 db.execute(

@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.rate_limit import SignInLimiter
+from app.core.security import RevokedTokens
 from app.db.session import get_db
 from app.core.exceptions import AppError, StudentDataUnavailableError
 from app.llm.context_budget import ContextBudgetPolicy
@@ -165,6 +166,15 @@ AdvisorOrchestratorDependency = Annotated[
 _DEV_IDENTITY_ENVIRONMENTS = frozenset({"development", "test"})
 
 
+def _revoked_tokens(request: Request) -> RevokedTokens:
+    """One list per app (in-process), like the sign-in limiter."""
+
+    revoked = getattr(request.app.state, "revoked_tokens", None)
+    if revoked is None:
+        revoked = request.app.state.revoked_tokens = RevokedTokens()
+    return revoked
+
+
 def get_auth_service(request: Request) -> AuthService:
     """Demo-mode auth service; ``AUTH_MODE=off`` has no auth endpoints."""
 
@@ -176,6 +186,7 @@ def get_auth_service(request: Request) -> AuthService:
         accounts=load_demo_accounts(str(settings.demo_accounts_path)),
         secret=settings.auth_secret.get_secret_value(),
         has_confirmed_import=store.has_active if store is not None else None,
+        revoked=_revoked_tokens(request),
     )
 
 
@@ -197,7 +208,7 @@ def get_sign_in_limiter(request: Request) -> SignInLimiter:
     return limiter
 
 
-def _bearer_token(request: Request) -> str:
+def get_bearer_token(request: Request) -> str:
     header = request.headers.get("authorization", "")
     scheme, _, token = header.partition(" ")
     if scheme.lower() != "bearer" or not token.strip():
@@ -208,7 +219,7 @@ def _bearer_token(request: Request) -> str:
 def get_current_account(request: Request, auth: AuthServiceDependency) -> DemoAccount:
     """Authenticated demo account from the Bearer token (never from the body)."""
 
-    return auth.authenticate(_bearer_token(request))
+    return auth.authenticate(get_bearer_token(request))
 
 
 def get_current_student_id(request: Request) -> str:
@@ -450,6 +461,14 @@ def get_chat_orchestration(
         context_budget_policy=ContextBudgetPolicy.from_settings(settings),
         composition_policy=ResponseCompositionPolicy.from_settings(settings),
         rag_summary_policy=RagSummaryPolicy.from_settings(settings),
+        standing_lookup=(
+            get_sis_import_service(static_dependencies).standing if stored is not None else None
+        ),
+        progress_lookup=(
+            get_sis_import_service(static_dependencies).degree_progress
+            if stored is not None
+            else None
+        ),
     )
     return ChatOrchestration(
         orchestrator=application.orchestrator,
@@ -530,6 +549,7 @@ def get_review_case_service(
             "status": result["status"],
             "total_credit_hours": result["load"].get("total_credit_hours"),
             "max_credit_hours": result["load"].get("max_credit_hours"),
+            "max_course_count": result["load"].get("max_course_count"),
             "courses": result["courses"],
         }
 

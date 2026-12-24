@@ -18,7 +18,11 @@ from pydantic import ValidationError
 
 from app.core.exceptions import AppError
 from app.orchestration.verdicts import RenderedCitation, RenderedVerdictKind
-from app.repositories.review_case_store import CaseRecord, ReviewCaseStore
+from app.repositories.review_case_store import (
+    CaseRecord,
+    ReviewCaseAlreadyExistsError,
+    ReviewCaseStore,
+)
 from app.services.auth_service import DemoAccount
 from app.services.chat_service import ChatService, ChatSessionNotFoundError
 
@@ -51,6 +55,18 @@ class PlanNotSavedError(AppError):
     status_code = 409
     code = "PLAN_NOT_SAVED"
     message = "There is no saved plan to send."
+
+
+class CasePlanChangedError(AppError):
+    status_code = 409
+    code = "PLAN_CHANGED"
+    message = "The saved plan is not the one this page showed."
+
+
+class QuestionAlreadySentError(AppError):
+    status_code = 409
+    code = "REQUEST_ID_REUSED"
+    message = "This request id was already used for another question."
 
 
 class ReviewCaseNotFoundError(AppError):
@@ -118,6 +134,7 @@ class ReviewCaseService:
             or (account.account_id if account else ""),
             "display_name": profile.get("display_name")
             or (account.display_name if account else student_id),
+            "display_name_ar": profile.get("display_name_ar"),
             "first_name": profile.get("first_name")
             or (account.first_name if account else ""),
             "regulation": summary.get("regulation"),
@@ -143,19 +160,32 @@ class ReviewCaseService:
         return advisor
 
     # ------------------------------------------------------------- student
-    def ask(self, student_id: str, *, question: str, include_plan: bool) -> dict[str, Any]:
-        """A question written straight to the advisor, without a chat answer."""
+    def ask(
+        self,
+        student_id: str,
+        *,
+        question: str,
+        include_plan: bool,
+        plan_course_codes: list[str] | None = None,
+        request_id: str | None = None,
+    ) -> dict[str, Any]:
+        """A question written straight to the advisor, without a chat answer.
+
+        ``plan_course_codes`` is the plan the student saw: the advisor never gets
+        another one. ``request_id`` makes a repeated send return the first case.
+        """
 
         advisor = self._advisor_for(student_id)
-        waiting = [
-            r for r in self._store.list_for_student(student_id)
-            if r.kind == "QUESTION" and r.status in OPEN_STATUSES and not r.advisor_replies
-        ]
-        if len(waiting) >= MAX_OPEN_QUESTIONS:
-            raise OpenQuestionLimitError()
+        if request_id is not None:
+            sent = self._sent_question(student_id, request_id)
+            if sent is not None:
+                return self._same_question(sent, question)
         plan = self._plan(student_id) if include_plan else None
         if include_plan and plan is None:
             raise PlanNotSavedError()
+        if plan is not None and plan_course_codes is not None:
+            if {c["code"] for c in plan["courses"]} != set(plan_course_codes):
+                raise CasePlanChangedError()
         case_id = str(uuid.uuid4())
         record = CaseRecord(
             case_id=case_id,
@@ -173,13 +203,35 @@ class ReviewCaseService:
             student_note=None,
             kind="QUESTION",
             plan=plan,
-            # No chat turn: the case points at itself, so it stays unique.
-            source_session_id=case_id,
+            # No chat turn: the case points at its own send, so each send is one case.
+            source_session_id=request_id or case_id,
             source_turn_index=0,
         )
-        self._store.add(record)
+        try:
+            self._store.add(record, guard=_refuse_too_many_questions)
+        except ReviewCaseAlreadyExistsError:
+            sent = self._sent_question(student_id, record.source_session_id)
+            if sent is None:
+                raise
+            return self._same_question(sent, question)
         logger.info("direct question created", extra={"case_id": case_id})
         return _public(record)
+
+    def _sent_question(self, student_id: str, request_id: str) -> CaseRecord | None:
+        return next(
+            (
+                r
+                for r in self._store.list_for_student(student_id)
+                if r.kind == "QUESTION" and r.source_session_id == request_id
+            ),
+            None,
+        )
+
+    @staticmethod
+    def _same_question(sent: CaseRecord, question: str) -> dict[str, Any]:
+        if sent.issue != question:
+            raise QuestionAlreadySentError()
+        return _public(sent)
 
     def create(
         self,
@@ -322,6 +374,15 @@ class ReviewCaseService:
 
 
 # --------------------------------------------------------------- helpers
+def _refuse_too_many_questions(cases: list[CaseRecord]) -> None:
+    waiting = [
+        r for r in cases
+        if r.kind == "QUESTION" and r.status in OPEN_STATUSES and not r.advisor_replies
+    ]
+    if len(waiting) >= MAX_OPEN_QUESTIONS:
+        raise OpenQuestionLimitError()
+
+
 def _read_digest(tool_notes: dict[str, Any], metadata: dict[str, Any]) -> dict[str, Any]:
     """Validated copy of the stored digest; turns stored before it existed
     only have citations in their metadata."""

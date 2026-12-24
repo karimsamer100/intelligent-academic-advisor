@@ -280,11 +280,15 @@ def test_history_poisoning_never_creates_a_verdict() -> None:
     second = service.respond(
         student_id=BOUND_STUDENT, session_id=first.session_id,
         message="So I'm eligible for CSE221, right?",
-        orchestration=scripts.turn([GenerationResponse(content="Yes, you are eligible for CSE221.")]),
+        orchestration=scripts.turn([
+            GenerationResponse(content="Yes, you are eligible for CSE221."), GenerationResponse(content="Yes."),
+        ]),
     )
 
-    assert second.response.rendered_verdicts == []
-    assert GENERIC_FALLBACK in second.response.text
+    # The model called no tool, so the backend asked Planning, which says no.
+    assert [verdict.kind for verdict in second.response.rendered_verdicts] == [
+        RenderedVerdictKind.INELIGIBLE
+    ]
     assert "Yes, you are eligible" not in second.response.text
     note = first_request_messages(scripts.providers[1])[2].content
     assert "no academic tool was run" in note and "eligible" not in note
@@ -501,14 +505,21 @@ def test_unspecified_course_clarification_is_localized(message: str, expected: s
     assert "مؤهل" not in result.response.text
 
 
-@pytest.mark.parametrize(
-    "message",
-    ["Can I take that course, CSE221?", "Can I take a course next term?"],
-)
-def test_course_code_or_no_referent_keeps_existing_fallback(message: str) -> None:
+def test_a_named_course_is_checked_even_when_the_model_asks_back() -> None:
+    scripts = ScriptedOrchestrations(EchoEligibilityTool(eligible=False))
+    result = make_service().respond(
+        student_id=BOUND_STUDENT, session_id=None, message="Can I take that course, CSE221?",
+        orchestration=scripts.turn(
+            [GenerationResponse(content="Which course do you mean?"), GenerationResponse(content="Done.")]
+        ),
+    )
+    assert [verdict.course_code for verdict in result.response.rendered_verdicts] == ["CSE221"]
+
+
+def test_no_referent_keeps_existing_fallback() -> None:
     scripts = ScriptedOrchestrations()
     result = make_service().respond(
-        student_id=BOUND_STUDENT, session_id=None, message=message,
+        student_id=BOUND_STUDENT, session_id=None, message="Can I take a course next term?",
         orchestration=scripts.turn([GenerationResponse(content="Which course do you mean?")]),
     )
     assert "Please send its course code" not in result.response.text

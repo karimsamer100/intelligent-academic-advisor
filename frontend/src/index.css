@@ -205,6 +205,7 @@ textarea::placeholder,input::placeholder{color:#5A657D;opacity:1}
 .k-btn2{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 16px;border-radius:10px;border:1px solid #A7B1C9;background:#FFFFFF;color:#162139;font:inherit;font-size:14.5px;font-weight:500;text-decoration:none;white-space:nowrap;cursor:pointer}
 .k-btn2:hover{background:#E3E6EE}
 .k-btn[disabled]{background:#BBC3D5;cursor:not-allowed}
+.k-n2-t{display:block;font-size:18px;line-height:1.35}
 .k-link{color:#162139;font-weight:600;text-decoration:underline;text-decoration-color:#5A3B66;text-decoration-thickness:2px;text-underline-offset:4px}
 .k-guide{margin:0;font-size:12px;line-height:1.45;color:#5A657D}
 .k-sk{background:#DEE2EB;border-radius:6px;display:block}
@@ -235,7 +236,7 @@ textarea::placeholder,input::placeholder{color:#5A657D;opacity:1}
 .k-ta{width:100%;min-height:120px;padding:12px 14px;border-radius:10px;border:1px solid #A7B1C9;background:#FFFFFF;font:inherit;font-size:14px;line-height:1.5;color:#162139;resize:vertical}
 .k-ta:focus{outline:2px solid #162139;outline-offset:1px}
 .k-input{height:42px;padding:0 12px;border-radius:10px;border:1px solid #A7B1C9;background:#FFFFFF;font:inherit;font-size:14px;color:#162139}
-.k-tabs{display:flex;gap:4px;border-bottom:1px solid #D2D7E3}
+.k-tabs{display:flex;flex-wrap:wrap;gap:4px;border-bottom:1px solid #D2D7E3}
 .k-tabs>a{display:inline-flex;align-items:center;gap:8px;height:42px;padding:0 14px;color:#5A657D;text-decoration:none;font-size:14.5px;font-weight:500;border-bottom:2px solid transparent;margin-bottom:-1px}
 .k-tabs>a.on{color:#162139;font-weight:600;border-bottom-color:#5A3B66}
 .k-cnt{min-width:22px;height:22px;padding:0 6px;border-radius:99px;background:#E3E6EE;color:#353B49;font-size:12px;font-weight:600;display:inline-flex;align-items:center;justify-content:center}
@@ -599,3 +600,25 @@ textarea::placeholder,input::placeholder{color:#5A657D;opacity:1}
 .ev-check small{display:block;color:#5A657D;font-size:13px;text-align:start}
 .ev-term caption{caption-side:top;text-align:start;padding:12px 16px;border-bottom:1px solid #E3E6EE}
 .ev-term caption span{margin-inline-start:10px}
+
+/* Notes above the plan board: save failed, changed elsewhere, not loaded */
+.pb-note{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:0 18px 14px;padding:10px 14px;border:1px solid #E7CB9D;border-radius:12px;background:#FBF1E1;color:#353B49;font-size:14px}
+.pb-note>span{flex:1 1 220px}
+.pb-note .k-btn2{min-height:40px}
+
+/* One long word (a pasted link, "aaaa…") wraps instead of widening the page */
+body{overflow-wrap:break-word}
+.aa-text,.o2-u p,.o2-a .text,.c-bub,.c-reply p,.c-dh h2,.a-q,.q-q,.c-item strong{overflow-wrap:anywhere}
+
+/* Finger-sized targets on a phone */
+@media (max-width:1023px){
+  .pb-x{width:44px;height:44px;top:0;inset-inline-end:0}
+  .pb-dlg-in header .pb-x{top:-8px}
+  .pb-now-x{width:44px;height:44px;margin-block:-10px;margin-inline-end:-10px}
+  .o2-send{width:44px;height:44px}
+  .pb-reset,.pb-more,.o2-btn,.o2-btn2,.o2-ib,.k-tabs a,.k-src.ev-src{min-height:44px}
+  .k-btn,.k-btn2{min-height:44px!important}
+  .pb-asklink{display:inline-flex;align-items:center;min-height:44px}
+  .k-tabs>a{padding:0 10px}
+}
+@media (max-width:480px){.g-cs{grid-template-columns:1fr}}

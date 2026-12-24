@@ -35,6 +35,26 @@ class StudentRecordNotFoundError(AppError):
     message = "No imported student record was found."
 
 
+class RecordWouldLoseCoursesError(AppError):
+    """The new paste lacks courses of the saved record; the student must agree first."""
+
+    status_code = 409
+    code = "RECORD_WOULD_LOSE_COURSES"
+    message = "The new record is missing courses that the saved record has."
+
+
+class PlanChangedError(AppError):
+    status_code = 409
+    code = "PLAN_CHANGED"
+    message = "The saved plan is not the one this page showed."
+
+
+class CurrentCoursesChangedError(AppError):
+    status_code = 409
+    code = "CURRENT_COURSES_CHANGED"
+    message = "The saved list of current courses is not the one this page showed."
+
+
 class PlanCoursesInvalidError(AppError):
     status_code = 422
     code = "PLAN_COURSES_INVALID"

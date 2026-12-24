@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from datetime import datetime
 from typing import Literal
+from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -42,13 +43,18 @@ class CreateReviewCaseRequest(BaseModel):
 
 
 class AskAdvisorRequest(BaseModel):
-    """A question written straight to the advisor. The plan itself is never sent
-    by the client: the server attaches its own check of the saved one."""
+    """A question written straight to the advisor. The plan itself is never taken
+    from the client: the server attaches its own check of the saved one, and
+    ``plan_course_codes`` only says which plan the student saw."""
 
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
     question: str = Field(min_length=1, max_length=STUDENT_NOTE_MAX_CHARS)
     include_plan: bool = False
+    # Refused with PLAN_CHANGED when the saved plan is not this one any more.
+    plan_course_codes: list[str] | None = Field(default=None, max_length=50)
+    # Client-made id of this send: the same id again returns the first case.
+    request_id: UUID | None = None
 
 
 class CasePlan(BaseModel):
@@ -56,6 +62,7 @@ class CasePlan(BaseModel):
     status: str
     total_credit_hours: int | float | None
     max_credit_hours: int | float | None
+    max_course_count: int | None = None
     courses: list[PlanCourse]
 
 
@@ -63,6 +70,7 @@ class CaseStudentSnapshot(BaseModel):
     student_id: str
     university_id: str
     display_name: str
+    display_name_ar: str | None = None  # so the advisor can search by it
     first_name: str
     regulation: str | None
     program: str | None

@@ -420,7 +420,7 @@ def test_real_composition_provider_failure_has_no_fabricated_academic_facts(
     }
     assert response.grounding.status == "NO_TRUSTED_FACTS"
     assert response.rendered_verdicts == []
-    assert "trusted academic result" in response.text.lower()
+    assert "please try again" in response.text.lower()
     assert response.tool_executions == []
 
 

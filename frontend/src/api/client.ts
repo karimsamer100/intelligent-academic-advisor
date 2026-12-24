@@ -60,6 +60,8 @@ function isErrorResponse(value: unknown): value is ErrorResponse {
 const TOKEN_KEY = 'aa.token.v1';
 /** Fired on window when the backend answers 401 to a signed-in request. */
 export const AUTH_EXPIRED_EVENT = 'aa:auth-expired';
+/** Fired on window just before the user signs out: the last moment to save as this user. */
+export const SIGNING_OUT_EVENT = 'aa:signing-out';
 
 let memoryToken: string | null = null;
 
@@ -86,11 +88,15 @@ interface RequestOptions {
   body?: unknown;
   timeoutMs?: number;
   signal?: AbortSignal;
+  /** Send with this token instead of the stored one (sign-out drops the stored one first). */
+  token?: string | null;
+  /** Let the browser finish the request after the page closes. */
+  keepalive?: boolean;
 }
 
 /** Thin fetch wrapper: JSON in/out, one error shape, a hard timeout. */
 export async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
-  const { method = 'GET', body, timeoutMs = DEFAULT_TIMEOUT_MS, signal } = options;
+  const { method = 'GET', body, timeoutMs = DEFAULT_TIMEOUT_MS, signal, keepalive = false } = options;
   const controller = new AbortController();
   let timedOut = false;
   const timer = window.setTimeout(() => {
@@ -100,19 +106,23 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
   const onOuterAbort = () => controller.abort();
   signal?.addEventListener('abort', onOuterAbort);
 
-  const token = getToken();
+  const token = options.token === undefined ? getToken() : options.token;
   const headers: Record<string, string> = { Accept: 'application/json' };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   if (token) headers.Authorization = `Bearer ${token}`;
 
   let response: Response;
+  let text = '';
   try {
     response = await fetch(`${API_BASE_URL}${path}`, {
       method,
       headers,
       body: body === undefined ? undefined : JSON.stringify(body),
       signal: controller.signal,
+      ...(keepalive ? { keepalive: true } : {}),
     });
+    // The time limit covers the body too: a reply that stops halfway must not hang the page.
+    if (response.status !== 204) text = await response.text();
   } catch (cause) {
     if (timedOut) throw new ApiError(0, 'TIMEOUT', `No response after ${Math.round(timeoutMs / 1000)} s`);
     if (signal?.aborted) throw cause;
@@ -125,7 +135,6 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
   if (response.status === 204) return undefined as T;
 
   let payload: unknown = null;
-  const text = await response.text();
   if (text) {
     try {
       payload = JSON.parse(text);
@@ -134,8 +143,9 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
     }
   }
 
-  if (response.status === 401 && token) {
+  if (response.status === 401 && token && token === getToken()) {
     // The token expired or was refused: forget it and send the user back to sign in.
+    // A late 401 for an older token says nothing about whoever is signed in now.
     setToken(null);
     window.dispatchEvent(new Event(AUTH_EXPIRED_EVENT));
   }

@@ -826,8 +826,8 @@ def test_malformed_arguments_are_rejected_and_cannot_override_trusted_student_id
 @pytest.mark.parametrize(
     "provider_error, expected_text",
     [
-        (ProviderTimeoutError(), "timed out"),
-        (ProviderUnavailableError(), "unavailable"),
+        (ProviderTimeoutError(), "took too long"),
+        (ProviderUnavailableError(), "can't answer right now"),
     ],
 )
 def test_provider_failures_return_safe_application_responses(
@@ -844,7 +844,7 @@ def test_provider_failures_return_safe_application_responses(
     assert response.tool_result is None
     assert response.requires_human_review is False
     assert response.rendered_verdicts == []
-    assert "trusted academic result" in response.text.lower()
+    assert "try again" in response.text.lower()
     assert len(provider.requests) == 1
 
 

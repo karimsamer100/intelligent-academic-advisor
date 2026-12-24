@@ -4,6 +4,7 @@ import { type ReviewCase } from '../api';
 import { useAdvisorCases } from '../data';
 import { useAuth } from '../auth/AuthProvider';
 import { Logo } from './Logo';
+import { useAutoRefresh } from '../hooks/useAutoRefresh';
 import { useI18n } from '../i18n/I18nProvider';
 import type { MessageKey } from '../i18n/en';
 import { GLYPH, Glyph, initialsOf, LangButton } from './shell';
@@ -13,6 +14,8 @@ interface AdvisorData {
   cases: ReviewCase[] | undefined;
   casesError: unknown;
   reloadCases: () => void;
+  /** Reads the list again without a loading or error state. */
+  refreshCases: () => void;
 }
 
 const AdvisorDataContext = createContext<AdvisorData | null>(null);
@@ -58,14 +61,15 @@ export function AdvisorLayout() {
   const { account, signOut } = useAuth();
   const navigate = useNavigate();
   const cases = useAdvisorCases();
-  const open = cases.data?.filter((c) => c.status !== 'REVIEWED').length ?? 0;
+  const open = cases.data?.filter((c) => c.status !== 'REVIEWED' && c.advisor_reply === null).length ?? 0;
+  useAutoRefresh(cases.refresh);
   const leave = async () => {
     await signOut();
     navigate('/sign-in');
   };
 
   return (
-    <AdvisorDataContext.Provider value={{ cases: cases.data, casesError: cases.error, reloadCases: cases.reload }}>
+    <AdvisorDataContext.Provider value={{ cases: cases.data, casesError: cases.error, reloadCases: cases.reload, refreshCases: cases.refresh }}>
       <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:start-2 focus:top-2 focus:z-50 focus:rounded focus:bg-surface focus:p-2">
         {t('common.skip')}
       </a>
@@ -110,7 +114,7 @@ export function AdvisorLayout() {
             </Link>
             <span className="flex items-center gap-1">
               <LangButton className="n2-lang" />
-              <button type="button" onClick={leave} aria-label={t('common.signOut')} title={t('common.signOut')} className="rounded-md p-2 text-[#B5BED2] hover:bg-[#1E2A48] hover:text-white">
+              <button type="button" onClick={leave} aria-label={t('common.signOut')} title={t('common.signOut')} className="grid h-11 w-11 place-items-center rounded-md text-[#B5BED2] hover:bg-[#1E2A48] hover:text-white">
                 <Icon name="signout" className="rtl:-scale-x-100" />
               </button>
             </span>

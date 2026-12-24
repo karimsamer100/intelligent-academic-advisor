@@ -96,7 +96,7 @@ def test_non_complete_states_never_render_as_none(status: str) -> None:
 def test_complete_with_rules_still_renders_the_expression() -> None:
     text = _text(_result("COMPLETE", rules=True))
 
-    assert "Prerequisite expression:" in text
+    assert "Prerequisites: passing CSE141." in text
     assert "CSE141" in text
     assert "Prerequisites: none" not in text
 

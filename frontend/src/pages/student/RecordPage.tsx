@@ -3,6 +3,7 @@ import type { CourseAttemptStatus } from '../../api';
 import { EmptyCard, SCREEN_ICONS, Screen } from '../../components/screen';
 import { Glyph, useIsDesktop } from '../../components/shell';
 import { useStudentData } from '../../components/StudentLayout';
+import { hasNoRecord, HoursDifference, ImportCard, PartialRecordNote, ProfileErrorNote } from '../../components/studentNotes';
 import { useCourseHistory } from '../../data';
 import { useI18n } from '../../i18n/I18nProvider';
 import { DASH, latinDigits, levelLabel, num } from '../../lib/format';
@@ -39,13 +40,19 @@ export function RecordPage() {
     </Link>
   );
 
-  if (history.error != null)
+  if (hasNoRecord(history.error))
+    return (
+      <Screen title={t('rec.title')} sub={t('rec.sub')}>
+        <ImportCard />
+      </Screen>
+    );
+  if (history.error != null && !history.data)
     return (
       <Screen title={t('rec.title')} actions={again}>
         <EmptyCard alert glyph={SCREEN_ICONS.warn} title={t('rec.errT')} text={t('rec.errP')} cta={t('rec.errCta')} onClick={history.reload} />
       </Screen>
     );
-  if (history.loading || !history.data)
+  if (!history.data)
     return (
       <Screen title={t('rec.title')} actions={again}>
         <div role="status" aria-label={t('common.loading')} className="k-card k-pad flex flex-col gap-3">
@@ -65,7 +72,7 @@ export function RecordPage() {
   const terms = history.data;
   const current = terms.find((tm) => tm.courses.some((c) => c.status === 'IN_PROGRESS'));
   const termName = (tm: (typeof terms)[number]) => (locale === 'ar' ? latinDigits(tm.label_ar) : tm.label_en);
-  const facts: Array<{ label: string; value: string; why: string }> = [
+  const facts: Array<{ label: string; value: string; why: string; text?: boolean }> = [
     { label: t('rec.gpa'), value: num(extras?.gpa, (v) => fmtNumber(v, 2)), why: '' },
     {
       label: t('rec.earned'),
@@ -75,17 +82,19 @@ export function RecordPage() {
     ...(current
       ? [{ label: t('rec.termGpaLabel', { term: termName(current) }), value: num(current.term_gpa, (v) => fmtNumber(v, 2)), why: current.term_gpa === null ? t('rec.termGpaWhy') : '' }]
       : []),
-    { label: t('rec.lvl'), value: extras?.level ? levelLabel(extras.level, locale) : DASH, why: '' },
+    { label: t('rec.lvl'), value: extras?.level ? levelLabel(extras.level, locale) : DASH, why: '', text: true },
   ];
 
   return (
     <Screen title={t('rec.title')} sub={t('rec.sub')} actions={again}>
+      <ProfileErrorNote />
+      <PartialRecordNote />
       <section className="k-card" aria-label={t('rec.sumLabel')}>
         <div className="k-facts grid-cols-2 lg:[grid-template-columns:repeat(4,1fr)]">
           {facts.map((f, i) => (
             <div key={f.label} className="k-fact" style={i % 2 === 0 ? { borderInlineStartWidth: 0 } : undefined}>
               <p className="k-lab">{f.label}</p>
-              <strong className="k-n2">{f.value}</strong>
+              <strong className={f.text ? 'k-n2 k-n2-t' : 'k-n2'}>{f.value}</strong>
               {f.why && <p className="k-why">{f.why}</p>}
             </div>
           ))}
@@ -97,7 +106,7 @@ export function RecordPage() {
         const isCurrent = tm === current;
         const meta = [
           t('imp.terms', { n: fmtNumber(tm.courses.length) }),
-          `${fmtNumber(hours)} ${t('rec.hours').toLowerCase()}`,
+          t('pl.hours', { n: fmtNumber(hours) }),
           tm.term_gpa !== null ? `${t('history.termGpa')} ${fmtNumber(tm.term_gpa, 2)}` : null,
         ]
           .filter(Boolean)
@@ -122,7 +131,7 @@ export function RecordPage() {
                 <span className="nm" dir="auto">{locale === 'ar' && c.name_ar?.trim() ? latinDigits(c.name_ar) : c.name_en || c.code}</span>
                 <span className="e">{latinDigits(fmtNumber(c.credits))}</span>
                 <span className="g" style={{ color: GRADE_COLOR[c.status] }}>
-                  {c.grade ?? <StatusChip status={c.status} />}
+                  {c.grade ? <span dir="ltr">{c.grade}</span> : c.status === 'PASSED' ? DASH : <StatusChip status={c.status} />}
                   {c.grade && c.status !== 'PASSED' && <StatusChip status={c.status} />}
                 </span>
               </div>
@@ -130,11 +139,7 @@ export function RecordPage() {
           </section>
         );
       })}
-      {extras?.credits_check && !extras.credits_check.matches && (
-        <p className="k-small" style={{ margin: 0, color: '#7F4A00' }}>
-          {t('imp.hoursDiff', { sis: fmtNumber(extras.credits_check.sis_hours), n: fmtNumber(extras.credits_check.counted_hours) })}
-        </p>
-      )}
+      <HoursDifference />
       <p className="k-guide">{t('imp.unverified')} {t('rec.foot')}</p>
     </Screen>
   );

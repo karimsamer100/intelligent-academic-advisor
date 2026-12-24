@@ -9,6 +9,7 @@ import { useStudentData } from '../../components/StudentLayout';
 import { Alert, Button, ErrorBlock, Icon, LoadingBlock } from '../../components/ui';
 import { Logo } from '../../components/Logo';
 import { OverviewHome } from './OverviewHome';
+import { usePageTitle } from '../../hooks/usePageTitle';
 import { useI18n } from '../../i18n/I18nProvider';
 import type { MessageKey } from '../../i18n/en';
 import { looseCitations } from '../../lib/answer';
@@ -40,6 +41,7 @@ interface LocationState {
 function bannerFor(error: unknown, message: string): Banner {
   const key = errorKey(error);
   const code = isApiError(error) ? error.code : '';
+  if (code === 'TIMEOUT') return { key: 'err.CHAT_TIMEOUT', tone: 'danger', retry: message };
   if (code === 'CHAT_SESSION_TURN_LIMIT') return { key, tone: 'review', newChat: true };
   if (code === 'CHAT_SESSION_BUSY') return { key, tone: 'review' };
   if (code === 'CHAT_IDENTITY_UNAVAILABLE' || code === 'CHAT_NOT_AVAILABLE' || code === 'VALIDATION_ERROR') return { key, tone: 'danger' };
@@ -47,23 +49,56 @@ function bannerFor(error: unknown, message: string): Banner {
   return { key, tone: 'danger', retry: message };
 }
 
+/** The browser's place in its history: it changes at the click, before the next page is drawn. */
+const historyPlace = () => `${window.location.pathname} ${(window.history.state as { key?: string } | null)?.key ?? ''}`;
+
+/** A reply arrived for a conversation whose page had been closed. */
+const CHAT_UPDATED = 'aa:chat-updated';
+
+/**
+ * One `Conversation` per conversation, so nothing of one (a message on its way, a
+ * draft, an error) is ever shown in another. A new conversation keeps its page when
+ * its first answer gives it an address: "/" and then "/c/:id" are the same one.
+ */
 export function ChatPage() {
-  const { t } = useI18n();
   const { sessionId } = useParams();
-  const location = useLocation();
-  const navState = (location.state ?? {}) as LocationState;
+  const { fresh } = (useLocation().state ?? {}) as LocationState;
+  const identity = useRef({ n: 0, key: '', session: '', arrived: false });
+  const id = identity.current;
+  let key: string;
+  if (sessionId) {
+    if (id.session === sessionId) id.arrived = true;
+    key = id.session === sessionId ? id.key : `c-${sessionId}`;
+  } else {
+    if (id.arrived) {
+      // Back on "/" after the last new conversation moved to its address: a new one starts.
+      id.n += 1;
+      id.arrived = false;
+    }
+    key = `new-${fresh ?? 0}-${id.n}`;
+  }
+  const adopt = (session: string) => {
+    identity.current = { n: identity.current.n, key, session, arrived: false };
+  };
+  return <Conversation key={key} sessionId={sessionId} onAdopt={adopt} />;
+}
+
+function Conversation({ sessionId, onAdopt }: { sessionId: string | undefined; onAdopt: (session: string) => void }) {
+  const { t } = useI18n();
+  const navState = (useLocation().state ?? {}) as LocationState;
   const navigate = useNavigate();
   const { reloadSessions } = useStudentData();
+  const owner = useAuth().account?.account_id;
+  const [cached] = useState(() => (sessionId ? readChatCache<DisplayTurn>(owner, sessionId) : undefined));
 
-  const [title, setTitle] = useState('');
-  const [turns, setTurns] = useState<DisplayTurn[]>([]);
+  const [title, setTitle] = useState(cached?.title ?? '');
+  const [turns, setTurns] = useState<DisplayTurn[]>(cached?.turns ?? []);
   const [loadError, setLoadError] = useState<unknown>(null);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(!!sessionId && !cached);
   const [pending, setPending] = useState<string | null>(null);
-  const [banner, setBanner] = useState<Banner | null>(null);
+  const [banner, setBanner] = useState<Banner | null>(navState.banner ? { key: navState.banner, tone: 'review' } : null);
   const [locked, setLocked] = useState(false);
-  const [draft, setDraft] = useState('');
-  const [loadTick, setLoadTick] = useState(0);
+  const [draft, setDraft] = useState(navState.restore ?? navState.ask ?? '');
   const [leaving, setLeaving] = useState(false);
   const [settle, setSettle] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
@@ -71,57 +106,56 @@ export function ChatPage() {
   // A retry of the same text after an error is the same send, so it keeps its id
   // and the server never answers (or stores) it twice.
   const lastSend = useRef<{ message: string; session?: string; id: string } | null>(null);
-  const owner = useAuth().account?.account_id;
+  const open = useRef(true);
+  usePageTitle(title || t(sessionId ? 'chat.convLabel' : 'nav.overview'));
 
-  // Open a conversation (or reset for a new one).
   useEffect(() => {
-    setBanner(navState.banner ? { key: navState.banner, tone: 'review' } : null);
-    setLocked(false);
-    setLoadError(null);
-    if (navState.restore) setDraft(navState.restore);
-    else if (navState.ask) setDraft(navState.ask);
-    else if (!sessionId) setDraft('');
+    open.current = true;
+    return () => {
+      open.current = false;
+    };
+  }, []);
 
-    if (!sessionId) {
-      setTitle('');
-      setTurns([]);
-      setSettle(false);
-      return;
-    }
-    const cached = readChatCache<DisplayTurn>(owner, sessionId);
-    if (cached) {
-      setTitle(cached.title);
-      setTurns(cached.turns);
-      return;
-    }
-    let alive = true;
-    setLoading(true);
-    setTurns([]);
-    getSession(sessionId)
-      .then((detail) => {
-        if (!alive) return;
+  const load = useCallback(
+    async (session: string) => {
+      setLoadError(null);
+      try {
+        const detail = await getSession(session);
+        if (!open.current || inFlight.current) return;
         setTitle(detail.title);
         setTurns(detail.turns.map((turn) => ({ kind: 'history', key: `h${turn.turn_index}`, turn })));
-      })
-      .catch((err: unknown) => {
-        if (!alive) return;
+      } catch (err) {
+        if (!open.current) return;
         if (isApiError(err) && err.code === 'CHAT_SESSION_NOT_FOUND') {
           reloadSessions();
-          navigate('/', { replace: true, state: { banner: 'err.CHAT_SESSION_NOT_FOUND' } satisfies LocationState });
+          navigate('/', { replace: true, state: { banner: 'err.CHAT_SESSION_GONE' } satisfies LocationState });
           return;
         }
         setLoadError(err);
-      })
-      .finally(() => alive && setLoading(false));
-    return () => {
-      alive = false;
-    };
-    // navState.fresh changes when "New conversation" is clicked on "/".
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sessionId, navState.fresh, loadTick]);
+      } finally {
+        if (open.current) setLoading(false);
+      }
+    },
+    [navigate, reloadSessions],
+  );
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+    if (sessionId && !cached) void load(sessionId);
+    // Only once per conversation: a new one that gets its address already has its turns.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    if (!sessionId) return;
+    const onUpdated = (e: Event) => {
+      if ((e as CustomEvent<string>).detail === sessionId && !inFlight.current) void load(sessionId);
+    };
+    window.addEventListener(CHAT_UPDATED, onUpdated);
+    return () => window.removeEventListener(CHAT_UPDATED, onUpdated);
+  }, [sessionId, load]);
+
+  useEffect(() => {
+    bottomRef.current?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'end' });
   }, [turns.length, pending]);
 
   const send = useCallback(
@@ -129,6 +163,12 @@ export function ChatPage() {
       // One request at a time per conversation.
       if (inFlight.current || locked) return;
       inFlight.current = true;
+      const place = historyPlace();
+      /** True once the student is on another page. A page on its way out gets the time to close. */
+      const left = async () => {
+        for (let i = 0; i < 10 && open.current && historyPlace() !== place; i += 1) await new Promise((resolve) => window.setTimeout(resolve, 50));
+        return !open.current;
+      };
       try {
         // Home → chat: the home view leaves first, then the conversation settles in.
         if (!sessionId && turns.length === 0) {
@@ -144,19 +184,29 @@ export function ChatPage() {
         const id = again && again.message === message && again.session === sessionId ? again.id : newId();
         lastSend.current = { message, session: sessionId, id };
         const response = await sendChat({ message, ...(sessionId ? { session_id: sessionId } : {}), request_id: id });
+        reloadSessions();
+        if (await left()) {
+          // The student is somewhere else by now: leave them there. The answer is in the
+          // conversation list, and in the conversation itself if they opened it again.
+          dropChatCache(response.session_id);
+          window.dispatchEvent(new CustomEvent(CHAT_UPDATED, { detail: response.session_id }));
+          return;
+        }
         if (response.turn_status === 'completed') lastSend.current = null;
-        const turn: DisplayTurn = { kind: 'live', key: `l${response.session_id}-${response.turn_index}`, question: message, response };
-        setTurns((prev) => {
-          const next = [...prev, turn];
-          writeChatCache(owner, response.session_id, title || message, next);
-          return next;
-        });
+        const turn: DisplayTurn = { kind: 'live', key: `l${response.session_id}-${response.turn_index}-${id}`, question: message, response };
+        // Trying a failed question again replaces the failed answer.
+        const last = turns.at(-1);
+        const kept = last?.kind === 'live' && last.response.turn_status === 'failed' && last.question === message ? turns.slice(0, -1) : turns;
+        const next = [...kept, turn];
+        setTurns(next);
+        writeChatCache(owner, response.session_id, title || message, next);
         if (!sessionId) {
           setTitle(message);
+          onAdopt(response.session_id);
           navigate(`/c/${response.session_id}`, { replace: true });
         }
-        reloadSessions();
       } catch (err) {
+        if (await left()) return;
         if (isApiError(err) && err.code === 'CHAT_SESSION_NOT_FOUND') {
           // Expired or deleted: drop the session id and start a new chat with the same message ready.
           if (sessionId) dropChatCache(sessionId);
@@ -164,16 +214,19 @@ export function ChatPage() {
           navigate('/', { replace: true, state: { restore: message, banner: 'err.CHAT_SESSION_NOT_FOUND' } satisfies LocationState });
           return;
         }
+        if (isApiError(err) && err.code === 'REQUEST_ID_REUSED') lastSend.current = null;
         if (isApiError(err) && err.code === 'CHAT_SESSION_TURN_LIMIT') setLocked(true);
-        setDraft(message);
+        setDraft((typed) => typed || message);
         setBanner(bannerFor(err, message));
       } finally {
         inFlight.current = false;
-        setLeaving(false);
-        setPending(null);
+        if (open.current) {
+          setLeaving(false);
+          setPending(null);
+        }
       }
     },
-    [locked, navigate, owner, reloadSessions, sessionId, title, turns.length],
+    [locked, navigate, onAdopt, owner, reloadSessions, sessionId, title, turns],
   );
 
   const busy = pending !== null;
@@ -214,7 +267,7 @@ export function ChatPage() {
         {inChat && (
           <div className="o2-chat px-4 pb-5 pt-[18px] lg:px-8 lg:pb-6 lg:pt-7" role="log" aria-live="polite" aria-label={t('chat.convLabel')}>
             {loading && <LoadingBlock />}
-            {loadError != null && <ErrorBlock error={loadError} onRetry={() => setLoadTick((n) => n + 1)} />}
+            {loadError != null && <ErrorBlock error={loadError} onRetry={() => { setLoading(true); if (sessionId) void load(sessionId); }} />}
             {turns.map((item) => {
               if (item.kind === 'live') {
                 const r = item.response;

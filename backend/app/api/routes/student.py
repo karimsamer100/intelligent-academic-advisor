@@ -12,7 +12,7 @@ from app.api.deps import (
     StudentPlanServiceDependency,
     StudentSummaryServiceDependency,
 )
-from app.schemas.plan import PlanCheckRequest, PlanCheckResponse, PlanOptionsResponse, SavedPlan
+from app.schemas.plan import PlanCheckRequest, PlanCheckResponse, PlanOptionsResponse, SavedPlan, SavePlanRequest
 from app.schemas.common import ErrorResponse
 from app.schemas.student import StudentSummaryResponse
 from app.core.exceptions import AppError
@@ -23,6 +23,7 @@ from app.schemas.student_record import (
     CurrentCoursesRequest,
     DegreeProgress,
     ImportPreview,
+    SisConfirmRequest,
     SisPasteRequest,
     StudentProfileExtras,
 )
@@ -66,7 +67,9 @@ def preview_record(
     expected_university_id: ExpectedUniversityIdDependency,
     service: SisImportServiceDependency,
 ) -> Any:
-    return service.preview(body.text, expected_university_id=expected_university_id)
+    return service.preview(
+        body.text, expected_university_id=expected_university_id, student_id=student_id
+    )
 
 
 @router.post(
@@ -74,15 +77,23 @@ def preview_record(
     status_code=204,
     response_class=Response,
     summary="Re-parse the pasted SIS page on the server and store the whitelisted record",
-    responses=_RECORD_ERRORS,
+    responses={
+        **_RECORD_ERRORS,
+        409: {"model": ErrorResponse, "description": "RECORD_WOULD_LOSE_COURSES: ask the student, then send accept_missing_courses"},
+    },
 )
 def confirm_record(
-    body: SisPasteRequest,
+    body: SisConfirmRequest,
     student_id: CurrentStudentIdDependency,
     expected_university_id: ExpectedUniversityIdDependency,
     service: SisImportServiceDependency,
 ) -> Response:
-    service.confirm(student_id, body.text, expected_university_id=expected_university_id)
+    service.confirm(
+        student_id,
+        body.text,
+        expected_university_id=expected_university_id,
+        accept_missing_courses=body.accept_missing_courses,
+    )
     return Response(status_code=204)
 
 
@@ -148,6 +159,7 @@ def student_current_courses(
     summary="Replace the courses the student is taking this term",
     responses={
         404: {"model": ErrorResponse, "description": "No confirmed import"},
+        409: {"model": ErrorResponse, "description": "CURRENT_COURSES_CHANGED: base_course_codes is out of date"},
         422: {"model": ErrorResponse, "description": "Unknown, repeated or already passed course"},
     },
 )
@@ -156,7 +168,9 @@ def set_student_current_courses(
     student_id: CurrentStudentIdDependency,
     service: SisImportServiceDependency,
 ) -> Any:
-    return service.set_current_courses(student_id, body.course_codes)
+    return service.set_current_courses(
+        student_id, body.course_codes, base=body.base_course_codes
+    )
 
 
 class AdvisorNotAssignedError(AppError):
@@ -197,13 +211,14 @@ def saved_plan(student_id: CurrentStudentIdDependency, service: SisImportService
     summary="Save my next-term plan",
     responses={
         404: {"model": ErrorResponse, "description": "No confirmed import"},
+        409: {"model": ErrorResponse, "description": "PLAN_CHANGED: base_course_codes is out of date"},
         422: {"model": ErrorResponse, "description": "Unknown or repeated course"},
     },
 )
 def save_plan(
-    body: SavedPlan, student_id: CurrentStudentIdDependency, service: SisImportServiceDependency
+    body: SavePlanRequest, student_id: CurrentStudentIdDependency, service: SisImportServiceDependency
 ) -> Any:
-    return service.save_plan(student_id, body.course_codes)
+    return service.save_plan(student_id, body.course_codes, base=body.base_course_codes)
 
 
 _PLAN_ERRORS: dict[int | str, dict[str, Any]] = {

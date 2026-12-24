@@ -10,6 +10,7 @@ from pathlib import Path
 
 from app.core.exceptions import AppError
 from app.core.security import (
+    RevokedTokens,
     Role,
     TokenError,
     hash_password,
@@ -90,7 +91,9 @@ class AuthService:
         accounts: dict[tuple[Role, str], DemoAccount],
         secret: str,
         has_confirmed_import: Callable[[str], bool] | None = None,
+        revoked: RevokedTokens | None = None,
     ) -> None:
+        self._revoked = revoked if revoked is not None else RevokedTokens()
         self._accounts = accounts
         self._secret = secret
         # GROUP 2 plugs the real check in; until then nobody has an import.
@@ -109,7 +112,10 @@ class AuthService:
         )
 
     def sign_in(self, *, role: Role, account_id: str, password: str) -> tuple[str, AuthAccount]:
-        account = self._accounts.get((role, account_id.strip()))
+        # IDs are printed in capitals; "99p0001" is the same person.
+        account = self._accounts.get((role, account_id.strip())) or self._accounts.get(
+            (role, account_id.strip().upper())
+        )
         ok = verify_password(password, account.password_hash if account else _DUMMY_HASH)
         if account is None or not ok:
             raise AuthenticationError()
@@ -131,6 +137,14 @@ class AuthService:
         except TokenError:
             raise AuthenticationError() from None
         account = self._accounts.get((claims.role, claims.account_id))
-        if account is None:
+        if account is None or token in self._revoked:
             raise AuthenticationError()
         return account
+
+    def sign_out(self, token: str) -> None:
+        """The token stops working now, not when it expires."""
+
+        try:
+            self._revoked.add(token, verify_token(self._secret, token).expires_at)
+        except TokenError:
+            raise AuthenticationError() from None

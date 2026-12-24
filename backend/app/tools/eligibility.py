@@ -6,12 +6,17 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.planning.domain.context import EligibilityContext, EvaluationHorizon
+from app.planning.domain.context import (
+    EligibilityContext,
+    EvaluationHorizon,
+    ProposedTermContext,
+)
 from app.planning.domain.course import CourseIdentity
 from app.planning.domain.eligibility import (
     EligibilityRequest,
     RuleSetStatus,
 )
+from app.planning.domain.student import StudentState
 from app.planning.domain.student_history import STUDENT_DECLARED
 from app.planning.repositories.adapters.academic_data_source import (
     AcademicEligibilityDataSource,
@@ -58,6 +63,15 @@ class CheckCourseEligibilityTool(AcademicTool[CheckCourseEligibilityArguments]):
         self._student_repository = student_repository
         self._academic_data = academic_data
         self._planning_service = planning_service
+
+    def for_student(self, student: StudentState) -> CheckCourseEligibilityTool:
+        """The same check over one already-loaded record, for many courses in a row."""
+
+        return CheckCourseEligibilityTool(
+            student_repository=_LoadedStudent(student),
+            academic_data=self._academic_data,
+            planning_service=self._planning_service,
+        )
 
     def _execute(
         self,
@@ -117,7 +131,13 @@ class CheckCourseEligibilityTool(AcademicTool[CheckCourseEligibilityArguments]):
             course=course,
             rule_set=rule_set,
             context=EligibilityContext(
-                horizon=EvaluationHorizon.PROJECTED if declared else EvaluationHorizon.CURRENT
+                horizon=EvaluationHorizon.PROJECTED if declared else EvaluationHorizon.CURRENT,
+                # The question is about this course alone, so nothing else is proposed
+                # for the same term. Saying so gives "take them together or pass it
+                # first", the same answer as the plan check, not "data missing".
+                proposed_term=ProposedTermContext(
+                    target_course=identity, proposed_courses=(identity,)
+                ),
             ),
         )
 
@@ -127,6 +147,16 @@ class CheckCourseEligibilityTool(AcademicTool[CheckCourseEligibilityArguments]):
             course=course,
             coverage_statements=rule_lookup.coverage,
         )
+
+
+class _LoadedStudent:
+    """Repository view of one record that was read a moment ago."""
+
+    def __init__(self, student: StudentState) -> None:
+        self._student = student
+
+    def get_student_state(self, student_id: str) -> StudentState | None:
+        return self._student if student_id == self._student.student_id else None
 
 
 __all__ = [

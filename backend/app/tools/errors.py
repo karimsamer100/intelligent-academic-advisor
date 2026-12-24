@@ -33,8 +33,10 @@ class ToolDataUnavailableError(ToolError):
 class ToolCourseNotFoundError(ToolDataUnavailableError):
     """A well-formed course code is absent from the trusted scoped catalog."""
 
-    def __init__(self, tool_name: str, course_code: str) -> None:
+    def __init__(self, tool_name: str, course_code: str, *others: str) -> None:
         self.course_code = course_code
+        # Every missing code, so a plan with two wrong ones is fixed in one go.
+        self.course_codes = (course_code, *others)
         super().__init__(tool_name)
 
 

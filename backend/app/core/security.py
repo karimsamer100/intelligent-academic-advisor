@@ -13,6 +13,7 @@ import hashlib
 import hmac
 import json
 import secrets
+import threading
 import time
 from dataclasses import dataclass
 from typing import Literal
@@ -28,6 +29,31 @@ _HEADER = {"alg": "HS256", "typ": "JWT"}
 
 class TokenError(Exception):
     """Token is malformed, tampered with, or expired (never says which)."""
+
+
+class RevokedTokens:
+    """Tokens signed out before they expired.
+
+    In-process like the sign-in limiter: the deployment runs one API worker, and a
+    restart forgets them, so a stolen token then lives until it expires.
+    """
+
+    def __init__(self) -> None:
+        self._guard = threading.Lock()
+        self._until: dict[str, int] = {}
+
+    def add(self, token: str, expires_at: int) -> None:
+        now = time.time()
+        with self._guard:
+            self._until = {k: t for k, t in self._until.items() if t > now}
+            self._until[self._key(token)] = expires_at
+
+    def __contains__(self, token: str) -> bool:
+        return self._key(token) in self._until
+
+    @staticmethod
+    def _key(token: str) -> str:
+        return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
 
 # ----------------------------------------------------------------- passwords

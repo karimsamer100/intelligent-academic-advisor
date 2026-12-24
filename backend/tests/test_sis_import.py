@@ -264,7 +264,7 @@ def test_r18_plan_never_borrows_r23_courses() -> None:
 
 def test_preview_contract_shape_and_no_grade() -> None:
     preview = svc().preview(make_paste([row("CSE121", name="Introduction to Logic Design", hours="2")]))
-    assert set(preview) == {"rows", "terms_found", "issues_count", "history_coverage", "credits_check", "profile", "terms"}
+    assert set(preview) == {"rows", "terms_found", "issues_count", "history_coverage", "credits_check", "missing_courses", "profile", "terms"}
     assert [dict(r, line=0) for r in preview["rows"]] == [
         {"line": 0, "code": "CSE121", "name": "Introduction to Logic Design",
          "term": "Spring 2024", "grade": None, "credits": 2,
@@ -298,13 +298,14 @@ def test_confirm_stores_only_the_whitelist() -> None:
     assert [c["code"] for c in record["unrecognized_courses"]] == ["NOPE1"]
     assert set(record) == {
         "parser_version", "regulation", "program", "profile", "courses", "terms",
-        "history_coverage", "excluded_rows", "credits_check", "unrecognized_courses",
+        "history_coverage", "excluded_rows", "credits_check", "unrecognized_courses", "latest_term_unreadable",
         "current_courses",
         "planned_courses",
     }
     # same paste again: idempotent; a changed paste supersedes
     assert service.confirm("S-1", make_paste([row("CSE121", hours="2"), row("NOPE1")])) is False
-    assert service.confirm("S-1", make_paste([row("CSE121", hours="2")])) is True
+    shorter = make_paste([row("CSE121", hours="2")])
+    assert service.confirm("S-1", shorter, accept_missing_courses=True) is True
     assert store.superseded_count == 1
 
 
@@ -872,7 +873,7 @@ def test_v2_stored_record_shape_and_planning_attempts() -> None:
     assert record["parser_version"] == "sis-paste-2"
     assert set(record) == {
         "parser_version", "regulation", "program", "profile", "courses", "terms",
-        "history_coverage", "excluded_rows", "credits_check", "unrecognized_courses",
+        "history_coverage", "excluded_rows", "credits_check", "unrecognized_courses", "latest_term_unreadable",
         "current_courses",
         "planned_courses",
     }

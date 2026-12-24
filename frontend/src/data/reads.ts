@@ -22,6 +22,9 @@ export const useCurrentCourses = () => useAsync(() => ext.getCurrentCourses());
 
 export const useSavedPlan = () => useAsync(() => ext.getSavedPlan());
 
+/** Not a hook: read again while settling a plan that changed on another device. */
+export const getSavedPlan = () => ext.getSavedPlan();
+
 /** Original text of one citation. Not a hook: the source dialog drives it. */
 export const getSourceText = (ref: Record<string, string | number | null | undefined>) => ext.getSourceText(ref);
 
@@ -30,6 +33,9 @@ export const useMyCases = () => useAsync(() => ext.listMyReviewCases());
 export const useAdvisorCases = () => useAsync(() => ext.listAdvisorCases());
 
 export const useAdvisorCase = (caseId: string) => useAsync(() => ext.getAdvisorCase(caseId), [caseId]);
+
+/** Not a hook: read again to see whether a reply whose answer was lost arrived. */
+export const getAdvisorCase = (caseId: string) => ext.getAdvisorCase(caseId);
 
 export const useAdvisorStudents = () => useAsync(() => ext.listAdvisorStudents());
 

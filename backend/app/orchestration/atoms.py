@@ -28,6 +28,7 @@ from app.orchestration.facts import (
 )
 from app.orchestration.verdicts import (
     _COURSE_CODE_RE,
+    _SETTLED_STATUSES,
     RenderedVerdictKind,
     ResponseLanguage,
     _basket_headline,
@@ -302,6 +303,36 @@ def _completed_variants(reg: str, code: str) -> dict[str, str]:
     )
 
 
+def _registered_variants(reg: str, code: str) -> dict[str, str]:
+    """Decision sentence for a course the student is taking now."""
+
+    return _v(
+        reg,
+        (
+            f"You are already taking {code} this term.",
+            f"According to your record, you are taking {code} this term.",
+        ),
+        (
+            f"أنت مسجل بالفعل في {code} هذا الفصل.",
+            f"وفقًا لسجلك، أنت مسجل في {code} هذا الفصل.",
+        ),
+        (
+            f"إنت واخد {code} الترم ده خلاص.",
+            f"حسب سجلك، إنت واخد {code} الترم ده.",
+        ),
+    )
+
+
+def _course_variants(
+    reg: str, kind: RenderedVerdictKind, status: str, code: str
+) -> dict[str, str]:
+    if status == "ALREADY_COMPLETED":
+        return _completed_variants(reg, code)
+    if status == "CURRENTLY_REGISTERED":
+        return _registered_variants(reg, code)
+    return _decision_variants(reg, kind, code)
+
+
 def _decision_variants(
     reg: str, kind: RenderedVerdictKind, code: str
 ) -> dict[str, str]:
@@ -505,16 +536,16 @@ def _status_variants(reg: str, status: str) -> dict[str, str] | None:
         return _v(
             reg,
             (
-                "The result records the course as currently registered.",
-                "This course is currently registered according to the result.",
+                "There is no need to add it to the plan for next term unless you drop or fail it.",
+                "You only need to plan it again if you drop or fail it.",
             ),
             (
-                "النتيجة تسجل أن المقرر مسجل حاليًا.",
-                "المقرر مسجل حاليًا وفق النتيجة.",
+                "لا حاجة إلى إضافته لخطة الفصل القادم إلا إذا انسحبت منه أو رسبت فيه.",
+                "ستحتاج إلى إضافته للخطة مرة أخرى فقط إذا انسحبت منه أو رسبت فيه.",
             ),
             (
-                "النتيجة بتسجل إنك مسجل المقرر حاليًا.",
-                "المقرر متسجل حاليًا حسب النتيجة.",
+                "مش محتاج تضيفه لخطة الترم الجاي إلا لو انسحبت منه أو سقطت فيه.",
+                "هتحتاج تضيفه للخطة تاني بس لو انسحبت منه أو سقطت فيه.",
             ),
         )
     if status == "BLOCKED_BY_UNVERIFIED_RULE":
@@ -631,9 +662,7 @@ def _eligibility_atoms(
             f"{base}.decision",
             f"{path}.decision",
             f"decision:{eligibility_polarity(kind)}",
-            _completed_variants(reg, code)
-            if fact.status == "ALREADY_COMPLETED"
-            else _decision_variants(reg, kind, code),
+            _course_variants(reg, kind, fact.status, code),
             {"code": code},
         )
     ]
@@ -665,7 +694,7 @@ def _eligibility_atoms(
             )
         )
     for i, reason in enumerate(fact.reasons):
-        if reason == "ALREADY_COMPLETED" and fact.status == "ALREADY_COMPLETED":
+        if reason == fact.status and reason in _SETTLED_STATUSES:
             continue  # the decision sentence already says it
         atoms.append(
             _atom(
@@ -953,28 +982,28 @@ def _audit_headline(reg: str, kind: RenderedVerdictKind) -> dict[str, str]:
     table = {
         RenderedVerdictKind.REQUIREMENTS_SATISFIED: (
             ("The modeled degree-audit requirements are satisfied.", "According to the degree audit, the modeled requirements are all satisfied."),
-            ("متطلبات تدقيق الدرجة المحسوبة مستوفاة.", "وفق تدقيق الدرجة، جميع المتطلبات المحسوبة مستوفاة."),
-            ("متطلبات تدقيق الدرجة المحسوبة مستوفاة.", "حسب تدقيق الدرجة، كل المتطلبات المحسوبة مستوفاة."),
+            ("متطلبات التخرج المحسوبة مستوفاة.", "وفق حساب متطلبات التخرج، جميع المتطلبات المحسوبة مستوفاة."),
+            ("متطلبات التخرج المحسوبة مستوفاة.", "حسب حساب متطلبات التخرج، كل المتطلبات المحسوبة مستوفاة."),
         ),
         RenderedVerdictKind.REQUIREMENTS_NOT_SATISFIED: (
             ("The modeled degree-audit requirements are not satisfied.", "According to the degree audit, some modeled requirements are still not satisfied."),
-            ("متطلبات تدقيق الدرجة المحسوبة غير مستوفاة.", "وفق تدقيق الدرجة، لا تزال بعض المتطلبات المحسوبة غير مستوفاة."),
-            ("متطلبات تدقيق الدرجة المحسوبة مش مستوفاة.", "حسب تدقيق الدرجة، لسه فيه متطلبات محسوبة مش مستوفاة."),
+            ("متطلبات التخرج المحسوبة غير مستوفاة.", "وفق حساب متطلبات التخرج، لا تزال بعض المتطلبات المحسوبة غير مستوفاة."),
+            ("متطلبات التخرج المحسوبة مش مستوفاة.", "حسب حساب متطلبات التخرج، لسه فيه متطلبات محسوبة مش مستوفاة."),
         ),
         RenderedVerdictKind.REQUIRES_HUMAN_REVIEW: (
             ("The degree-audit result requires human review.", "The degree-audit result needs a human review before it can be relied on."),
-            ("نتيجة تدقيق الدرجة تتطلب مراجعة بشرية.", "نتيجة تدقيق الدرجة تحتاج إلى مراجعة بشرية قبل الاعتماد عليها."),
-            ("نتيجة تدقيق الدرجة محتاجة مراجعة بشرية.", "نتيجة تدقيق الدرجة لازم تتراجع بشريًا قبل الاعتماد عليها."),
+            ("نتيجة حساب متطلبات التخرج تتطلب مراجعة بشرية.", "نتيجة حساب متطلبات التخرج تحتاج إلى مراجعة بشرية قبل الاعتماد عليها."),
+            ("نتيجة حساب متطلبات التخرج محتاجة مراجعة بشرية.", "نتيجة حساب متطلبات التخرج لازم تتراجع بشريًا قبل الاعتماد عليها."),
         ),
         RenderedVerdictKind.UNSUPPORTED: (
             ("Planning cannot safely complete this degree audit.", "Planning is not able to safely finish this degree audit."),
-            ("لا يستطيع محرك التخطيط إكمال تدقيق الدرجة بأمان.", "تعذر على محرك التخطيط إنهاء تدقيق الدرجة بأمان."),
-            ("محرك التخطيط مش قادر يكمل تدقيق الدرجة بأمان.", "محرك التخطيط مقدرش يخلص تدقيق الدرجة بأمان."),
+            ("لا يستطيع محرك التخطيط إكمال حساب متطلبات التخرج بأمان.", "تعذر على محرك التخطيط إنهاء حساب متطلبات التخرج بأمان."),
+            ("محرك التخطيط مش قادر يكمل حساب متطلبات التخرج بأمان.", "محرك التخطيط مقدرش يخلص حساب متطلبات التخرج بأمان."),
         ),
         RenderedVerdictKind.INDETERMINATE: (
             ("The degree-audit result is indeterminate.", "The degree audit did not reach a clear result."),
-            ("نتيجة تدقيق الدرجة غير محددة.", "لم يصل تدقيق الدرجة إلى نتيجة واضحة."),
-            ("نتيجة تدقيق الدرجة مش محددة.", "تدقيق الدرجة مجاش بنتيجة واضحة."),
+            ("نتيجة حساب متطلبات التخرج غير محددة.", "لم يصل حساب متطلبات التخرج إلى نتيجة واضحة."),
+            ("نتيجة حساب متطلبات التخرج مش محددة.", "حساب متطلبات التخرج مجاش بنتيجة واضحة."),
         ),
     }
     en, ar, eg = table[kind]
@@ -1005,8 +1034,8 @@ def _degree_audit_atoms(
         texts = {
             "completed": (
                 (f"Completed credit hours: {n}.", f"You have completed {en_credit_hours(value)} in the modeled audit."),
-                (f"الساعات المكتملة: {ar_credit_hours(value)}.", f"المكتمل حتى الآن في التدقيق المحسوب: {ar_credit_hours(value)}."),
-                (f"الساعات المكتملة: {ar_credit_hours(value, egyptian=egy)}.", f"المكتمل لحد دلوقتي في التدقيق المحسوب: {ar_credit_hours(value, egyptian=egy)}."),
+                (f"الساعات المكتملة: {ar_credit_hours(value)}.", f"المكتمل حتى الآن في الحساب من سجلك: {ar_credit_hours(value)}."),
+                (f"الساعات المكتملة: {ar_credit_hours(value, egyptian=egy)}.", f"المكتمل لحد دلوقتي في الحساب من سجلك: {ar_credit_hours(value, egyptian=egy)}."),
             ),
             "required": (
                 (f"Required credit hours: {n}.", f"The modeled requirements total {en_credit_hours(value)}."),
@@ -1015,8 +1044,8 @@ def _degree_audit_atoms(
             ),
             "remaining": (
                 (f"Remaining credit hours: {n}.", f"{en_credit_hours(value)} remain in the modeled audit.".capitalize()),
-                (f"الساعات المتبقية: {ar_credit_hours(value)}.", f"المتبقي في التدقيق المحسوب: {ar_credit_hours(value)}."),
-                (f"الساعات المتبقية: {ar_credit_hours(value, egyptian=egy)}.", f"المتبقي في التدقيق المحسوب: {ar_credit_hours(value, egyptian=egy)}."),
+                (f"الساعات المتبقية: {ar_credit_hours(value)}.", f"المتبقي في الحساب من سجلك: {ar_credit_hours(value)}."),
+                (f"الساعات المتبقية: {ar_credit_hours(value, egyptian=egy)}.", f"المتبقي في الحساب من سجلك: {ar_credit_hours(value, egyptian=egy)}."),
             ),
         }[key]
         atoms.append(
@@ -1292,7 +1321,9 @@ def _basket_atoms(
     reasons: list[str] = []
     for position, course in enumerate(fact.courses):
         atoms.extend(_basket_course_atoms(course, position, f"{path}.courses[{position}]", base, reg))
-        reasons.extend(course.reasons)
+        reasons.extend(
+            r for r in course.reasons if not (r == course.status and r in _SETTLED_STATUSES)
+        )
     for i, reason in enumerate(dict.fromkeys(reasons)):
         atoms.append(
             _atom(
@@ -1332,7 +1363,7 @@ def _basket_course_atoms(
             f"{base}.course.{position}.decision",
             f"{path}.decision",
             f"decision:{eligibility_polarity(kind)}",
-            _decision_variants(reg, kind, code),
+            _course_variants(reg, kind, course.status, code),
             {"code": code},
         )
     ]

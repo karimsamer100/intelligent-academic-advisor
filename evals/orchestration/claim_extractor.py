@@ -50,7 +50,7 @@ _UNSUPPORTED = re.compile(
     re.IGNORECASE,
 )
 _INDETERMINATE = re.compile(
-    r"could not determine|did not reach a decision|indeterminate|did not reach a clear result|غير محددة|مش محددة|لم يصل تدقيق|مجاش بنتيجة|"
+    r"could not determine|did not reach a decision|indeterminate|did not reach a clear result|غير محددة|مش محددة|لم يصل (?:تدقيق|حساب)|مجاش بنتيجة|"
     r"تعذر على محرك التخطيط تحديد|ماقدرش يحدد|لم يصل محرك التخطيط|مجاش لقرار",
     re.IGNORECASE,
 )
@@ -87,7 +87,7 @@ _LOAD_OK = re.compile(
     re.IGNORECASE,
 )
 _LOAD_EXCEEDED = re.compile(r"exceeds?|goes? over|over the|يتجاوز|يزيد على|يزيد عن|أكتر من|أكثر من|بيزيد", re.IGNORECASE)
-_AUDIT_WORDS = re.compile(r"degree|تدقيق الدرجة", re.IGNORECASE)
+_AUDIT_WORDS = re.compile(r"degree|تدقيق الدرجة|متطلبات التخرج", re.IGNORECASE)
 _AUDIT_NEG = re.compile(r"not satisfied|still not satisfied|غير مستوفاة|مش مستوفاة", re.IGNORECASE)
 _AUDIT_POS = re.compile(r"(?:are|is)(?: all)? satisfied|مستوفاة|الكل مستوفي", re.IGNORECASE)
 _PROGRESS = re.compile(r"\d+\s*(?:of|من)\s*\d+", re.IGNORECASE)
@@ -195,7 +195,7 @@ def extract_claims(text: str) -> set[Claim]:
             continue
         if label == "review":
             claims.add(("human_review_required",))
-        if "degree" in sentence.lower() or "تدقيق" in sentence:
+        if "degree" in sentence.lower() or "تدقيق" in sentence or "متطلبات التخرج" in sentence:
             claims.add(("audit", label))
         elif _BASKET_WORDS.search(sentence):
             claims.add(("basket", label))

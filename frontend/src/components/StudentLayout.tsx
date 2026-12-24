@@ -1,9 +1,11 @@
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { type SessionSummaryItem, type StudentProfileExtras, type StudentSummaryResponse } from '../api';
+import { isApiError, type SessionSummaryItem, type StudentProfileExtras, type StudentSummaryResponse } from '../api';
 import { useAuth } from '../auth/AuthProvider';
 import { deleteSession, getHealth, useProfileExtras, useSessions, useStudentSummary } from '../data';
 import { Logo } from './Logo';
+import { dropChatCache } from '../lib/chatCache';
+import { usePageTitle } from '../hooks/usePageTitle';
 import { useI18n } from '../i18n/I18nProvider';
 import type { MessageKey } from '../i18n/en';
 import { levelLabel, regulationYear } from '../lib/format';
@@ -18,9 +20,13 @@ interface StudentData {
   reloadRecord: () => void;
   /** GET /student/profile (undefined until the first import). */
   extras: StudentProfileExtras | undefined;
+  extrasError: unknown;
+  reloadExtras: () => void;
   sessions: SessionSummaryItem[] | undefined;
   sessionsError: unknown;
   reloadSessions: () => void;
+  /** Set while there may be older conversations than the ones listed. */
+  showOlder?: () => void;
 }
 
 const StudentDataContext = createContext<StudentData | null>(null);
@@ -59,24 +65,32 @@ function ServiceStatus() {
 
 export function ConversationList({ onNavigate, light = false }: { onNavigate?: () => void; light?: boolean }) {
   const { t, fmtDate } = useI18n();
-  const { sessions, sessionsError, reloadSessions } = useStudentData();
+  const { sessions, sessionsError, reloadSessions, showOlder } = useStudentData();
   const { pathname } = useLocation();
-  const sessionId = pathname.match(/^\/c\/([^/]+)/)?.[1];
   const navigate = useNavigate();
   const [deleting, setDeleting] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+  const pathRef = useRef(pathname);
+  pathRef.current = pathname;
 
   const remove = async (s: SessionSummaryItem) => {
     if (!window.confirm(t('nav.confirmDelete'))) return;
     setDeleting(s.session_id);
+    setFailed(false);
     try {
       await deleteSession(s.session_id);
-    } catch {
-      /* 404: already gone. Either way the list is reloaded. */
+    } catch (error) {
+      // 404: it was already gone.
+      if (!isApiError(error) || error.status !== 404) {
+        setFailed(true);
+        return;
+      }
     } finally {
       setDeleting(null);
-      reloadSessions();
-      if (sessionId === s.session_id) navigate('/');
     }
+    dropChatCache(s.session_id);
+    reloadSessions();
+    if (pathRef.current === `/c/${s.session_id}`) navigate('/');
   };
 
   const muted = light ? 'text-muted' : 'text-[#97A3BF]';
@@ -92,6 +106,8 @@ export function ConversationList({ onNavigate, light = false }: { onNavigate?: (
   if (!sessions) return <div className="px-3"><Spinner /></div>;
   if (!sessions.length) return <p className={`px-3 text-[13px] ${muted}`}>{t('nav.noConversations')}</p>;
   return (
+    <>
+    {failed && <p role="alert" className={`px-3 pb-2 text-[13px] ${light ? 'text-danger' : 'text-[#F2A7A0]'}`}>{t('nav.deleteFailed')}</p>}
     <ul className={light ? '' : 'space-y-0.5'}>
       {sessions.map((s) => (
         <li key={s.session_id} className={`group relative${light ? ' border-t border-[#E3E6EE] first:border-t-0' : ''}`}>
@@ -109,7 +125,7 @@ export function ConversationList({ onNavigate, light = false }: { onNavigate?: (
                 {s.title}
               </span>
               <span className={`block text-[12px] ${muted}`}>
-                {fmtDate(s.updated_at)} · {s.turn_count === 1 ? t('nav.turnsOne') : t('nav.turns', { n: s.turn_count })}
+                {fmtDate(s.updated_at)} · {t('nav.turns', { n: s.turn_count })}
               </span>
             </span>
           </NavLink>
@@ -129,6 +145,12 @@ export function ConversationList({ onNavigate, light = false }: { onNavigate?: (
         </li>
       ))}
     </ul>
+    {showOlder && (
+      <button type="button" onClick={showOlder} className={`mt-1 w-full rounded-lg px-3 py-2.5 text-start text-[13px] underline ${muted}`}>
+        {t('nav.older')}
+      </button>
+    )}
+    </>
   );
 }
 
@@ -150,6 +172,7 @@ function titleKey(pathname: string): MessageKey | null {
   if (pathname.startsWith('/record')) return 'nav.record';
   if (pathname.startsWith('/cases')) return 'nav.cases';
   if (pathname.startsWith('/more')) return 'more.title';
+  if (pathname.startsWith('/import')) return 'nav.import';
   return 'app.name';
 }
 
@@ -159,7 +182,7 @@ function Sidebar() {
   const { summary, extras } = useStudentData();
   const navigate = useNavigate();
   const reg = regulationYear(summary?.regulation);
-  const meta = extras?.level ? t('nav.regLevel', { reg, level: levelLabel(extras.level, locale) }) : t('nav.regOnly', { reg });
+  const meta = !summary ? '' : extras?.level ? t('nav.regLevel', { reg, level: levelLabel(extras.level, locale) }) : t('nav.regOnly', { reg });
   const name = account?.display_name ?? extras?.display_name ?? '';
   return (
     <nav className="n2" aria-label={t('nav.main')} lang={locale} style={{ lineHeight: locale === 'ar' ? 1.6 : 1.4 }}>
@@ -248,14 +271,26 @@ function BottomTabs() {
   );
 }
 
+/** Conversations listed at first, and added by "Show older"; the server gives 100 at most. */
+const PAGE = 20;
+const MAX_LISTED = 100;
+
 export function StudentLayout() {
   const { t } = useI18n();
   const { pathname } = useLocation();
   const heading = titleKey(pathname);
+  // The chat names its own tab: the title of the conversation.
+  usePageTitle(heading ? t(heading) : undefined, pathname !== '/' && !pathname.startsWith('/c/'));
   const summary = useStudentSummary();
   const extras = useProfileExtras();
-  const sessions = useSessions(20);
-  const reloadSessions = useCallback(() => sessions.reload(), [sessions]);
+  const [limit, setLimit] = useState(PAGE);
+  const sessions = useSessions(limit);
+  // The list stays on screen while a longer one loads.
+  const lastSessions = useRef<SessionSummaryItem[] | undefined>(undefined);
+  if (sessions.data) lastSessions.current = sessions.data;
+  const listed = sessions.data ?? lastSessions.current;
+  const { reload } = sessions;
+  const reloadSessions = useCallback(() => reload(), [reload]);
 
   const value: StudentData = {
     summary: summary.data,
@@ -266,9 +301,12 @@ export function StudentLayout() {
       extras.reload();
     },
     extras: extras.data,
-    sessions: sessions.data,
+    extrasError: extras.error,
+    reloadExtras: extras.reload,
+    sessions: listed,
     sessionsError: sessions.error,
     reloadSessions,
+    showOlder: listed && listed.length >= limit && limit < MAX_LISTED ? () => setLimit(Math.min(limit + PAGE, MAX_LISTED)) : undefined,
   };
 
   return (
@@ -286,7 +324,7 @@ export function StudentLayout() {
             <header className="k-top">
               <Logo variant="light" size={30} />
               <span className="ttl">{t(heading)}</span>
-              <span className="k-reg">{t('nav.regShort', { reg: regulationYear(value.summary?.regulation) })}</span>
+              {value.summary && <span className="k-reg">{t('nav.regShort', { reg: regulationYear(value.summary.regulation) })}</span>}
             </header>
           </div>
           )}

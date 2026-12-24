@@ -1,10 +1,10 @@
-"""Demo sign-in endpoints (stateless signed tokens, no LLM)."""
+"""Demo sign-in endpoints (signed tokens, no LLM)."""
 
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request, Response
 
-from app.api.deps import AuthServiceDependency, get_current_account, get_sign_in_limiter
+from app.api.deps import AuthServiceDependency, get_bearer_token, get_current_account, get_sign_in_limiter
 from app.core.rate_limit import SignInLimiter
 from app.services.auth_service import AuthenticationError
 from app.schemas.auth import AuthAccount, SignInRequest, SignInResponse
@@ -60,8 +60,13 @@ def me(
 @router.post(
     "/sign-out",
     status_code=204,
-    summary="Sign out (tokens are stateless: the client discards its token)",
+    summary="Sign out: this token stops working",
     responses={401: {"model": ErrorResponse}},
 )
-def sign_out(_: Annotated[DemoAccount, Depends(get_current_account)]) -> Response:
+def sign_out(
+    _: Annotated[DemoAccount, Depends(get_current_account)],
+    token: Annotated[str, Depends(get_bearer_token)],
+    auth: AuthServiceDependency,
+) -> Response:
+    auth.sign_out(token)
     return Response(status_code=204)

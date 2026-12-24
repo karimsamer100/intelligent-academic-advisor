@@ -1,6 +1,7 @@
 import pytest
 
 from app import __version__
+from tests.test_config import PERSISTENT_STORES
 
 
 @pytest.mark.parametrize("path", ["/health", "/api/v1/health"])
@@ -43,6 +44,8 @@ def test_openapi_docs_disabled_in_production(monkeypatch):
     from app.main import create_app
 
     monkeypatch.setenv("APP_ENV", "production")
+    for name in PERSISTENT_STORES:
+        monkeypatch.setenv(name.upper(), "postgres")
     get_settings.cache_clear()
     try:
         with TestClient(create_app()) as prod_client:

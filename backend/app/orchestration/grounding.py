@@ -742,7 +742,7 @@ def _safe_facts_summary_arabic(facts: AdvisorAcademicFacts) -> str:
     for fact in facts.degree_audit:
         review = "نعم" if fact.requires_human_review else "لا"
         lines.append(
-            f"حالة تدقيق الدرجة: {fact.status}؛ الساعات المكتملة="
+            f"حالة متطلبات التخرج: {fact.status}؛ الساعات المكتملة="
             f"{fact.credits.get('completed')}؛ الساعات المتبقية="
             f"{fact.credits.get('remaining')}؛ تتطلب مراجعة بشرية: {review}."
         )

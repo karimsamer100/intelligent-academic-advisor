@@ -1,5 +1,6 @@
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { isApiError } from '../../api';
 import type { AdvisorStudentDetail, ReviewCase } from '../../api';
 import { AdvisorShell, useAdvisorData } from '../../components/AdvisorLayout';
 import { caseWhy, levelText, RecordAside, RiskBadge, TONE, useRisk } from '../../components/advisorParts';
@@ -7,8 +8,11 @@ import { EmptyCard, SCREEN_ICONS } from '../../components/screen';
 import { Glyph, useIsDesktop } from '../../components/shell';
 import { ErrorBlock } from '../../components/ui';
 import { reviewReasonText, useAdvisorStudent, useAdvisorStudents } from '../../data';
+import { usePageTitle } from '../../hooks/usePageTitle';
 import { useI18n } from '../../i18n/I18nProvider';
-import { caseLabel, levelLabel, num, regulationYear, waitingAge } from '../../lib/format';
+import { caseLabel, levelLabel, ltr, num, regulationYear, waitingAge } from '../../lib/format';
+import { useRemembered } from '../../lib/remembered';
+import { matchesStudent } from '../../lib/studentSearch';
 
 type Tab = 'waiting' | 'replied' | 'all';
 type Sort = 'oldest' | 'newest' | 'name' | 'gpa';
@@ -18,6 +22,7 @@ const isReplied = (c: ReviewCase) => c.advisor_reply !== null;
 const isWaiting = (c: ReviewCase) => !isReplied(c) && !isDone(c);
 
 function Heading({ title, sub }: { title: string; sub?: string }) {
+  usePageTitle(title);
   return (
     <section className="k-h">
       <div>
@@ -34,7 +39,7 @@ function WhyChip({ c }: { c: ReviewCase }) {
   return (
     <span className="k-chip" style={{ color: tone.fg, background: tone.bg, borderColor: tone.line, whiteSpace: 'normal', height: 'auto', minHeight: 26, padding: '4px 10px', maxWidth: '100%' }}>
       <span style={{ color: tone.icon, display: 'inline-flex', flex: 'none' }}><Glyph d={c.review_reasons.length ? SCREEN_ICONS.flag : SCREEN_ICONS.doc} size={14} stroke={2} /></span>
-      <span dir="auto">{reviewReasonText(caseWhy(c, t(c.kind === 'QUESTION' ? 'av.direct' : 'case.reasonDefault')))}</span>
+      <span dir="auto">{reviewReasonText(caseWhy(c, t(c.kind === 'QUESTION' ? 'av.direct' : 'av.sentByStudent')))}</span>
     </span>
   );
 }
@@ -48,14 +53,14 @@ export function AdvisorCasesPage() {
   const desktop = useIsDesktop();
   const [params] = useSearchParams();
   const tab = (['waiting', 'replied', 'all'].includes(params.get('tab') ?? '') ? params.get('tab') : 'waiting') as Tab;
-  const [query, setQuery] = useState('');
-  const [sort, setSort] = useState<Sort>('oldest');
+  const [query, setQuery] = useRemembered('queue.search', '');
+  const [sort, setSort] = useRemembered<Sort>('queue.sort', 'oldest');
   const q = query.trim().toLowerCase();
   // Search matches the student's name or ID, or the question itself.
   const matched = useMemo(
     () =>
       (cases ?? []).filter(
-        (c) => !q || c.student.display_name.toLowerCase().includes(q) || c.student.university_id.toLowerCase().includes(q) || c.issue.toLowerCase().includes(q),
+        (c) => matchesStudent(c.student, q) || c.issue.toLowerCase().includes(q),
       ),
     [cases, q],
   );
@@ -164,15 +169,14 @@ export function AdvisorStudentsPage() {
   const students = useAdvisorStudents();
   const risk = useRisk(students.data);
   const desktop = useIsDesktop();
-  const [query, setQuery] = useState('');
-  const [filter, setFilter] = useState<Filter>('all');
+  const [query, setQuery] = useRemembered('students.search', '');
+  const [filter, setFilter] = useRemembered<Filter>('students.filter', 'all');
   const hasRisk = !!risk.data;
   const rank = (id: string) => ({ high: 0, medium: 1, low: 2 })[risk.data?.[id]?.level ?? 'low'];
 
   const base = useMemo(() => {
-    const q = query.trim().toLowerCase();
     return (students.data ?? [])
-      .filter((s) => !q || s.display_name.toLowerCase().includes(q) || s.university_id.includes(q))
+      .filter((s) => matchesStudent(s, query))
       .sort((a, b) => (hasRisk ? rank(a.student_id) - rank(b.student_id) : 0) || a.display_name.localeCompare(b.display_name, locale));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [students.data, query, risk.data, locale]);
@@ -193,7 +197,7 @@ export function AdvisorStudentsPage() {
           <span className="sr-only">{t('as.search')}</span>
           <input className="k-input w-full" type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t('as.ph')} />
         </label>
-        <div role="group" aria-label={t('as.filter')} className="flex gap-2">
+        <div role="group" aria-label={t('as.filter')} className="flex flex-wrap gap-2">
           {filters.map((f) => (
             <button key={f.k} type="button" className="k-btn2" aria-pressed={filter === f.k} onClick={() => setFilter(f.k)} style={{ minHeight: 40, ...(filter === f.k ? { background: '#F5EFF4', borderColor: '#5A3B66' } : {}) }}>
               <span>{t(f.k === 'all' ? 'as.fAll' : f.k === 'risk' ? 'as.fRisk' : 'as.fCase')}</span>
@@ -282,7 +286,7 @@ function StudentCourses({ detail }: { detail: AdvisorStudentDetail }) {
         <div key={term.term_id} className="k-card" style={{ overflow: 'hidden' }}>
           <table className="k-tbl ev-term">
             <caption>
-              <strong>{locale === 'ar' ? term.label_ar : term.label_en}</strong>
+              <strong>{locale === 'ar' ? term.label_ar : term.label_en}</strong>{' '}
               {term.term_gpa !== null && <span className="k-muted k-small">{t('av.termGpa', { gpa: fmtNumber(term.term_gpa, 2) })}</span>}
             </caption>
             <thead className="sr-only"><tr><th>{t('av.course')}</th><th>{t('av.grade')}</th></tr></thead>
@@ -291,7 +295,7 @@ function StudentCourses({ detail }: { detail: AdvisorStudentDetail }) {
                 <tr key={x.code}>
                   <td>
                     <strong dir="ltr">{x.code}</strong> <span dir="auto">{(locale === 'ar' && x.name_ar) || x.name_en}</span>
-                    {!!x.attempts?.length && <span className="k-muted k-small" style={{ display: 'block' }}>{t('av.earlier', { list: x.attempts.map((a) => `${a.grade} (${a.term})`).join(', ') })}</span>}
+                    {!!x.attempts?.length && <span className="k-muted k-small" style={{ display: 'block' }}>{t('av.earlier', { list: x.attempts.map((a) => `${a.grade ? ltr(a.grade) : t(`history.${a.status}`)} (${a.term})`).join(', ') })}</span>}
                   </td>
                   <td className="k-num" dir="ltr">{x.grade ?? '—'}</td>
                 </tr>
@@ -310,6 +314,8 @@ export function AdvisorStudentPage() {
   const { studentId = '' } = useParams();
   const data = useAdvisorStudent(studentId);
   const s = data.data?.student;
+  const notFound = isApiError(data.error) && data.error.status === 404;
+  usePageTitle(s?.display_name ?? t('adv.students'));
 
   return (
     <AdvisorShell wide>
@@ -319,7 +325,8 @@ export function AdvisorStudentPage() {
         <span aria-current="page">{s?.display_name ?? '…'}</span>
       </nav>
       {data.loading && <div role="status" aria-label={t('common.loading')} className="k-card k-pad"><span className="k-sk aa-skel" style={{ width: '50%', height: 14 }} /></div>}
-      {data.error != null && <ErrorBlock error={data.error} onRetry={data.reload} />}
+      {notFound && <EmptyCard glyph={SCREEN_ICONS.person} title={t('av.noStudentT')} text={t('av.noStudentP')} cta={t('adv.students')} to="/advisor/students" />}
+      {data.error != null && !notFound && <ErrorBlock error={data.error} onRetry={data.reload} />}
       {s && data.data && (
         <div className="v-grid">
           <RecordAside student={s} />
@@ -334,7 +341,7 @@ export function AdvisorStudentPage() {
                     <span className="m">
                       <span dir="ltr">{caseLabel(c.case_id)}</span>
                       <span>{fmtDate(c.created_at)}</span>
-                      <span>{t(isDone(c) ? 'av.sDone' : 'aq.waiting')}</span>
+                      <span>{t(isDone(c) ? 'av.sDone' : isReplied(c) ? 'av.sReplied' : 'aq.waiting')}</span>
                     </span>
                   </Link>
                 ))}

@@ -40,6 +40,8 @@ _BYLAW_TOKEN_RE = re.compile(r"^UG\s?\d{4}$", re.IGNORECASE)
 # Letter grades the SIS shows, plus P (pass/fail course).  Anything else is an
 # UNKNOWN_GRADE: it is never guessed and never echoed.
 KNOWN_GRADES = frozenset({"A", "A-", "B+", "B", "B-", "C+", "C", "C-", "D+", "D", "F", "P"})
+# An approved withdrawal (bylaw rule R23-027): the student neither passed nor failed.
+WITHDRAWN_GRADE = "W"
 _LEVELS = frozenset({"freshmen", "freshman", "sophomore", "junior", "senior"})
 
 
@@ -100,6 +102,9 @@ class ParsedSis:
     has_courses_table: bool
     has_terms_table: bool
     malformed_term_rows: int = 0
+    # The newest term row could not be read (or could not be placed), so the readable
+    # rows must not stand in for the student's latest GPA.
+    latest_term_unreadable: bool = False
     orphan_attempts: tuple[ParsedAttempt, ...] = ()
     warnings: tuple[str, ...] = field(default=())
 
@@ -132,7 +137,12 @@ def normalize_course_code(code: str) -> str:
     return compact.upper()
 
 
+# Direction marks a browser copies along with Arabic pages; they print as nothing.
+_DIRECTION_MARKS_RE = re.compile("[\u061c\u200b\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]")
+
+
 def parse_sis_paste(text: str) -> ParsedSis:
+    text = _DIRECTION_MARKS_RE.sub("", text)
     lines = text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
     profile = _parse_profile(lines)
 
@@ -143,6 +153,7 @@ def parse_sis_paste(text: str) -> ParsedSis:
     has_courses = False
     has_terms = False
     malformed_terms = 0
+    unread_terms: list[tuple[int, int] | None] = []
     in_attempts = False
 
     section: str | None = None
@@ -188,6 +199,7 @@ def parse_sis_paste(text: str) -> ParsedSis:
             if term_row is None:
                 if "\t" in raw:
                     malformed_terms += 1
+                    unread_terms.append(_unread_term_key(raw))
             else:
                 terms.append(term_row)
 
@@ -202,11 +214,30 @@ def parse_sis_paste(text: str) -> ParsedSis:
         has_courses_table=has_courses,
         has_terms_table=has_terms,
         malformed_term_rows=malformed_terms,
+        latest_term_unreadable=_hides_latest(unread_terms, terms),
         orphan_attempts=tuple(orphans),
     )
 
 
 # --------------------------------------------------------------------- helpers
+def _unread_term_key(raw: str) -> tuple[int, int] | None:
+    """When an unreadable term row happened; ``None`` when even that is unknown."""
+
+    parts = _fields(raw)
+    term = next((t for t in map(normalize_term, parts) if t), None)
+    year = next((p for p in parts if _STUDY_YEAR_RE.match(p)), None)
+    return term_sort_key(term, year) if term else None
+
+
+def _hides_latest(
+    unread: list[tuple[int, int] | None], terms: list[ParsedTermRow]
+) -> bool:
+    if not unread:
+        return False
+    newest = max((term_sort_key(t.term, t.study_year) for t in terms), default=None)
+    return newest is None or any(key is None or key >= newest for key in unread)
+
+
 def _fields(raw: str) -> list[str]:
     parts = [part.strip() for part in raw.rstrip().split("\t")]
     if len(parts) < 4 and re.search(r"\s{2,}", raw.strip()):
@@ -267,7 +298,7 @@ def _parse_attempt_row(number: int, raw: str) -> ParsedAttempt | None:
     if term is None or hours is None:
         return None
     token = parts[3].strip().upper()
-    known = token in KNOWN_GRADES
+    known = token in KNOWN_GRADES or token == WITHDRAWN_GRADE
     return ParsedAttempt(
         line=number,
         code=normalize_course_code(parts[0]),

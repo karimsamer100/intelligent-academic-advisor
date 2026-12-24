@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { isApiError, type ImportIssue, type ImportPreview } from '../api';
 import { useAuth } from '../auth/AuthProvider';
@@ -23,6 +23,29 @@ function ProblemBox({ title, text }: { title: string; text: string }) {
   );
 }
 
+function problemOf(err: unknown): Problem {
+  const code = isApiError(err) ? String(err.code) : '';
+  if (code === 'SIS_IDENTITY_MISMATCH') return { kind: 'other' };
+  if (code === 'SIS_PROGRAM_UNSUPPORTED') return { kind: 'program' };
+  if (code === 'PAYLOAD_TOO_LARGE') return { kind: 'big' };
+  if (code === 'SIS_PASTE_INVALID' || code === 'IMPORT_NOTHING_FOUND') return { kind: 'unreadable' };
+  return { kind: 'generic' };
+}
+
+const PROBLEM_TEXT = {
+  unreadable: ['imp.unT', 'imp.unP'],
+  other: ['imp.otT', 'imp.otP'],
+  program: ['imp.progUnT', 'imp.progUnP'],
+  big: ['imp.bigT', 'imp.bigP'],
+  generic: ['err.generic', 'imp.guide'],
+} as const;
+
+function ProblemText({ problem }: { problem: Problem }) {
+  const { t } = useI18n();
+  const [title, text] = PROBLEM_TEXT[problem.kind];
+  return <ProblemBox title={t(title)} text={t(text)} />;
+}
+
 // SIS record import: preview, then confirm with the same pasted text.
 export function ImportPage() {
   const { t, locale, fmtNumber } = useI18n();
@@ -37,21 +60,26 @@ export function ImportPage() {
   const preview = checked?.preview ?? null;
   const [problem, setProblem] = useState<Problem | null>(null);
   const [busy, setBusy] = useState<'check' | 'save' | null>(null);
+  /** The student agreed that the courses missing from this text leave the record. */
+  const [accepted, setAccepted] = useState(false);
+  const missing = preview?.missing_courses ?? [];
+  const open = useRef(true);
+  useEffect(() => {
+    open.current = true;
+    return () => {
+      open.current = false;
+    };
+  }, []);
 
-  const check = async () => {
+  const check = async (sent = text) => {
     setBusy('check');
     setProblem(null);
+    setAccepted(false);
     try {
-      const sent = text;
       const found = await previewImport(sent);
       setChecked({ text: sent, preview: found });
     } catch (err) {
-      const code = isApiError(err) ? String(err.code) : '';
-      if (code === 'SIS_IDENTITY_MISMATCH') setProblem({ kind: 'other' });
-      else if (code === 'SIS_PROGRAM_UNSUPPORTED') setProblem({ kind: 'program' });
-      else if (code === 'PAYLOAD_TOO_LARGE') setProblem({ kind: 'big' });
-      else if (code === 'SIS_PASTE_INVALID' || code === 'IMPORT_NOTHING_FOUND') setProblem({ kind: 'unreadable' });
-      else setProblem({ kind: 'generic' });
+      setProblem(problemOf(err));
     } finally {
       setBusy(null);
     }
@@ -61,12 +89,15 @@ export function ImportPage() {
     if (!checked) return;
     setBusy('save');
     try {
-      await confirmImport(checked.text);
+      await confirmImport(checked.text, missing.length > 0 && accepted);
       refresh();
       reloadRecord();
-      navigate('/', { replace: true, state: { fresh: Date.now() } });
-    } catch {
-      setProblem({ kind: 'generic' });
+      // The student may have gone to another page while it was saving.
+      if (open.current) navigate('/', { replace: true, state: { fresh: Date.now() } });
+    } catch (err) {
+      // The record grew since this text was checked: check again to list what would go.
+      if (isApiError(err) && err.code === 'RECORD_WOULD_LOSE_COURSES') return void check(checked.text);
+      setProblem(problemOf(err));
       setBusy(null);
     }
   };
@@ -147,13 +178,9 @@ export function ImportPage() {
               style={problem ? { borderColor: '#C0362C' } : undefined}
             />
           </div>
-          {problem?.kind === 'unreadable' && <ProblemBox title={t('imp.unT')} text={t('imp.unP')} />}
-          {problem?.kind === 'other' && <ProblemBox title={t('imp.otT')} text={t('imp.otP')} />}
-          {problem?.kind === 'program' && <ProblemBox title={t('imp.progUnT')} text={t('imp.progUnP')} />}
-          {problem?.kind === 'big' && <ProblemBox title={t('imp.bigT')} text={t('imp.bigP')} />}
-          {problem?.kind === 'generic' && <ProblemBox title={t('err.generic')} text={t('imp.guide')} />}
+          {problem && <ProblemText problem={problem} />}
           <div className="flex flex-wrap gap-2.5">
-            <button type="button" className="k-btn" onClick={check} disabled={!text.trim() || busy !== null}>
+            <button type="button" className="k-btn" onClick={() => void check()} disabled={!text.trim() || busy !== null}>
               {busy === 'check' ? t('import.checking') : t('imp.read')}
             </button>
             {(problem || text) && (
@@ -179,6 +206,21 @@ export function ImportPage() {
               <div className="k-fact" style={{ borderInlineStartWidth: 0 }}><p className="k-lab">{t('imp.fTerms')}</p><strong className="k-n2">{fmtNumber(preview.terms_found)}</strong></div>
               <div className="k-fact"><p className="k-lab">{t('imp.fCourses')}</p><strong className="k-n2">{fmtNumber(courses)}</strong></div>
             </div>
+            {missing.length > 0 && (
+              <div className="flex flex-col gap-2.5 rounded-xl border p-3.5" style={{ background: '#FBF1E1', borderColor: '#E7CB9D' }}>
+                <strong style={{ color: '#7F4A00' }}>{t('imp.loseT', { n: fmtNumber(missing.length) })}</strong>
+                <p className="k-small m-0">{t('imp.loseP')}</p>
+                <ul className="m-0 flex list-none flex-wrap gap-2 p-0">
+                  {missing.map((c) => (
+                    <li key={c.code} className="k-src"><strong dir="ltr">{c.code}</strong> {c.name && <span dir="auto">{c.name}</span>}</li>
+                  ))}
+                </ul>
+                <label className="ev-check">
+                  <input type="checkbox" checked={accepted} onChange={(e) => setAccepted(e.target.checked)} />
+                  <span>{t('imp.loseOk')}</span>
+                </label>
+              </div>
+            )}
             {preview.issues_count > 0 && (
               <div className="flex flex-col gap-2">
                 <p className="k-why" style={{ color: '#7F4A00' }}>{t('import.issues', { n: fmtNumber(preview.issues_count) })}</p>
@@ -222,9 +264,9 @@ export function ImportPage() {
               ))}
             </div>
           </div>
-          {problem && <div className="k-pad"><ProblemBox title={t('err.generic')} text={t('imp.guide')} /></div>}
+          {problem && <div className="k-pad"><ProblemText problem={problem} /></div>}
           <div className="flex flex-wrap gap-2.5" style={{ padding: '16px 20px', borderTop: '1px solid #E3E6EE' }}>
-            <button type="button" className="k-btn" onClick={save} disabled={busy !== null}>{busy === 'save' ? t('import.saving') : t('imp.save')}</button>
+            <button type="button" className="k-btn" onClick={save} disabled={busy !== null || (missing.length > 0 && !accepted)}>{busy === 'save' ? t('import.saving') : t('imp.save')}</button>
             <button type="button" className="k-btn2" onClick={() => { setChecked(null); setProblem(null); }} disabled={busy !== null}>{t('imp.pasteAgain')}</button>
           </div>
         </section>

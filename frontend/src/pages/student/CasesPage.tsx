@@ -6,6 +6,7 @@ import { EmptyCard, SCREEN_ICONS, Screen } from '../../components/screen';
 import { Glyph, initialsOf, useIsDesktop } from '../../components/shell';
 import { ErrorBlock } from '../../components/ui';
 import { useAssignedAdvisor, useMyCases } from '../../data';
+import { useAutoRefresh } from '../../hooks/useAutoRefresh';
 import { useI18n } from '../../i18n/I18nProvider';
 import { caseLabel, num, repliesOf } from '../../lib/format';
 
@@ -90,9 +91,9 @@ function CaseDetail({ kase }: { kase: ReviewCase }) {
           <span>{t('mc.you')}</span>
           <small>{fmtDate(kase.created_at)}</small>
         </div>
-        <p dir="auto" className="c-bub text-start">{kase.issue}</p>
+        <p dir="auto" className="c-bub whitespace-pre-wrap text-start">{kase.issue}</p>
         {kase.student_note && (
-          <p dir="auto" className="k-small k-muted m-0 whitespace-pre-wrap text-start">{t('mc.yourNote', { note: kase.student_note })}</p>
+          <p dir="auto" className="aa-text k-small k-muted m-0 whitespace-pre-wrap text-start">{t('mc.yourNote', { note: kase.student_note })}</p>
         )}
         {kase.plan && <AttachedPlan plan={kase.plan} />}
       </div>
@@ -129,7 +130,7 @@ function CaseDetail({ kase }: { kase: ReviewCase }) {
                   <span>{t('mc.adv', { name: r.advisor_name })}</span>
                   <small>{fmtDate(r.sent_at)}</small>
                 </div>
-                <div className="c-reply"><p dir="auto" className="text-start">{r.text}</p></div>
+                <div className="c-reply"><p dir="auto" className="whitespace-pre-wrap text-start">{r.text}</p></div>
               </div>
             ))}
           </div>
@@ -154,8 +155,9 @@ export function CasesPage() {
   const { caseId } = useParams();
   const desktop = useIsDesktop();
   const mine = useMyCases();
+  useAutoRefresh(mine.refresh);
 
-  if (mine.error != null)
+  if (mine.error != null && !mine.data)
     return (
       <Screen title={t('mc.title')} sub={t('mc.sub')}>
         <ErrorBlock error={mine.error} onRetry={mine.reload} />
@@ -181,7 +183,9 @@ export function CasesPage() {
 
   const askButton = <Link className="k-btn" to="/cases/ask">{t('ad.cta')}</Link>;
   const picked = cases.find((c) => c.case_id === caseId) ?? null;
-  const selected = picked ?? (desktop ? cases[0] : null);
+  const unknown = !!caseId && !picked;
+  const selected = picked ?? (desktop && !unknown ? cases[0] : null);
+  const notFound = <p role="alert" className="k-card k-pad m-0">{t('mc.notFound')}</p>;
 
   if (!desktop) {
     return (
@@ -196,7 +200,10 @@ export function CasesPage() {
             <p className="k-guide">{t('app.disclaimer')}</p>
           </>
         ) : (
-          <CaseList cases={cases} selectedId={null} />
+          <>
+            {unknown && notFound}
+            <CaseList cases={cases} selectedId={null} />
+          </>
         )}
       </Screen>
     );
@@ -207,7 +214,7 @@ export function CasesPage() {
       <div className="grid items-start gap-[18px]" style={{ gridTemplateColumns: '340px 1fr' }}>
         <CaseList cases={cases} selectedId={selected?.case_id ?? null} />
         <div className="flex flex-col gap-3">
-          {selected ? <CaseDetail kase={selected} /> : <ErrorBlock error={new Error(t('mc.notFound'))} />}
+          {selected ? <CaseDetail kase={selected} /> : notFound}
           <p className="k-guide">{t('app.disclaimer')}</p>
         </div>
       </div>

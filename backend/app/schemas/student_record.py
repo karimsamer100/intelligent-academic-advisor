@@ -29,6 +29,16 @@ class SisPasteRequest(BaseModel):
     text: str
 
 
+class SisConfirmRequest(SisPasteRequest):
+    # The student agreed that courses of the saved record may disappear.
+    accept_missing_courses: bool = False
+
+
+class MissingCourse(BaseModel):
+    code: str
+    name: str | None
+
+
 class ImportPreviewRow(BaseModel):
     line: int
     code: str
@@ -55,6 +65,8 @@ class CurrentCoursesRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     course_codes: list[str] = Field(max_length=10)
+    # The list the page showed. When the saved one changed since, the save is refused.
+    base_course_codes: list[str] | None = Field(default=None, max_length=50)
 
 
 class CurrentCourse(BaseModel):
@@ -103,6 +115,8 @@ class ImportPreview(BaseModel):
     issues_count: int
     history_coverage: Literal["COMPLETE", "PARTIAL"]
     credits_check: CreditsCheck | None = None
+    # Courses of the saved record that this paste does not have.
+    missing_courses: list[MissingCourse] = []
     profile: ImportProfile
     terms: list[ImportTerm]
 
@@ -125,6 +139,7 @@ class StandingReason(BaseModel):
 
 class StudentProfileExtras(BaseModel):
     display_name: str
+    display_name_ar: str | None = None
     first_name: str
     university_id: str
     level: str | None
@@ -133,13 +148,15 @@ class StudentProfileExtras(BaseModel):
     standing_reason: StandingReason | None = None
     credits_in_progress: int | float | None
     credits_check: CreditsCheck | None = None
+    # PARTIAL: some rows could not be read, so most answers need the advisor.
+    history_coverage: Literal["COMPLETE", "PARTIAL"] | None = None
     field_training: FieldTrainingProgress
 
 
 class EarlierAttempt(BaseModel):
     term: str
     grade: str
-    status: Literal["PASSED", "FAILED"]
+    status: Literal["PASSED", "FAILED", "WITHDRAWN"]
 
 
 class CourseAttempt(BaseModel):

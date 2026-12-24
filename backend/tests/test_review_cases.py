@@ -17,6 +17,7 @@ from app.repositories.review_case_store import (
 )
 from app.services.review_case_service import _read_digest
 from tests.test_chat_api import Harness, _tool_turn
+from tests.test_config import PERSISTENT_STORES
 from tests.test_sis_import import expected_standing
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -559,6 +560,8 @@ def test_raw_document_search_is_advisor_only_when_auth_is_on(demo: Harness) -> N
 def test_raw_document_search_is_closed_outside_development_without_auth(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    h = Harness(monkeypatch, app_env="production", auth_mode="off", dev_student_id=None)
+    h = Harness(
+        monkeypatch, app_env="production", auth_mode="off", dev_student_id=None, **PERSISTENT_STORES
+    )
     r = h.client.post("/api/v1/rag/search", json={"query": "withdrawal"})
     assert r.status_code == 401

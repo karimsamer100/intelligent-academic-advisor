@@ -11,8 +11,8 @@ export const deleteSession = async (sessionId: string) => {
 };
 
 export const checkPlan = (courseCodes: string[]) => ext.checkPlan(courseCodes);
-export const setCurrentCourses = (courseCodes: string[]) => ext.setCurrentCourses(courseCodes);
-export const savePlan = (courseCodes: string[]) => ext.savePlan(courseCodes);
+export const setCurrentCourses = (courseCodes: string[], base: string[]) => ext.setCurrentCourses(courseCodes, base);
+export const savePlan = (courseCodes: string[], base: string[], options: { token?: string | null; keepalive?: boolean } = {}) => ext.savePlan(courseCodes, base, options);
 export const askAdvisor = (req: AskAdvisorRequest) => ext.askAdvisor(req);
 export const createReviewCase = (req: CreateReviewCaseRequest) => ext.createReviewCase(req);
 export const previewImport = async (text: string) => {
@@ -24,7 +24,7 @@ export const previewImport = async (text: string) => {
   return ext.previewImport(text);
 };
 /** The backend re-parses the same pasted text; the preview itself is never sent back. */
-export const confirmImport = (text: string) => ext.confirmImport(text);
+export const confirmImport = (text: string, acceptMissingCourses = false) => ext.confirmImport(text, acceptMissingCourses);
 
 export const replyToCase = (caseId: string, text: string) => ext.replyToCase(caseId, text);
 export const setCaseReviewed = (caseId: string, reviewed: boolean) => ext.setCaseReviewed(caseId, reviewed);

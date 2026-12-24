@@ -57,6 +57,13 @@ export function kindLabelKey(kind: RenderedVerdictKind): MessageKey {
   return `kind.${kind}` as MessageKey;
 }
 
+/** Label and colour of one checked item. A course already passed is not a refusal. */
+export function verdictChip(v: { kind: RenderedVerdictKind; academic_status?: string | null }): { key: MessageKey; tone: Tone } {
+  if (v.kind === 'INELIGIBLE' && v.academic_status === 'ALREADY_COMPLETED') return { key: 'kind.PASSED', tone: 'ok' };
+  if (v.kind === 'INELIGIBLE' && v.academic_status === 'CURRENTLY_REGISTERED') return { key: 'kind.TAKING', tone: 'neutral' };
+  return { key: kindLabelKey(v.kind), tone: kindTone(v.kind) };
+}
+
 /** "SRC-BYLAW_2023_PDF" → "Bylaw 2023". Unknown ids are shown as they are. */
 export function sourceName(sourceId: string, locale: 'en' | 'ar'): string {
   const bylaw = sourceId.match(/BYLAW[_-]?(\d{4})/i);

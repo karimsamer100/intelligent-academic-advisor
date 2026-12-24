@@ -331,11 +331,11 @@ FOLLOW_UP_POOLS: dict[str, dict[str, str]] = {
     },
     "ARABIC": {
         "OFFER_COURSE_INFO": "هل تود معرفة تفاصيل عن مقرر معين؟",
-        "OFFER_AUDIT": "هل تود أن أجري تدقيقًا للدرجة أيضًا؟",
+        "OFFER_AUDIT": "هل تود أن أراجع متطلبات تخرجك أيضًا؟",
     },
     "EGYPTIAN_ARABIC": {
         "OFFER_COURSE_INFO": "تحب أوضحلك تفاصيل عن مقرر معين؟",
-        "OFFER_AUDIT": "تحب أعمل تدقيق للدرجة كمان؟",
+        "OFFER_AUDIT": "تحب أراجع متطلبات تخرجك كمان؟",
     },
 }
 
