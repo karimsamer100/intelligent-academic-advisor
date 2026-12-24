@@ -68,7 +68,7 @@ export interface RenderedVerdict {
   kind: RenderedVerdictKind;
   course_code?: string | null;
   course_name?: string | null;
-  requirement_ids: string[];
+  requirement_ids?: string[];
   academic_decision?: string | null;
   academic_status?: string | null;
   headline: string;
@@ -80,8 +80,8 @@ export interface RenderedVerdict {
   approval_status?: string | null;
   verification_status?: string | null;
   requires_human_review?: boolean | null;
-  coverage: Record<string, string>;
-  uncertainty: string[];
+  coverage?: Record<string, string>;
+  uncertainty?: string[];
   citations: RenderedCitation[];
   /** Courses still to be passed, from the Planning Engine. */
   courses_to_pass?: string[];

@@ -34,6 +34,9 @@ ALLOWED_RESPONSE_KEYS = {
     "requires_human_review",
     "verdicts",
     "grounding_status",
+    # Debug only: null unless a summary or composition was tried.
+    "rag_summary",
+    "composition_fallback_reason",
 }
 
 
@@ -107,6 +110,14 @@ def test_new_session_then_follow_up(harness: Harness) -> None:
     assert second.status_code == 200
     assert second.json()["turn_index"] == 2
     assert [call[0].course_code for call in harness.scripts.eligibility.calls] == ["CSE221", "CSE241"]
+
+
+def test_the_reply_keeps_the_empty_lists_the_page_reads(harness: Harness) -> None:
+    harness.queue(_tool_turn("CSE221"))
+    (verdict,) = harness.post({"message": "Can I take CSE221?"}).json()["verdicts"]
+    for name in ("requirement_ids", "details", "uncertainty", "citations", "courses_to_pass"):
+        assert isinstance(verdict[name], list), name
+    assert isinstance(verdict["coverage"], dict)
 
 
 def test_response_never_exposes_transcript_tool_args_or_student_id(harness: Harness) -> None:

@@ -208,7 +208,7 @@ export async function createReviewCase(req: CreateReviewCaseRequest): Promise<Re
     reviewed_at: null,
     student: mockSnapshot(s),
     issue: turn.user_message,
-    review_reasons: live ? [...new Set(live.verdicts.flatMap((v) => v.uncertainty))] : [],
+    review_reasons: live ? [...new Set(live.verdicts.flatMap((v) => v.uncertainty ?? []))] : [],
     assistant_answer: turn.assistant_answer,
     answer_language: live?.language ?? null,
     results: live ? live.verdicts.map((v) => ({ kind: v.kind, headline: v.headline })) : [],

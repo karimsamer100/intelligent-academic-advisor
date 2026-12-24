@@ -192,3 +192,34 @@ describe('the message box', () => {
     scroll.mockRestore();
   });
 });
+
+describe('an answer never blanks the page', () => {
+  // What POST /chat sent on 24 December: empty lists were left out.
+  const hours = {
+    call_id: 'hour-limit', source_tool: 'get_hour_limit', kind: 'HOUR_LIMIT', headline: 'You can register up to 18 credit hours.',
+    details: [], source_basis: 'PLANNING', source_label: 'Credit load rule', authoritative: false, requires_human_review: false, citations: [],
+  };
+
+  it('shows the hour limit without the lists that are empty', async () => {
+    server.on('POST /chat', ok(answer('A', 1, 'Up to 18 credit hours.', { verdicts: [hours] })));
+    open('/c/A');
+    await screen.findByText('answer in A');
+    ask('How many hours can I take?');
+    await screen.findByText('Up to 18 credit hours.');
+    expect(screen.getByRole('textbox')).toBeTruthy();
+  });
+
+  it('keeps the menu and offers a way back when a page cannot be shown', async () => {
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => {});
+    server.on('POST /chat', ok(answer('A', 1, 'broken', { verdicts: [null] })));
+    open('/c/A');
+    await screen.findByText('answer in A');
+    ask('anything');
+    await screen.findByText('This page could not be shown.');
+    expect(screen.getByRole('button', { name: 'Reload the page' })).toBeTruthy();
+    expect(screen.getAllByRole('navigation').length).toBeGreaterThan(0);
+    await go('/c/B');
+    await screen.findByText('answer in B');
+    quiet.mockRestore();
+  });
+});

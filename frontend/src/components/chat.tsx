@@ -108,7 +108,7 @@ function VerdictChecks({ verdicts, locale }: { verdicts: RenderedVerdict[]; loca
                 </span>
               </div>
               {named && <p dir="auto" className="why">{v.headline}</p>}
-              {v.uncertainty.map((u) => (
+              {(v.uncertainty ?? []).map((u) => (
                 <p key={u} dir="auto" className="why" style={{ color: '#7F4A00' }}>{u}</p>
               ))}
               {!!v.courses_to_pass?.length && (
