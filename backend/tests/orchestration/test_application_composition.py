@@ -403,7 +403,7 @@ def test_composed_orchestrator_executes_real_request_scoped_rag(
 
         response = application.orchestrator.respond(
             AdvisorRequest(
-                user_message="What is the maximum credit load?",
+                user_message="What does the regulation say about credit load?",
                 student_id="DEV-STUDENT-001",
             )
         )
