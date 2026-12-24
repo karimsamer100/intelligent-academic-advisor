@@ -47,6 +47,8 @@ _REGISTER_ME = any_phrase(
     r"(?:سجلني|سجليني|سجللي|سجل لي|سجل ليا|سجلهالي|سجلهولي|قيدني)(?: \w+)*",
     r"sag+elny|sagelni",
 )
+# "سجل" is also "record": "my record, how many hours" is a question.
+_ASKS_A_NUMBER = any_phrase(r"كام|how many", r"(?:اللي )?نجحت(?: \w+)?")
 _TIMETABLE = any_phrase(
     r"(?:what time|when)(?: \w+){1,6} (?:lectures?|sections?|class|classes|exams?|midterms?|finals?|labs?|tutorials?)",
     r"timetable|(?:lecture|section|class|exam) (?:times?|schedules?|dates?)",
@@ -68,6 +70,11 @@ _OFFICIAL = re.compile(
     r"|(?:does this mean|so) (?:im|i am) (?:officially )?(?:approved|registered)"
     r"|(?:هل )?(?:ده|دي|دا|هذا|هذه|كده) (?:ال)?(?:موافقه|قرار|رد|اجابه)(?: (?:رسمي|رسميه|نهائي|نهائيه))"
     r"|(?:يعني |هل )?(?:كده|كدا) (?:انا )?(?:اتسجلت|اتوافق عليا|متسجل)(?: رسمي)?"
+)
+_TWO_REGULATIONS = re.compile(r"(?=.*2018)(?=.*2023)(?=.*(?:compar|differ|versus|(?<!\w)vs(?!\w)|better|فرق|قارن|مقارنه|احسن))")
+_OPENS_MOST = any_phrase(
+    r"(?:which|what) (?:course|courses|subject)(?: \w+){0,3} (?:opens?|unlocks?)(?: \w+){0,3} (?:most|more|later|other)(?: \w+)*",
+    r"(?:انهي|اي|ايه) (?:ال)?(?:ماده|مواد|المواد اللي) (?:اللي )?(?:بتفتح|تفتح)(?: \w+){0,3} (?:اكتر|اكثر|بعدها)",
 )
 _COUNTED_TWICE = any_phrase(
     r"(?:repeat\w*|retak\w*|retook)(?: \w+){0,6} (?:count\w*|added)(?: \w+){0,2} (?:twice|two times|double)",
@@ -172,6 +179,22 @@ _TEXTS: dict[str, tuple[str, str, str]] = {
         "الإجابات إرشاد من قواعد اللايحة ومن سجلك اللي عملتله import.\n"
         "التسجيل بيتعمل على الـ SIS بتاع الكلية، ومرشدك الأكاديمي بيوافق عليه.",
     ),
+    "TWO_REGULATIONS": (
+        "I answer from your own regulation only, so I can't compare the 2018 and 2023 bylaws.\n"
+        "Ask me about this in your regulation, or ask Student Affairs what differs between the two.",
+        "أجيب من لائحتك أنت فقط، لذلك لا يمكنني المقارنة بين لائحتي 2018 و2023.\n"
+        "اسألني عن هذا في لائحتك، أو اسأل شؤون الطلاب عن الفرق بينهما.",
+        "أنا برد من لايحتك إنت بس، فمش هقدر أقارن بين لايحة 2018 و2023.\n"
+        "اسألني عن الموضوع ده في لايحتك، أو اسأل شؤون الطلاب عن الفرق بينهم.",
+    ),
+    "OPENS_MOST": (
+        "The Plan page shows this: each course says how many later courses it is needed for, and which ones.\n"
+        "Ask me about one of them and I'll check whether you can take it.",
+        "تجد هذا في صفحة الخطة: بجانب كل مقرر عدد المقررات التي تحتاجه بعده وأسماؤها.\n"
+        "اسألني عن أي مقرر منها وسأراجع هل يمكنك تسجيله.",
+        "ده موجود في صفحة الخطة: كل مادة مكتوب جنبها مطلوبة لكام مادة بعدها وإيه هي.\n"
+        "اسألني عن أي مادة فيهم وأراجعلك ينفع تاخدها ولا لأ.",
+    ),
     "COUNTED_TWICE": (
         "No. On this site a course is counted once, however many times you took it, both for prerequisites and for what is left to graduate.\n"
         "Your total earned hours and your GPA are the numbers on your SIS page; I don't calculate them. "
@@ -209,9 +232,13 @@ def fixed_reply_kind(message: str) -> str | None:
             return kind
     if _WHICH_MODEL.search(text):
         return "WHICH_MODEL"
+    if _TWO_REGULATIONS.search(text):
+        return "TWO_REGULATIONS"
+    if _OPENS_MOST.search(text):
+        return "OPENS_MOST"
     if _COUNTED_TWICE.search(text):
         return "COUNTED_TWICE"
-    if _REGISTER_ME.search(text):
+    if _REGISTER_ME.search(text) and not _ASKS_A_NUMBER.search(text):
         return "REGISTER_ME"
     if _PROMISE.search(text):
         return "PROMISE"

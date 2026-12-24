@@ -198,6 +198,15 @@ def course_hint(question: str, catalog: dict[str, str]) -> str | None:
     )
 
 
+def hinted_courses(hint: str | None) -> dict[str, str]:
+    """``{code: name}`` of the courses a hint names."""
+
+    match = re.search(r"question names (.+?)\. Use these", hint or "")
+    if match is None:
+        return {}
+    return dict(item.split(" = ", 1) for item in match.group(1).split("; "))  # type: ignore[misc]
+
+
 def build_course_hint_provider(
     *, student_repository: Any, academic_data: Any
 ) -> Callable[[str, str], str | None]:
@@ -224,4 +233,6 @@ def build_course_hint_provider(
     return provide
 
 
-__all__ = ["build_course_hint_provider", "course_hint", "find_course_mentions"]
+__all__ = [
+    "build_course_hint_provider", "course_hint", "find_course_mentions", "hinted_courses"
+]

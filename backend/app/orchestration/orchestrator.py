@@ -51,6 +51,7 @@ from app.orchestration.contracts import (
     CompositionMetadata,
     RagSummaryMetadata,
 )
+from app.orchestration.course_names import hinted_courses
 from app.orchestration.degree_left import what_is_left_text
 from app.orchestration.direct_answers import (
     DirectAnswer,
@@ -75,10 +76,13 @@ from app.orchestration.verdicts import (
     ResponseLanguage,
     ToolErrorContext,
     degree_progress_text,
+    detect_official_approval_pressure,
     detect_response_language,
     named_course_codes,
+    other_course_name_text,
     refers_to_unspecified_course,
     render_advisor_response,
+    scope_boundary_kind,
     skipped_courses_text,
     unspecified_course_text,
 )
@@ -399,6 +403,7 @@ class AdvisorOrchestrator:
         if answer.provider_failure:
             return answer
         answer = _with_answer_notes(request.user_message, answer, self._what_is_left(request))
+        answer = _with_other_course_name(request.user_message, answer, hinted_courses(hint))
         if direct is None:
             return answer
         parts = [direct.response, answer] if direct.first else [answer, direct.response]
@@ -470,6 +475,7 @@ class AdvisorOrchestrator:
         composition_meta: CompositionMetadata | None = None
         bounced = False
         # "on" mode: the summary step asked for one more tool round (at most once).
+        messages_looked_up = False
         doc_bounced = False
         doc_bounce_pending = False  # the very next generation must call a new tool
         rag_meta: RagSummaryMetadata | None = None
@@ -514,6 +520,14 @@ class AdvisorOrchestrator:
                     executions=executions,
                     transcript=messages,
                 )
+
+            if not generation_response.tool_calls and not executions and not messages_looked_up:
+                # A question the model answered without looking anything up: its words are
+                # never shown, so look it up here instead of asking to reword the question.
+                messages_looked_up = True
+                lookup = _default_lookup(request.user_message, hint, generation_response.content)
+                if lookup is not None:
+                    generation_response = GenerationResponse(tool_calls=[lookup])
 
             bounce_pending, doc_bounce_pending = doc_bounce_pending, False
             if not generation_response.tool_calls:
@@ -1296,7 +1310,7 @@ class AdvisorOrchestrator:
         language = detect_response_language(question)
         if language is ResponseLanguage.MIXED:
             raise SummaryFailure("REGISTER_UNSUPPORTED")
-        selected = select_document_excerpts(facts.official_documents[0].results)
+        selected = select_document_excerpts(facts.official_documents[0].results, question=question)
         if not selected:
             raise SummaryFailure("NO_DISPLAYABLE_EXCERPTS")
         excerpts = [item.excerpt for item in selected]
@@ -1494,6 +1508,57 @@ class AdvisorOrchestrator:
 
 # "Can I take it?" is short; a longer message usually says which course it means.
 _MAX_UNNAMED_COURSE_WORDS = 8
+
+
+_ASKS = re.compile(
+    r"[?؟]|^\W*(?:can|could|may|should|what|how|when|where|which|why|who|is|are|am|do|does|will|check|tell|explain|show)\b"
+    r"|(?<!\w)(?:عايزه?|عاوزه?|ينفع|[اأ]قدر|ممكن|[اإ]زاي|[اإ]يه|كام|[اإ]مت[ىي]|ليه|هل|راجع|شوف|وريني)(?!\w)",
+    re.IGNORECASE,
+)
+# What the documents can answer; "a course next term" is not one of them.
+_BYLAW_TOPIC = re.compile(
+    r"\b(?:bylaws?|regulations?|polic(?:y|ies)|rules?|training|project|thesis|honou?rs?|transfer|incomplete|"
+    r"grad(?:e|es|ing)|points?|gpa|levels?|electives?|advisor|certificate|excuses?|summer)\b|"
+    r"لا[ئي]ح[ةه]|قاعد[ةه]|قواعد|تدريب|مشروع|شرف|تحويل|[اأ]حو[ّ]?ل|تقدير|معدل|مستوى|عذر|[اأ]عذار|شهاد[ةه]",
+    re.IGNORECASE,
+)
+
+
+def _default_lookup(question: str, hint: str | None, content: str | None) -> ToolCall | None:
+    """The tool an academic question needs, chosen by the course codes in it."""
+
+    if (
+        not _ASKS.search(question)
+        or detect_official_approval_pressure(question)
+        or refers_to_unspecified_course(question)
+        or scope_boundary_kind(question, content) is not None
+    ):
+        return None
+    codes = list(dict.fromkeys([*named_course_codes(question), *hinted_courses(hint)]))
+    if len(codes) == 1:
+        name, arguments = "check_course_eligibility", {"course_code": codes[0]}
+    elif codes:
+        name, arguments = "check_semester_basket", {"course_codes": codes}
+    elif _BYLAW_TOPIC.search(question) or is_important_topic(question):
+        name, arguments = "search_official_documents", {"query": question}
+    else:
+        return None
+    return ToolCall(call_id="backend-lookup", name=name, arguments=arguments)
+
+
+def _with_other_course_name(
+    question: str, answer: AdvisorResponse, named: dict[str, str]
+) -> AdvisorResponse:
+    """ "CSE244 Operating Systems": the code decides, and the answer says so."""
+
+    typed = named_course_codes(question)
+    checked = [v for v in answer.rendered_verdicts if v.course_code and v.course_name]
+    if len(typed) != 1 or not named or {v.course_code for v in checked} != set(typed):
+        return answer
+    note = other_course_name_text(
+        typed[0], checked[0].course_name or "", list(named.items()), detect_response_language(question)
+    )
+    return answer.model_copy(update={"text": f"{note}\n\n{answer.text}"})
 
 
 def _with_answer_notes(

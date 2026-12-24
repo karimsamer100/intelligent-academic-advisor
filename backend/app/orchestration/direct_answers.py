@@ -18,6 +18,13 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, Literal
 
+from app.orchestration.bylaw_rules import (
+    asks_training_weeks,
+    claimed_gpa,
+    hour_rule_lines,
+    only_training_weeks,
+    training_weeks_text,
+)
 from app.orchestration.contracts import AdvisorResponse
 from app.orchestration.facts import AdvisorGroundingAssessment
 from app.orchestration.fixed_replies import fixed_reply
@@ -205,6 +212,7 @@ _HOURS = any_phrase(
 )
 _REGISTER = any_phrase(
     r"(?:can|could|may|allowed to|able to) (?:i |to )?(?:register|take|enroll?|get|do|have)(?: in| for)?",
+    r"(?:can|could|may) (?:an? |the )?students?(?: \w+){0,6} (?:register|take|enroll?)",
     r"allowed|permitted|limit|(?:max|maximum)",
     r"(?:اقدر|يحق لي|مسموح|مسموحلي|ينفع|ممكن|يمكنني|استطيع|الحد الاقصي|اقصي)",
     r"(?:a2dar|ayenfa3|yenfa3|momken|a5er)",
@@ -269,6 +277,20 @@ def hour_limit_intent(message: str) -> HourLimitIntent | None:
     return "ONLY"
 
 
+def asks_hour_rule(message: str) -> bool:
+    """The rule itself, or the limit at another GPA, and nothing else."""
+
+    text = normalize(message)
+    others = {m.group(0) for m in _OTHER_TOPIC.finditer(text)} - {"gpa", "معدلي"}
+    return bool(
+        _HOURS.search(text)
+        and _REGISTER.search(text)
+        and not _OTHER_HOURS.search(text)
+        and not others
+        and not names_course_code(message)
+    )
+
+
 _TOGETHER = any_phrase(r"together|at once|same (?:term|semester|time)", r"مع بعض|سوا|معا")
 
 
@@ -297,6 +319,44 @@ _ASKS_SOURCE = any_phrase(
 
 def _number(value: int | float) -> str:
     return f"{value:g}"
+
+
+def _is_borrowed(regulation: Regulation, used: list[Any]) -> bool:
+    return regulation is Regulation.R18 and any("2023" in (c.source_id or "") for c in used)
+
+
+def _borrowed_text(language: ResponseLanguage) -> str:
+    return pick(
+        language,
+        "These limits come from the 2023 bylaw. You follow the 2018 bylaw, and we have no 2018 source for them, so confirm the number with your advisor.",
+        "هذه الحدود مأخوذة من لائحة 2023. أنت على لائحة 2018، ولا يوجد لدينا مصدر من لائحة 2018 لها، لذلك تأكد من الرقم مع مرشدك.",
+        "الحدود دي من لائحة 2023. إنت على لائحة 2018، ومعندناش مصدر ليها من لائحة 2018، فاتأكد من الرقم مع مرشدك.",
+    )
+
+
+def _hour_verdict(lines: list[str], used: list[Any]) -> RenderedVerdict:
+    return RenderedVerdict(
+        call_id="hour-limit",
+        source_tool="get_hour_limit",
+        kind=RenderedVerdictKind.HOUR_LIMIT,
+        headline=lines[0],
+        details=lines[1:],
+        source_basis="PLANNING",
+        source_label="Credit load rule",
+        authoritative=False,
+        requires_human_review=False,
+        citations=[
+            RenderedCitation(
+                source_id=c.source_id,
+                page=c.source_page,
+                rule_id=c.rule_id,
+                approval_status=c.approval_status.value if c.approval_status else None,
+                verification_status=c.verification_status.value if c.verification_status else None,
+            )
+            for c in used
+            if c.source_id
+        ],
+    )
 
 
 def _hour_limit_lines(
@@ -345,12 +405,7 @@ def _hour_limit_lines(
                 f"وفي الترم الصيفي الحد {ar(summer, True)}.",
             ))
     if borrowed:
-        lines.append(pick(
-            language,
-            "These limits come from the 2023 bylaw. You follow the 2018 bylaw, and we have no 2018 source for them, so confirm the number with your advisor.",
-            "هذه الحدود مأخوذة من لائحة 2023. أنت على لائحة 2018، ولا يوجد لدينا مصدر من لائحة 2018 لها، لذلك تأكد من الرقم مع مرشدك.",
-            "الحدود دي من لائحة 2023. إنت على لائحة 2018، ومعندناش مصدر ليها من لائحة 2018، فاتأكد من الرقم مع مرشدك.",
-        ))
+        lines.append(_borrowed_text(language))
     lines.append(pick(
         language,
         "Your advisor still has to approve your registration.",
@@ -517,9 +572,22 @@ def build_direct_answer_provider(
     load_policy: Any,
     standing_lookup: StandingLookup | None = None,
     academic_data: Any = None,
+    training_weeks: Callable[[Regulation, str], int | None] | None = None,
 ) -> Callable[[str, str], DirectAnswer | None]:
     """``(student_id, message) -> answer`` from the student's record, the load rule
     or the fixed replies."""
+
+    def _training(student_id: str, message: str) -> DirectAnswer | None:
+        try:
+            state = student_repository.get_student_state(student_id)
+            weeks = training_weeks(state.regulation, str(state.program)) if state else None
+        except Exception:
+            logger.warning("training rule unavailable", exc_info=True)
+            return None
+        if weeks is None:
+            return None
+        text = training_weeks_text(detect_response_language(message), weeks, state.regulation.year)
+        return DirectAnswer(_reply(text), only_training_weeks(message), first=True)
 
     def provide(student_id: str, message: str) -> DirectAnswer | None:
         if standing_lookup is not None and _asks_my_standing(message):
@@ -531,11 +599,14 @@ def build_direct_answer_provider(
             language = detect_response_language(message)
             text = _standing_text(language, standing, reason)
             return DirectAnswer(_reply(text, review=standing is None))
+        if training_weeks is not None and asks_training_weeks(message):
+            return _training(student_id, message)
         intent = hour_limit_intent(message)
         summer_plan = intent is None and asks_summer_plan(message)
         if summer_plan:
             intent = "PART"
-        if intent is None and not _asks_my_gpa(message):
+        rule = intent is None and asks_hour_rule(message)
+        if intent is None and not rule and not _asks_my_gpa(message):
             text = fixed_reply(message)
             return None if text is None else DirectAnswer(_reply(text, status="NO_TRUSTED_FACTS"))
         language = detect_response_language(message)
@@ -543,30 +614,43 @@ def build_direct_answer_provider(
             state = student_repository.get_student_state(student_id)
             if state is None:
                 return None
-            if intent is None:
+            if intent is None and not rule:
                 return DirectAnswer(_reply(_gpa_text(language, state.gpa)))
             bands: dict[TermType, LoadBand | None] = {}
             sources: dict[str, Any] = {}
+            table: dict[TermType, tuple[LoadBand, ...]] = {}
             for term in (TermType.MAIN, TermType.SUMMER):
                 resolution = load_policy.resolve(
                     regulation=state.regulation, program=state.program, term_type=term
                 )
                 usable = resolution.available and state.gpa is not None
+                if resolution.available:
+                    policy = resolution.policy
+                    table[term] = policy.main_bands if term is TermType.MAIN else policy.summer_bands
                 bands[term] = resolution.policy.band_for(term, state.gpa) if usable else None
                 sources.update({c.rule_id: c for c in resolution.citations})
         except Exception:
             logger.warning("direct answer lookup unavailable", exc_info=True)
             return None
-        complete = intent == "ONLY"
+        complete = intent == "ONLY" or rule
         main, summer = bands[TermType.MAIN], bands[TermType.SUMMER]
+        if rule and table.get(TermType.MAIN):
+            shown = [b for bands_of in table.values() for b in bands_of]
+            lines = hour_rule_lines(
+                language, table[TermType.MAIN], table.get(TermType.SUMMER, ()),
+                claimed=claimed_gpa(message), record=state.gpa,
+            )
+            used = [sources[b.band_id] for b in shown if b.band_id in sources]
+            if _is_borrowed(state.regulation, used):
+                lines.append(_borrowed_text(language))
+            return DirectAnswer(_reply("\n".join(lines), verdict=_hour_verdict(lines, used)))
         if main is None:
             return DirectAnswer(_reply(_hour_limit_unknown(language), review=True), complete)
         used = [sources[b.band_id] for b in (main, summer) if b is not None and b.band_id in sources]
         lines = _hour_limit_lines(
             language, state.gpa, main, summer,
             summer_first=bool(_SUMMER.search(normalize(message))),
-            borrowed=state.regulation is Regulation.R18
-            and any("2023" in (c.source_id or "") for c in used),
+            borrowed=_is_borrowed(state.regulation, used),
         )
         if _ASKS_SOURCE.search(normalize(message)):
             pages = sorted({str(c.source_page) for c in used if c.source_page is not None})
@@ -574,9 +658,9 @@ def build_direct_answer_provider(
                 page = ", ".join(pages)
                 lines.insert(-1, pick(
                     language,
-                    f"The rule is on page {page} of the 2023 bylaw; open the source to read it.",
-                    f"القاعدة في صفحة {page} من لائحة 2023، ويمكنك فتح المصدر لقراءتها.",
-                    f"القاعدة في صفحة {page} من لايحة 2023، وتقدر تفتح المصدر وتقراها.",
+                    f"The rule is on page {page} of the summary of the 2023 bylaw; open the source to read it.",
+                    f"القاعدة في صفحة {page} من ملخص لائحة 2023، ويمكنك فتح المصدر لقراءتها.",
+                    f"القاعدة في صفحة {page} من ملخص لايحة 2023، وتقدر تفتح المصدر وتقراها.",
                 ))
         if summer_plan:
             if summer is not None:
@@ -590,28 +674,7 @@ def build_direct_answer_provider(
                 "فحص المقررات أدناه يخص المتطلبات السابقة وحد الفصل الأساسي وليس الصيف، ولا يعرف المقررات التي تُطرح في الصيف.",
                 "فحص المواد اللي تحت ده للمتطلبات وحد الترم الأساسي، مش الصيف، ومش عارف أنهي مواد بتنزل في الصيف.",
             ))
-        verdict = RenderedVerdict(
-            call_id="hour-limit",
-            source_tool="get_hour_limit",
-            kind=RenderedVerdictKind.HOUR_LIMIT,
-            headline=lines[0],
-            details=lines[1:],
-            source_basis="PLANNING",
-            source_label="Credit load rule",
-            authoritative=False,
-            requires_human_review=False,
-            citations=[
-                RenderedCitation(
-                    source_id=c.source_id,
-                    page=c.source_page,
-                    rule_id=c.rule_id,
-                    approval_status=c.approval_status.value if c.approval_status else None,
-                    verification_status=c.verification_status.value if c.verification_status else None,
-                )
-                for c in used
-                if c.source_id
-            ],
-        )
+        verdict = _hour_verdict(lines, used)
         return DirectAnswer(_reply("\n".join(lines), verdict=verdict), complete, first=summer_plan)
 
     return provide

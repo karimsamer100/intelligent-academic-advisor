@@ -644,7 +644,7 @@ def render_verdicts(
         _render_semester_basket(fact, language) for fact in facts.semester_basket
     )
     rendered.extend(
-        _render_document_facts(fact, language, document_summary)
+        _render_document_facts(fact, language, document_summary, question)
         for fact in facts.official_documents
     )
     return tuple(rendered)
@@ -1359,8 +1359,9 @@ def _render_document_facts(
     fact: AdvisorOfficialDocumentFacts,
     language: ResponseLanguage,
     summary: ValidatedSummary | None = None,
+    question: str | None = None,
 ) -> RenderedVerdict:
-    shown = select_document_excerpts(fact.results)
+    shown = select_document_excerpts(fact.results, question=question)
 
     def cite(evidence: Any) -> RenderedCitation:
         return RenderedCitation(
@@ -1808,6 +1809,21 @@ def skipped_courses_text(codes: list[str], language: ResponseLanguage) -> str:
         f"I did not check {listed} in this answer. Ask again with all the courses, or check them together on the Plan page.",
         f"لم أراجع {listed} في هذه الإجابة. أعد السؤال بكل المقررات، أو راجعها معًا من صفحة الخطة.",
         f"ماراجعتش {listed} في الإجابة دي. اسأل تاني بكل المواد، أو راجعهم مع بعض من صفحة الخطة.",
+    )
+
+
+def other_course_name_text(
+    code: str, name: str, others: list[tuple[str, str]], language: ResponseLanguage
+) -> str:
+    """The student wrote one course's code with another course's name."""
+
+    en = " ".join(f"{n} is {c}." for c, n in others)
+    ar = "، و".join(f"{n} كوده {c}" for c, n in others)
+    return _localized(
+        language,
+        f"{code} is {name}. {en} This answer is about {code}.",
+        f"{code} هو {name}، و{ar}. هذه الإجابة عن {code}.",
+        f"{code} هي {name}، و{ar}. الإجابة دي عن {code}.",
     )
 
 

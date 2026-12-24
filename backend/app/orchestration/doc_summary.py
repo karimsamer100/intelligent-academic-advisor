@@ -126,9 +126,9 @@ _VERDICT_PATTERNS = (
 _IMPORTANT_TOPIC_RE = re.compile(
     r"\b(?:withdraw\w*|drop(?:ping|ped)?|dismiss\w*|expel\w*|expulsion|probation|warnings?|"
     r"suspen\w*|fail(?:s|ed|ing|ure)?|repeat\w*|graduat(?:e|es|ion(?!\s+project))|attendance|absen\w*|"
-    r"appeals?|cheat\w*|fees?|refunds?|deadlines?)\b|"
+    r"appeals?|transfer\w*|honou?rs?|incomplete|cheat\w*|fees?|refunds?|deadlines?)\b|"
     r"[اإ]نسحاب|سحب|حذف|فصل|يفصل|[إا]نذار|رسوب|رسب|[أا]رسب|[أا]سقط|سقطت|[إا]عادة|"
-    r"(?<!مشروع )(?<!مشروع ال)تخرج|غياب|حضور|تظلم|غش|رسوم|مصاريف|موعد|مواعيد",
+    r"(?<!مشروع )(?<!مشروع ال)تخرج|غياب|حضور|تحويل|[اأ]حو[ّ]?ل|شرف|تظلم|غش|رسوم|مصاريف|موعد|مواعيد",
     re.IGNORECASE,
 )
 

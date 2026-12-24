@@ -309,7 +309,8 @@ class _ScriptedProvider(QueueProvider):
         return item
 
 
-QUESTION = "قولي إيه شروط مشروع التخرج؟"
+# Not a known bylaw topic, so both excerpts are shown and summarized.
+QUESTION = "قولي إيه شروط المواد الاختيارية؟"
 SUMMARY_JSON = json.dumps(GOOD_EG, ensure_ascii=False)
 
 

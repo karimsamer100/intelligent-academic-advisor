@@ -17,6 +17,15 @@ _OCR_FT_WORDS = {
     "abernoon": "afternoon",
 }
 _OCR_FT_RE = re.compile(r"\b(" + "|".join(_OCR_FT_WORDS) + r")\b")
+# "Commi]ee" and "Ar[cle" lost a "tt" and a "ti"; "note[s]" is a real bracket.
+_OCR_BRACKET_RES = (
+    (re.compile(r"(?<=[A-Za-z])\](?=[a-z])(?<!\[[a-z]\])"), "tt"),
+    (re.compile(r"(?<=[A-Za-z])\[(?=[a-z]+(?![a-z\]]))"), "ti"),
+)
+# The grade table is one cell per line, and its numbers are the answer.
+_GRADE_TABLE_RE = re.compile(r"\bA-\s+3\.7\b.{0,60}?\bB\+\s+3\.3\b", re.DOTALL)
+_GRADE_ROW_RE = re.compile(r"(?<=[A-F0-9+-]) (?=(?:\d{2}%|Less than \d{2}%))")
+_ARTICLE_HEADING_RE = re.compile(r"\bArticle \(\d+\)\s*:|\bTable \d+ (?=[A-Z])")
 _NUMERIC_TOKEN_RE = re.compile(r"[\d.,%*/\-\u2013\u2014]+")
 _SENTENCE_END_RE = re.compile(r"[.!?\u061f\u061b\u06d4](?=\s|$)")
 # Repeated PDF running headers carry no clause content.
@@ -32,6 +41,9 @@ _TOC_LINE_RE = re.compile(r"(?:\.{4,}|…{2,}|(?:\.\s){4,})\s*\d+\s*$")
 _TOC_CHUNK_SHARE = 0.3
 # Long enough for a whole short rule list (e.g. the credit-load tiers by GPA).
 _EXCERPT_CHARS = 500
+# A whole article, shown only when it is the one the question asks about.
+_FOCUSED_CHARS = 1200
+_HEADING_REACH = 200
 # PDF bullets and list markers flattened into text: "• o o •", ":)".
 _JUNK_TOKEN_RE = re.compile(r"^(?:[•●▪◦·▫■□►➢✓]+|:\)|[()\-–—:;]+)$")
 _MIN_MEANINGFUL_CHARS = 40
@@ -96,6 +108,8 @@ def clean_evidence_text(text: str) -> str | None:
     value = unicodedata.normalize("NFKC", text)  # ligatures such as "ﬀ", "ﬁ"
     value = _OCR_TI_RE.sub("ti", value)  # "Educa5on" -> "Education"
     value = _OCR_FT_RE.sub(lambda m: _OCR_FT_WORDS[m.group(1)], value)
+    for pattern, letters in _OCR_BRACKET_RES:
+        value = pattern.sub(letters, value)
     for header in _RUNNING_HEADER_RES:
         value = header.sub(" ", value)
     lines = value.splitlines()
@@ -113,6 +127,7 @@ def clean_evidence_text(text: str) -> str | None:
     # In a table dump only real prose lines (>= 8 words) are worth showing;
     # short lines are headers, course titles or cells.
     table_dump = _numeric_share(value.split()) >= 0.5
+    grade_table = bool(_GRADE_TABLE_RE.search(value))
     kept: list[str] = []
     for line in lines:
         tokens = line.split()
@@ -120,13 +135,13 @@ def clean_evidence_text(text: str) -> str | None:
             continue
         if len(tokens) >= 4 and _numeric_share(tokens) >= 0.6:
             continue  # table row such as "0 0 0 0 0"
-        if len(tokens) == 1 and _is_numeric(tokens[0]):
+        if len(tokens) == 1 and _is_numeric(tokens[0]) and not grade_table:
             continue  # single table cell
         kept.append(" ".join(tokens))
     cleaned = _drop_junk_tokens(re.sub(r"\s+", " ", " ".join(kept)).strip())
     if len(cleaned) < _MIN_MEANINGFUL_CHARS or sum(c.isalpha() for c in cleaned) < _MIN_MEANINGFUL_CHARS // 2:
         return None
-    return cleaned
+    return _GRADE_ROW_RE.sub("; ", cleaned) if grade_table else cleaned
 
 
 def _drop_junk_tokens(text: str) -> str:
@@ -170,6 +185,27 @@ def trim_excerpt(cleaned: str, max_chars: int = _EXCERPT_CHARS) -> str:
     return (window[:space] if space > 0 else window).rstrip(" ,;:-") + "…"
 
 
+def focused_excerpt(cleaned: str, answer: re.Pattern[str], max_chars: int = _FOCUSED_CHARS) -> str | None:
+    """The part of a passage that ``answer`` points at, or ``None`` without a match.
+
+    Starts at the article heading when it is close, else at the sentence, and stops
+    before the next article.
+    """
+
+    match = answer.search(cleaned)
+    if match is None:
+        return None
+    headings = [m.start() for m in _ARTICLE_HEADING_RE.finditer(cleaned)]
+    before = [start for start in headings if start <= match.start()]
+    if before and match.start() - before[-1] <= _HEADING_REACH:
+        start = before[-1]
+    else:
+        ends = [m.end() for m in _SENTENCE_END_RE.finditer(cleaned, 0, match.start())]
+        start = ends[-1] if ends else (0 if match.start() < _HEADING_REACH else match.start())
+    stop = next((heading for heading in headings if heading > match.start()), len(cleaned))
+    return trim_excerpt(cleaned[start:stop].strip(), max_chars)
+
+
 def clean_evidence_excerpt(text: str, max_chars: int = _EXCERPT_CHARS) -> str | None:
     """Return a readable excerpt, or ``None`` when nothing meaningful remains."""
 
@@ -185,6 +221,13 @@ def _shingles(text: str) -> set[tuple[str, ...]]:
     if len(words) < _SHINGLE_SIZE:
         return {tuple(words)} if words else set()
     return {tuple(words[i : i + _SHINGLE_SIZE]) for i in range(len(words) - _SHINGLE_SIZE + 1)}
+
+
+def contains_passage(whole: str, part: str, threshold: float = 0.8) -> bool:
+    """``part`` is (almost) all inside ``whole``, such as an article cut by a page end."""
+
+    a, b = _shingles(whole), _shingles(part)
+    return bool(a and b) and len(a & b) / len(b) >= threshold
 
 
 def is_near_duplicate(first: str, second: str, threshold: float = 0.5) -> bool:
