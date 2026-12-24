@@ -21,6 +21,7 @@ from app.orchestration.facts import AdvisorOfficialDocumentEvidence
 from app.rag.topics import topics_in
 
 MAX_DOCUMENT_EXCERPTS = 3
+_PER_TOPIC = 2
 
 
 @dataclass(frozen=True, slots=True)
@@ -51,9 +52,10 @@ def select_document_excerpts(
             for evidence, cleaned in _readable(results)
             if (excerpt := focused_excerpt(cleaned, topic.answer))
         ]
-        # Two topics share the space, and each keeps at least one excerpt.
-        room = max_items if len(topics) == 1 else max(1, max_items // len(topics))
-        focused += _collapse_copies(on_topic)[:room]
+        # The student's own bylaw comes before a handbook written for two of them.
+        bylaw = [item for item in on_topic if item.evidence.document_type == "REGULATION"]
+        # Two topics share the space, and each keeps an excerpt.
+        focused += _collapse_copies(bylaw or on_topic)[: _PER_TOPIC // len(topics)]
     if focused:
         return _collapse_copies(focused)[:max_items]
 

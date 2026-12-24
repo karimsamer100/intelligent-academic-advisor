@@ -63,7 +63,7 @@ _TOPICS = (
             r"كام نقط\w*|(?:ال)?نقاط (?:ال)?(?:تقدير\w*|درجات)|(?:جدول|سلم) (?:ال)?(?:تقديرات|درجات|نقاط)",
         ),
         "Course marks, grades and equivalent points table",
-        _answer(r"Course marks, grades and equivalent points|Collected Grade Points|A\+ 4\.0"),
+        _answer(r"Course marks, grades and equivalent points"),
     ),
     BylawTopic(
         "project",
@@ -83,6 +83,21 @@ _TOPICS = (
         "Enrolment to Programs: transfer between Specialized Majors and Inter-Disciplinary Programs, minimum GPA",
         _answer(r"Enrolment to Programs|enrolled in the [\w-]+ (?:Programs|Majors) can transfer to|can transfer to the"),
         unless=any_phrase(r"university|faculty|college", r"(?:ال|ل|لل)?(?:جامعه|كليه)"),
+    ),
+    BylawTopic(
+        "withdrawal",
+        any_phrase(r"withdraw\w*", r"(?:ال|لل|ل|ب)?[اإ]?نسحاب\w*|(?:[انيت]|ه|بي|هي)?نسحب\w*|اسحب"),
+        "Withdrawal from a course: the student may withdraw from any course within the first weeks, grade W",
+        _answer(r"Withdrawal from a course|may withdraw from any course"),
+    ),
+    BylawTopic(
+        "repeat",
+        any_phrase(
+            r"repeat\w*|retak\w*|retook",
+            r"(?:ال)?اعاده(?: \w+)?|(?:ا|ن|ي|ت|ه|بي|هي)?(?:عيد|عيدها|عدتها|عدته|عيده)|(?:ال)?تحسين",
+        ),
+        "Course Repeating: the maximum grade of the repeated course, repeating a course for improvement",
+        _answer(r"Course Repeating|maximum grade of the repeated course"),
     ),
     BylawTopic(
         "attendance",

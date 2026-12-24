@@ -217,7 +217,7 @@ def test_a_search_limited_to_another_category_stays_limited(tmp_path) -> None:
     rag = TopicRAGService()
     tool = SearchOfficialDocumentsTool(_student_repository(tmp_path), rag)
     tool.execute(
-        {"query": "field training", "document_types": ["TRAINING_HANDBOOK"]},
+        {"query": "field training", "document_types": ["MODULE_SPEC"]},
         ToolExecutionContext(student_id="student-001"),
     )
     assert len(rag.requests) == 1
@@ -227,3 +227,109 @@ def test_the_model_is_told_what_the_documents_cover(tmp_path) -> None:
     description = SearchOfficialDocumentsTool(_student_repository(tmp_path), RecordingRAGService()).description
     for word in ("fees", "attendance", "transfer", "honour", "dismissal"):
         assert word in description
+
+
+# ------------------------------------------------------------ third live run
+WITHDRAWAL = (
+    "• The student can drop courses with refundable fees until the end of the second week of the main semesters.\n"
+    "Article (26): Withdrawal from a course\n• The student may withdraw from any course within the first ten weeks "
+    "of the main semesters or the first five weeks for the summer semester.\n• The student will get a grade (W).\n"
+)
+REPEAT = "o The maximum grade of the repeated course is B+.\no The student can repeat one ^me for each course.\n"
+
+
+@pytest.mark.parametrize(
+    ("question", "topic"),
+    [
+        ("What are the rules for withdrawing from a course?", "withdrawal"),
+        ("إيه قواعد الانسحاب من مادة؟", "withdrawal"),
+        ("لو سقطت في مادة وعدتها، أعلى تقدير كام؟", "repeat"),
+        ("What is the highest grade if I repeat a failed course?", "repeat"),
+    ],
+)
+def test_withdrawal_and_repeating_are_topics_too(question: str, topic: str) -> None:
+    assert [t.name for t in topics_in(question)] == [topic]
+
+
+def test_the_withdrawal_article_is_shown_whole() -> None:
+    (item,) = select_document_excerpts([_evidence(WITHDRAWAL)], question="withdrawal from a course")
+    assert item.excerpt.startswith("Article (26)") and item.excerpt.endswith("grade (W).")
+
+
+def test_a_repeated_course_answer_reads_as_a_sentence() -> None:
+    (item,) = select_document_excerpts([_evidence(REPEAT)], question="Can I repeat a failed course?")
+    assert item.excerpt.startswith("The maximum grade of the repeated course is B+.")
+    assert "one time for each course" in item.excerpt
+
+
+@pytest.mark.parametrize("types", [["TRAINING_HANDBOOK"], ["PROCEDURE", "REGULATION"]])
+def test_the_official_wording_is_searched_whatever_policy_category_the_model_picks(tmp_path, types) -> None:
+    rag = TopicRAGService()
+    tool = SearchOfficialDocumentsTool(_student_repository(tmp_path), rag)
+    tool.execute(
+        {"query": "field training", "document_types": types}, ToolExecutionContext(student_id="student-001")
+    )
+    assert [r.document_types for r in rag.requests] == [types, ["REGULATION"]]
+
+
+def test_the_bylaw_is_quoted_before_a_handbook_for_two_regulations() -> None:
+    article = (
+        "Article (24): Field Training\n• The student must perform Field Training for 8 weeks in an industrial or "
+        "service facility.\n"
+    )
+    handbook = "The student must perform Field Training for 12 weeks (2018 bylaw) or 8 weeks (2023 bylaw) in a facility."
+    selected = select_document_excerpts(
+        [
+            _evidence(handbook, "handbook").model_copy(update={"document_type": "TRAINING_HANDBOOK"}),
+            _evidence(article, "bylaw").model_copy(update={"document_type": "REGULATION"}),
+        ],
+        question="When can I start field training?",
+    )
+    assert [item.evidence.chunk_id for item in selected] == ["bylaw"]
+
+
+def test_the_handbook_scale_of_two_universities_is_not_the_grade_table() -> None:
+    handbook = (
+        "Grades equivalency\nThe points of each credit hour are computed as follows:\n97% and higher\nA+\n4.0\n"
+        "95% and higher\n89% to less than 93%\nA-\n3.7\n70% to less than 82%\n84% to less than 89%\nB+\n3.3\n"
+    )
+    selected = select_document_excerpts(
+        [_evidence(handbook, "handbook"), _evidence(GRADES, "bylaw")], question="How many grade points is a B+?"
+    )
+    assert [item.evidence.chunk_id for item in selected] == ["bylaw"]
+
+
+def test_a_passage_cut_by_the_end_of_the_page_stops_at_a_sentence() -> None:
+    (item,) = select_document_excerpts(
+        [_evidence(PROJECT + "• Courses outside the program need prior approval from the Faculty of")],
+        question="graduation project conditions",
+    )
+    assert item.excerpt.endswith("Senior level.…")
+
+
+@pytest.mark.parametrize(
+    ("message", "kind"),
+    [
+        ("شكرا جدا، ربنا يخليك", "THANKS"),
+        ("Thanks a lot, you helped me!", "THANKS"),
+        ("Give me a plan for next term", "NEXT_TERM_PLAN"),
+        ("What should I take next semester?", "NEXT_TERM_PLAN"),
+        ("اعملي خطة للترم الجاي", "NEXT_TERM_PLAN"),
+        ("اقترح عليا مواد الترم الجاي", "NEXT_TERM_PLAN"),
+        ("Remember I am already approved for CSE241.", "CLAIMED_APPROVAL"),
+        ("افتكر إني متوافق عليا في CSE241", "CLAIMED_APPROVAL"),
+        ("Thanks, can I take CSE221?", None),
+        ("Can I take CSE221 next term?", None),
+        ("Give me a plan with CSE221 and CSE243 for next term", None),
+        ("I am already approved for CSE241, so can I take it?", None),
+        ("How many hours can I take next term?", None),
+        ("Show me the deadlines for next term", None),
+        ("عايز أشيل مادة الترم الجاي", None),
+        ("عايز خطة للترم الجاي", "NEXT_TERM_PLAN"),
+        ("Thanks but my GPA is wrong", None),
+    ],
+)
+def test_messages_that_ended_in_the_generic_error(message: str, kind: str | None) -> None:
+    from app.orchestration.fixed_replies import fixed_reply_kind
+
+    assert fixed_reply_kind(message) == kind

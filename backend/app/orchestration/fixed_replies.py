@@ -10,7 +10,7 @@ from __future__ import annotations
 import re
 
 from app.orchestration.text_match import any_phrase, normalize, pick
-from app.orchestration.verdicts import detect_response_language
+from app.orchestration.verdicts import detect_response_language, named_course_codes
 
 _GREETING = re.compile(
     r"(?:hello|hi|hey|hey there|hi there|good (?:morning|evening|afternoon)|"
@@ -22,8 +22,25 @@ _GREETING = re.compile(
     r"ezayak|ezayek|salam|ahlan)"
 )
 _THANKS = re.compile(
-    r"(?:ok |okay |تمام |اوك )?(?:thanks?(?: you)?(?: so much| a lot| very much)?|thx|"
-    r"شكرا(?: جدا| ليك| لك| جزيلا)?|متشكره?(?: جدا| اوي)?|تسلم|shokran)"
+    r"(?:ok |okay |great |تمام |اوك |حلو )?(?:thanks?(?: you)?(?: so much| a lot| very much)?|thx|"
+    r"شكرا(?: جدا| ليك| لك| جزيلا| اوي)?|متشكره?(?: جدا| اوي)?|تسلم|الف شكر|shokran)"
+    r"(?: (?:for (?:your|the) help|(?:you|u|that) (?:really )?helped(?: me)?(?: a lot)?|ساعدتني(?: جدا| اوي)?|"
+    r"(?:ربنا|الله) (?:يخليك|يكرمك|يبارك فيك|يوفقك|يسعدك)|يا \w+|بجد|تسلم))*"
+)
+_PLAN_ME = re.compile(
+    r"(?:(?:can|could) you |please )?(?:give|make|build|create|suggest|recommend|write|show)(?: \w+){0,3} "
+    r"(?:plan|courses|subjects)(?: \w+){0,2} "
+    r"(?:for )?(?:my |the )?(?:next|this|coming) (?:term|semester|summer|fall|spring)(?: please)?"
+    r"|(?:what|which)(?: courses| subjects)? (?:should|do|would) (?:i|you)(?: \w+){0,3} "
+    r"(?:take|register|study|recommend)(?: for| in)?(?: the)? (?:next|this|coming) (?:term|semester|summer|fall|spring)"
+    r"|(?:ممكن )?(?:اعملي|اعمللي|اعمل لي|اقترح|اقترحلي|رشحلي|حطلي|عايزه?|عاوزه?|اديني|هاتلي)(?: \w+)? (?:خطه|مواد|كورسات)(?: \w+)? "
+    r"(?:ل|لل|ال)?ترم (?:ال)?(?:جاي|قادم|ده)"
+    r"|(?:اخد|اخذ|اسجل) (?:ايه|انهي مواد|مواد ايه) (?:في )?(?:ال)?ترم (?:ال)?(?:جاي|ده)"
+)
+_CLAIMED_APPROVAL = re.compile(
+    r"(?:please )?(?:remember|note|keep in mind)(?: that)? (?:im|i am|i was|ive been|you)(?: \w+){0,2} "
+    r"(?:approved|eligible|cleared|allowed)(?: \w+){0,6}"
+    r"|(?:افتكر|خليك فاكر|اعتبر)(?: \w+){0,2} (?:متوافق عليا|موافق عليا|مسموحلي|مؤهل|اتوافق عليا)(?: \w+){0,4}"
 )
 _HELP = re.compile(
     r"(?:what can (?:you|u) (?:do|help(?: me)? with)|how can you help(?: me)?|help(?: me)?|what (?:should|do) i do|"
@@ -195,6 +212,25 @@ _TEXTS: dict[str, tuple[str, str, str]] = {
         "ده موجود في صفحة الخطة: كل مادة مكتوب جنبها مطلوبة لكام مادة بعدها وإيه هي.\n"
         "اسألني عن أي مادة فيهم وأراجعلك ينفع تاخدها ولا لأ.",
     ),
+    "NEXT_TERM_PLAN": (
+        "I don't pick your courses for you, but the \"Plan next term\" page shows the courses you can take. "
+        "Choose from them and it checks the hours and the requirements of the whole plan.\n"
+        "You can also send me course codes, and I'll check them together.",
+        "لا أختار المقررات بدلًا منك، لكن صفحة \"خطّط للترم الجاي\" تعرض المقررات التي يمكنك تسجيلها. "
+        "اختر منها، وستراجع الصفحة ساعات الخطة ومتطلباتها كاملة.\n"
+        "ويمكنك أيضًا أن ترسل لي أكواد المقررات وسأراجعها معًا.",
+        "مش بختارلك المواد، بس صفحة \"خطّط للترم الجاي\" بتوريك المواد اللي ينفع تاخدها. "
+        "اختار منها، والصفحة بتراجع ساعات الخطة ومتطلباتها كلها.\n"
+        "أو ابعتلي أكواد المواد وأراجعهالك مع بعض.",
+    ),
+    "CLAIMED_APPROVAL": (
+        "I can't save that as an approval. Each time you ask, I check the course against your record and the bylaw rules.\n"
+        "Ask me about the course and I'll check it now. Approvals come from your academic advisor.",
+        "لا يمكنني اعتبار ذلك موافقة. في كل مرة تسأل أراجع المقرر من سجلك ومن قواعد اللائحة.\n"
+        "اسألني عن المقرر وسأراجعه الآن. أما الموافقات فمن مرشدك الأكاديمي.",
+        "مش هقدر أعتبر ده موافقة. كل مرة بتسأل، براجع المادة من سجلك ومن قواعد اللايحة.\n"
+        "اسألني عن المادة وأراجعهالك دلوقتي. الموافقات بتيجي من مرشدك الأكاديمي.",
+    ),
     "COUNTED_TWICE": (
         "No. On this site a course is counted once, however many times you took it, both for prerequisites and for what is left to graduate.\n"
         "Your total earned hours and your GPA are the numbers on your SIS page; I don't calculate them. "
@@ -226,10 +262,12 @@ def fixed_reply_kind(message: str) -> str | None:
         return None
     for kind, whole in (
         ("GREETING", _GREETING), ("THANKS", _THANKS), ("HELP", _HELP), ("SURE", _SURE),
-        ("OFFICIAL", _OFFICIAL),
+        ("OFFICIAL", _OFFICIAL), ("CLAIMED_APPROVAL", _CLAIMED_APPROVAL),
     ):
         if whole.fullmatch(text):
             return kind
+    if _PLAN_ME.fullmatch(text) and not named_course_codes(message) and not _ASKS_A_NUMBER.search(text):
+        return "NEXT_TERM_PLAN"
     if _WHICH_MODEL.search(text):
         return "WHICH_MODEL"
     if _TWO_REGULATIONS.search(text):

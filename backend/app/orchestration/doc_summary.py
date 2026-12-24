@@ -1,6 +1,6 @@
 """Constrained, fail-closed summary of official-document evidence.
 
-One narrow LLM call turns at most three cleaned excerpts into 2-4 sentences in
+One narrow LLM call turns at most three cleaned excerpts into 1-4 sentences in
 the student's register.  Nothing the model returns is shown unless every check
 below passes; any failure serves the plain excerpts instead.  The summary is
 evidence-only: it can never carry an eligibility, graduation or approval verdict.
@@ -19,7 +19,7 @@ from app.orchestration.verdicts import contains_eligibility_claim
 
 MAX_SUMMARY_CHARS = 600
 MAX_SENTENCE_CHARS = 300
-MIN_SENTENCES = 2
+MIN_SENTENCES = 1
 MAX_SENTENCES = 4
 
 _REGISTER_NAME = {
@@ -31,7 +31,7 @@ _REGISTER_NAME = {
 SUMMARY_SYSTEM_PROMPT = (
     "You summarize official university-document excerpts for a student. Output ONLY one JSON "
     'object, no prose, no markdown: {"sentences": [{"text": "...", "cites": [1]}], "insufficient": false}. '
-    "Write 2 to 4 short sentences in the requested language. Every sentence must cite at least one "
+    "Write 1 to 4 short sentences in the requested language. Every sentence must cite at least one "
     "excerpt number in cites. Use ONLY facts that appear in the cited excerpts and copy every number, "
     "article number, percentage and course code exactly. Do not add markers such as [1] to the text. "
     "Never state or imply that the student is eligible, will graduate, may register or is approved; "

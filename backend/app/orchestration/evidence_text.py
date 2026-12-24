@@ -5,7 +5,8 @@ from __future__ import annotations
 import re
 import unicodedata
 
-_OCR_TI_RE = re.compile(r"(?<=[a-z])[5^](?=[a-z])")
+# "s^pulated", and "one ^me" at the start of a word.
+_OCR_TI_RE = re.compile(r"(?<=[a-z])[5^](?=[a-z])|(?<!\S)\^(?=[a-z])")
 # Lost "ft" ligature: the PDF extractor turns it into "b" ("after" -> "aber").
 # Only whole words that are not English are fixed.
 _OCR_FT_WORDS = {
@@ -44,6 +45,8 @@ _EXCERPT_CHARS = 500
 # A whole article, shown only when it is the one the question asks about.
 _FOCUSED_CHARS = 1200
 _HEADING_REACH = 200
+_LOST_BULLET_RE = re.compile(r"^o (?=[A-Z])")
+_FINISHED = (".", "!", "?", ":", ")", "%", "…")
 # PDF bullets and list markers flattened into text: "• o o •", ":)".
 _JUNK_TOKEN_RE = re.compile(r"^(?:[•●▪◦·▫■□►➢✓]+|:\)|[()\-–—:;]+)$")
 _MIN_MEANINGFUL_CHARS = 40
@@ -202,8 +205,14 @@ def focused_excerpt(cleaned: str, answer: re.Pattern[str], max_chars: int = _FOC
     else:
         ends = [m.end() for m in _SENTENCE_END_RE.finditer(cleaned, 0, match.start())]
         start = ends[-1] if ends else (0 if match.start() < _HEADING_REACH else match.start())
-    stop = next((heading for heading in headings if heading > match.start()), len(cleaned))
-    return trim_excerpt(cleaned[start:stop].strip(), max_chars)
+    stop = next((heading for heading in headings if heading > match.start()), None)
+    excerpt = _LOST_BULLET_RE.sub("", cleaned[start:stop].strip())
+    if stop is None and len(excerpt) <= max_chars and not excerpt.endswith(_FINISHED):
+        # The page ended in the middle of a sentence.
+        ends = [m.end() for m in _SENTENCE_END_RE.finditer(excerpt)]
+        if ends and ends[-1] >= len(excerpt) * 0.4:
+            excerpt = excerpt[: ends[-1]] + "…"
+    return trim_excerpt(excerpt, max_chars)
 
 
 def clean_evidence_excerpt(text: str, max_chars: int = _EXCERPT_CHARS) -> str | None:

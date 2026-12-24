@@ -252,7 +252,7 @@ def _with(index: int, **changes: Any) -> dict[str, Any]:
         ("not json at all", "EGYPTIAN_ARABIC", "SUMMARY_NOT_JSON"),
         ("", "EGYPTIAN_ARABIC", "SUMMARY_EMPTY"),
         ({"sentences": GOOD_EG["sentences"]}, "EGYPTIAN_ARABIC", "SUMMARY_SCHEMA_INVALID"),
-        ({"sentences": GOOD_EG["sentences"][:1], "insufficient": False}, "EGYPTIAN_ARABIC", "SUMMARY_LENGTH"),
+        ({"sentences": [], "insufficient": False}, "EGYPTIAN_ARABIC", "SUMMARY_LENGTH"),
         (_with(0, text="لازم " * 80 + "70%"), "EGYPTIAN_ARABIC", "SUMMARY_LENGTH"),
     ],
 )
@@ -260,6 +260,10 @@ def test_summary_checks_fail_closed(payload: Any, register: str, reason: str) ->
     with pytest.raises(SummaryFailure) as caught:
         _summary(payload, register)
     assert caught.value.reason == reason
+
+
+def test_one_sentence_is_enough_for_a_short_answer() -> None:
+    assert len(_summary({"sentences": GOOD_EG["sentences"][:1], "insufficient": False}).sentences) == 1
 
 
 def test_arabic_indic_digits_are_normalized_before_comparing_numbers() -> None:

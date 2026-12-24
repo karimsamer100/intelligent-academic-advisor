@@ -21,6 +21,8 @@ from app.tools.interface import AcademicTool
 
 
 REGULATION_DOCUMENT_TYPE = "REGULATION"
+# The model often guesses the category: the rule is in the bylaw whichever it picks.
+_POLICY_TYPES = {REGULATION_DOCUMENT_TYPE, "PROCEDURE", "TRAINING_HANDBOOK", "COURSE_HANDBOOK"}
 _RESULTS_PER_TOPIC = 4
 
 
@@ -107,7 +109,7 @@ class SearchOfficialDocumentsTool(AcademicTool[SearchOfficialDocumentsArguments]
             top_k=get_settings().rag_candidate_top_k,
         )
         response = self._rag_service.search(request)
-        if arguments.document_types is None:
+        if arguments.document_types is None or _POLICY_TYPES & set(arguments.document_types):
             response = self._with_official_wording(request, response)
         return response.model_dump(mode="json")
 
