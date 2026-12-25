@@ -3,9 +3,9 @@ expected_counts:
   courses: 207
   courses_2018: 99
   courses_2023: 108
-  prerequisite_rules: 140
+  prerequisite_rules: 129
   rule_coverage: 188
-  academic_rules: 76
+  academic_rules: 74
   program_requirements: 26
   elective_pools: 13
   uel_modules: 48

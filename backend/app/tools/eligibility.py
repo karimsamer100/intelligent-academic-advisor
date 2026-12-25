@@ -32,6 +32,7 @@ from app.tools.errors import (
 )
 from app.tools.interface import AcademicTool
 from app.tools.projections import project_eligibility
+from app.tools.registered_hours import with_registered_hours
 
 
 class CheckCourseEligibilityArguments(BaseModel):
@@ -127,7 +128,7 @@ class CheckCourseEligibilityTool(AcademicTool[CheckCourseEligibilityArguments]):
             r.registration_status == STUDENT_DECLARED for r in student.current_registrations
         )
         request = EligibilityRequest(
-            student=student,
+            student=with_registered_hours(student, available_courses),
             course=course,
             rule_set=rule_set,
             context=EligibilityContext(

@@ -69,6 +69,11 @@ describe('course that may be taken together with its prerequisite', () => {
     expect(blockedInPicker({ ...cse493, missing: ['CSE392', 'CSE141'] }, new Set(['CSE392']))).toBe(true);
     expect(blockedInPicker({ status: 'NOT_ELIGIBLE', missing: ['CSE141'] }, new Set(['CSE141']))).toBe(true);
   });
+  it('stays blocked while the student has too few passed hours', () => {
+    expect(blockedInPicker({ ...cse493, needs_hours: 101 }, new Set(['CSE392']))).toBe(true);
+    expect(blockedInPicker({ status: 'NOT_ELIGIBLE', missing: [], needs_hours: 101 }, new Set())).toBe(true);
+    expect(blockedInPicker({ status: 'CONDITIONAL', missing: [], needs_hours: 101 }, new Set())).toBe(false);
+  });
   it('never blocks courses that are open or need review', () => {
     expect(blockedInPicker({ status: 'ELIGIBLE', missing: [] }, new Set())).toBe(false);
     expect(blockedInPicker({ status: 'HUMAN_REVIEW_REQUIRED', missing: [] }, new Set())).toBe(false);

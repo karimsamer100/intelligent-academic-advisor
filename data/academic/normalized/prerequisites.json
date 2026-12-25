@@ -1737,58 +1737,6 @@
     "notes": null
   },
   {
-    "prerequisite_rule_id": "PRE-R18:CESS:MDP081",
-    "course_id": "R18:CESS:MDP081",
-    "regulation": 2018,
-    "program": "CESS",
-    "rule_type": "ENTRY_REQUIREMENT",
-    "expression": {
-      "type": "ENTRY_REQUIREMENT",
-      "code": "Eng"
-    },
-    "source_text": "Eng",
-    "source_id": "SRC-CESS_NEW_BYLAW_2018_PDF",
-    "source_file": "CESS New Bylaw 2018.pdf",
-    "source_page": 8,
-    "section_if_known": null,
-    "extraction_method": "CURATED_RELATION_EXTRACTION",
-    "verification_status": "SOURCE_VERIFIED",
-    "approval_status": "SOURCE_VERIFIED",
-    "approved_by": null,
-    "approved_at": null,
-    "conflict_ids": [],
-    "critical_for_planner": true,
-    "development_candidate": true,
-    "planner_usable": false,
-    "notes": null
-  },
-  {
-    "prerequisite_rule_id": "PRE-R18:CESS:PHM012",
-    "course_id": "R18:CESS:PHM012",
-    "regulation": 2018,
-    "program": "CESS",
-    "rule_type": "ENTRY_REQUIREMENT",
-    "expression": {
-      "type": "ENTRY_REQUIREMENT",
-      "code": "Eng/Math"
-    },
-    "source_text": "Eng/Math",
-    "source_id": "SRC-CESS_NEW_BYLAW_2018_PDF",
-    "source_file": "CESS New Bylaw 2018.pdf",
-    "source_page": 8,
-    "section_if_known": null,
-    "extraction_method": "CURATED_RELATION_EXTRACTION",
-    "verification_status": "SOURCE_VERIFIED",
-    "approval_status": "SOURCE_VERIFIED",
-    "approved_by": null,
-    "approved_at": null,
-    "conflict_ids": [],
-    "critical_for_planner": true,
-    "development_candidate": true,
-    "planner_usable": false,
-    "notes": null
-  },
-  {
     "prerequisite_rule_id": "PRE-R18:CESS:PHM013",
     "course_id": "R18:CESS:PHM013",
     "regulation": 2018,
@@ -1816,84 +1764,6 @@
     "notes": null
   },
   {
-    "prerequisite_rule_id": "PRE-R18:CESS:PHM021",
-    "course_id": "R18:CESS:PHM021",
-    "regulation": 2018,
-    "program": "CESS",
-    "rule_type": "ENTRY_REQUIREMENT",
-    "expression": {
-      "type": "ENTRY_REQUIREMENT",
-      "code": "Eng/Math"
-    },
-    "source_text": "Eng/Math",
-    "source_id": "SRC-CESS_NEW_BYLAW_2018_PDF",
-    "source_file": "CESS New Bylaw 2018.pdf",
-    "source_page": 8,
-    "section_if_known": null,
-    "extraction_method": "CURATED_RELATION_EXTRACTION",
-    "verification_status": "SOURCE_VERIFIED",
-    "approval_status": "SOURCE_VERIFIED",
-    "approved_by": null,
-    "approved_at": null,
-    "conflict_ids": [],
-    "critical_for_planner": true,
-    "development_candidate": true,
-    "planner_usable": false,
-    "notes": null
-  },
-  {
-    "prerequisite_rule_id": "PRE-R18:CESS:PHM022",
-    "course_id": "R18:CESS:PHM022",
-    "regulation": 2018,
-    "program": "CESS",
-    "rule_type": "ENTRY_REQUIREMENT",
-    "expression": {
-      "type": "ENTRY_REQUIREMENT",
-      "code": "Eng/Math"
-    },
-    "source_text": "Eng/Math",
-    "source_id": "SRC-CESS_NEW_BYLAW_2018_PDF",
-    "source_file": "CESS New Bylaw 2018.pdf",
-    "source_page": 8,
-    "section_if_known": null,
-    "extraction_method": "CURATED_RELATION_EXTRACTION",
-    "verification_status": "SOURCE_VERIFIED",
-    "approval_status": "SOURCE_VERIFIED",
-    "approved_by": null,
-    "approved_at": null,
-    "conflict_ids": [],
-    "critical_for_planner": true,
-    "development_candidate": true,
-    "planner_usable": false,
-    "notes": null
-  },
-  {
-    "prerequisite_rule_id": "PRE-R18:CESS:PHM031",
-    "course_id": "R18:CESS:PHM031",
-    "regulation": 2018,
-    "program": "CESS",
-    "rule_type": "ENTRY_REQUIREMENT",
-    "expression": {
-      "type": "ENTRY_REQUIREMENT",
-      "code": "Eng/Math"
-    },
-    "source_text": "Eng/Math",
-    "source_id": "SRC-CESS_NEW_BYLAW_2018_PDF",
-    "source_file": "CESS New Bylaw 2018.pdf",
-    "source_page": 8,
-    "section_if_known": null,
-    "extraction_method": "CURATED_RELATION_EXTRACTION",
-    "verification_status": "SOURCE_VERIFIED",
-    "approval_status": "SOURCE_VERIFIED",
-    "approved_by": null,
-    "approved_at": null,
-    "conflict_ids": [],
-    "critical_for_planner": true,
-    "development_candidate": true,
-    "planner_usable": false,
-    "notes": null
-  },
-  {
     "prerequisite_rule_id": "PRE-R18:CESS:PHM032",
     "course_id": "R18:CESS:PHM032",
     "regulation": 2018,
@@ -1905,32 +1775,6 @@
       "course_code": "PHM031"
     },
     "source_text": "PHM031",
-    "source_id": "SRC-CESS_NEW_BYLAW_2018_PDF",
-    "source_file": "CESS New Bylaw 2018.pdf",
-    "source_page": 8,
-    "section_if_known": null,
-    "extraction_method": "CURATED_RELATION_EXTRACTION",
-    "verification_status": "SOURCE_VERIFIED",
-    "approval_status": "SOURCE_VERIFIED",
-    "approved_by": null,
-    "approved_at": null,
-    "conflict_ids": [],
-    "critical_for_planner": true,
-    "development_candidate": true,
-    "planner_usable": false,
-    "notes": null
-  },
-  {
-    "prerequisite_rule_id": "PRE-R18:CESS:PHM041",
-    "course_id": "R18:CESS:PHM041",
-    "regulation": 2018,
-    "program": "CESS",
-    "rule_type": "ENTRY_REQUIREMENT",
-    "expression": {
-      "type": "ENTRY_REQUIREMENT",
-      "code": "Eng"
-    },
-    "source_text": "Eng",
     "source_id": "SRC-CESS_NEW_BYLAW_2018_PDF",
     "source_file": "CESS New Bylaw 2018.pdf",
     "source_page": 8,
@@ -3740,47 +3584,6 @@
     "notes": "Also listed in Bylaw 2023.pdf p.162."
   },
   {
-    "prerequisite_rule_id": "PRE-R23:CAIE:PHM111",
-    "course_id": "R23:CAIE:PHM111",
-    "regulation": 2023,
-    "program": "CAIE",
-    "rule_type": "CONDITIONAL_PREREQUISITE",
-    "expression": {
-      "type": "AND",
-      "conditions": [
-        {
-          "type": "CONDITIONAL_COURSE_PASSED",
-          "course_id": null,
-          "course_code": "ASU041",
-          "external_reference": true,
-          "condition_note": "Only if applicable according to regulations announced by the Faculty Council based on Article (15), per source footnote."
-        },
-        {
-          "type": "CONDITIONAL_COURSE_PASSED",
-          "course_id": null,
-          "course_code": "PHM011",
-          "external_reference": true,
-          "condition_note": "Only if applicable according to regulations announced by the Faculty Council based on Article (15), per source footnote."
-        }
-      ]
-    },
-    "source_text": "ASU041* AND PHM011*",
-    "source_id": "SRC-FINAL_CAIE_STUDY_PLAN_2025_PDF",
-    "source_file": "Final CAIE study plan.pdf",
-    "source_page": 1,
-    "section_if_known": null,
-    "extraction_method": "CURATED_RELATION_EXTRACTION",
-    "verification_status": "SOURCE_VERIFIED",
-    "approval_status": "SOURCE_VERIFIED",
-    "approved_by": null,
-    "approved_at": null,
-    "conflict_ids": [],
-    "critical_for_planner": true,
-    "development_candidate": true,
-    "planner_usable": false,
-    "notes": "Also listed in Bylaw 2023.pdf p.161."
-  },
-  {
     "prerequisite_rule_id": "PRE-R23:CAIE:PHM112",
     "course_id": "R23:CAIE:PHM112",
     "regulation": 2023,
@@ -3835,88 +3638,6 @@
     "notes": "Also listed in Bylaw 2023.pdf p.161."
   },
   {
-    "prerequisite_rule_id": "PRE-R23:CAIE:PHM121",
-    "course_id": "R23:CAIE:PHM121",
-    "regulation": 2023,
-    "program": "CAIE",
-    "rule_type": "CONDITIONAL_PREREQUISITE",
-    "expression": {
-      "type": "AND",
-      "conditions": [
-        {
-          "type": "CONDITIONAL_COURSE_PASSED",
-          "course_id": null,
-          "course_code": "ASU041",
-          "external_reference": true,
-          "condition_note": "Only if applicable according to regulations announced by the Faculty Council based on Article (15), per source footnote."
-        },
-        {
-          "type": "CONDITIONAL_COURSE_PASSED",
-          "course_id": null,
-          "course_code": "PHM011",
-          "external_reference": true,
-          "condition_note": "Only if applicable according to regulations announced by the Faculty Council based on Article (15), per source footnote."
-        }
-      ]
-    },
-    "source_text": "ASU041* AND PHM011*",
-    "source_id": "SRC-FINAL_CAIE_STUDY_PLAN_2025_PDF",
-    "source_file": "Final CAIE study plan.pdf",
-    "source_page": 1,
-    "section_if_known": null,
-    "extraction_method": "CURATED_RELATION_EXTRACTION",
-    "verification_status": "SOURCE_VERIFIED",
-    "approval_status": "SOURCE_VERIFIED",
-    "approved_by": null,
-    "approved_at": null,
-    "conflict_ids": [],
-    "critical_for_planner": true,
-    "development_candidate": true,
-    "planner_usable": false,
-    "notes": "Also listed in Bylaw 2023.pdf p.161."
-  },
-  {
-    "prerequisite_rule_id": "PRE-R23:CAIE:PHM122",
-    "course_id": "R23:CAIE:PHM122",
-    "regulation": 2023,
-    "program": "CAIE",
-    "rule_type": "CONDITIONAL_PREREQUISITE",
-    "expression": {
-      "type": "AND",
-      "conditions": [
-        {
-          "type": "CONDITIONAL_COURSE_PASSED",
-          "course_id": null,
-          "course_code": "ASU041",
-          "external_reference": true,
-          "condition_note": "Only if applicable according to regulations announced by the Faculty Council based on Article (15), per source footnote."
-        },
-        {
-          "type": "CONDITIONAL_COURSE_PASSED",
-          "course_id": null,
-          "course_code": "PHM011",
-          "external_reference": true,
-          "condition_note": "Only if applicable according to regulations announced by the Faculty Council based on Article (15), per source footnote."
-        }
-      ]
-    },
-    "source_text": "ASU041* AND PHM011*",
-    "source_id": "SRC-FINAL_CAIE_STUDY_PLAN_2025_PDF",
-    "source_file": "Final CAIE study plan.pdf",
-    "source_page": 1,
-    "section_if_known": null,
-    "extraction_method": "CURATED_RELATION_EXTRACTION",
-    "verification_status": "SOURCE_VERIFIED",
-    "approval_status": "SOURCE_VERIFIED",
-    "approved_by": null,
-    "approved_at": null,
-    "conflict_ids": [],
-    "critical_for_planner": true,
-    "development_candidate": true,
-    "planner_usable": false,
-    "notes": "Also listed in Bylaw 2023.pdf p.161."
-  },
-  {
     "prerequisite_rule_id": "PRE-R23:CAIE:PHM123",
     "course_id": "R23:CAIE:PHM123",
     "regulation": 2023,
@@ -3944,47 +3665,6 @@
     "notes": "Also listed in Bylaw 2023.pdf p.161."
   },
   {
-    "prerequisite_rule_id": "PRE-R23:CAIE:PHM131",
-    "course_id": "R23:CAIE:PHM131",
-    "regulation": 2023,
-    "program": "CAIE",
-    "rule_type": "CONDITIONAL_PREREQUISITE",
-    "expression": {
-      "type": "AND",
-      "conditions": [
-        {
-          "type": "CONDITIONAL_COURSE_PASSED",
-          "course_id": null,
-          "course_code": "ASU041",
-          "external_reference": true,
-          "condition_note": "Only if applicable according to regulations announced by the Faculty Council based on Article (15), per source footnote."
-        },
-        {
-          "type": "CONDITIONAL_COURSE_PASSED",
-          "course_id": null,
-          "course_code": "PHM011",
-          "external_reference": true,
-          "condition_note": "Only if applicable according to regulations announced by the Faculty Council based on Article (15), per source footnote."
-        }
-      ]
-    },
-    "source_text": "ASU041* AND PHM011*",
-    "source_id": "SRC-FINAL_CAIE_STUDY_PLAN_2025_PDF",
-    "source_file": "Final CAIE study plan.pdf",
-    "source_page": 1,
-    "section_if_known": null,
-    "extraction_method": "CURATED_RELATION_EXTRACTION",
-    "verification_status": "SOURCE_VERIFIED",
-    "approval_status": "SOURCE_VERIFIED",
-    "approved_by": null,
-    "approved_at": null,
-    "conflict_ids": [],
-    "critical_for_planner": true,
-    "development_candidate": true,
-    "planner_usable": false,
-    "notes": "Also listed in Bylaw 2023.pdf p.161."
-  },
-  {
     "prerequisite_rule_id": "PRE-R23:CAIE:PHM132",
     "course_id": "R23:CAIE:PHM132",
     "regulation": 2023,
@@ -3996,35 +3676,6 @@
       "course_code": "PHM131"
     },
     "source_text": "PHM131",
-    "source_id": "SRC-FINAL_CAIE_STUDY_PLAN_2025_PDF",
-    "source_file": "Final CAIE study plan.pdf",
-    "source_page": 1,
-    "section_if_known": null,
-    "extraction_method": "CURATED_RELATION_EXTRACTION",
-    "verification_status": "SOURCE_VERIFIED",
-    "approval_status": "SOURCE_VERIFIED",
-    "approved_by": null,
-    "approved_at": null,
-    "conflict_ids": [],
-    "critical_for_planner": true,
-    "development_candidate": true,
-    "planner_usable": false,
-    "notes": "Also listed in Bylaw 2023.pdf p.161."
-  },
-  {
-    "prerequisite_rule_id": "PRE-R23:CAIE:PHM141",
-    "course_id": "R23:CAIE:PHM141",
-    "regulation": 2023,
-    "program": "CAIE",
-    "rule_type": "CONDITIONAL_PREREQUISITE",
-    "expression": {
-      "type": "CONDITIONAL_COURSE_PASSED",
-      "course_id": null,
-      "course_code": "ASU041",
-      "external_reference": true,
-      "condition_note": "Only if applicable according to regulations announced by the Faculty Council based on Article (15), per source footnote."
-    },
-    "source_text": "ASU041*",
     "source_id": "SRC-FINAL_CAIE_STUDY_PLAN_2025_PDF",
     "source_file": "Final CAIE study plan.pdf",
     "source_page": 1,

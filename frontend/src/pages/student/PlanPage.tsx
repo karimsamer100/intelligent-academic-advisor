@@ -12,7 +12,7 @@ import { useI18n } from '../../i18n/I18nProvider';
 import type { MessageKey } from '../../i18n/en';
 import { matchesCourse } from '../../lib/courseSearch';
 import { regulationYear } from '../../lib/format';
-import { blockedInPicker } from '../../lib/planCourse';
+import { blockedInPicker, needsText } from '../../lib/planCourse';
 import { hoursLine, knownHours, loadLines } from '../../lib/planHours';
 
 const OK = { fg: '#18663F', bg: '#E7F2EC', line: '#B5D6C3', icon: '#1E7A4C' };
@@ -35,12 +35,9 @@ function groupOf(status: string): Group {
 const TONE_OF: Record<Group, typeof OK> = { ok: OK, cond: WAIT, review: WAIT, no: NO };
 
 /** One line saying why a course is not simply open. */
-function whyText(t: Tr, c: PlanCourse): string {
-  if (c.if_passed?.length) return t('pb.ifPassed', { codes: c.if_passed.join(', ') });
-  if (c.missing.length) {
-    const together = c.missing.every((code) => c.with_same_term?.includes(code));
-    return t(together ? 'pb.needsOrWith' : 'pb.needs', { codes: c.missing.join(', ') });
-  }
+function whyText(t: Tr, fmtNumber: (v: number) => string, c: PlanCourse): string {
+  const needs = needsText({ t, fmtNumber }, c);
+  if (needs) return needs;
   if (groupOf(c.status) === 'review') return t(c.reasons?.includes('UNSUPPORTED_RULE') ? 'pb.why.unsupported' : 'pb.why.data');
   return '';
 }
@@ -312,7 +309,7 @@ export function PlanPage() {
                         <StatusChip status={(flag ?? c).status} t={t} />
                         {c.credit_hours != null && <span>{t('pl.hours', { n: fmtNumber(c.credit_hours) })}</span>}
                       </span>
-                      {whyText(t, flag ?? c) && <span className="k-small k-muted">{whyText(t, flag ?? c)}</span>}
+                      {whyText(t, fmtNumber, flag ?? c) && <span className="k-small k-muted">{whyText(t, fmtNumber, flag ?? c)}</span>}
                       {!!c.opens?.length && <span className="k-small k-muted">{opensText(t, fmtNumber, c.opens)}</span>}
                     </div>
                   ) : (
@@ -364,7 +361,8 @@ function CheckResult({ result, t, fmtNumber }: { result: PlanCheckResult; t: Tr;
   const coursesOver = overLoad && maxCourses != null ? Math.max(0, count - maxCourses) : 0;
   const changes = [
     ...(hoursOver && coursesOver ? [t('pb.changeLoad', { c: fmtNumber(coursesOver), n: fmtNumber(hoursOver) })] : hoursOver ? [t('pb.changeHours', { n: fmtNumber(hoursOver) })] : []),
-    ...result.courses.filter((c) => groupOf(c.status) === 'no' && c.missing.length).map((c) => t(c.missing.every((code) => c.with_same_term?.includes(code)) ? 'pb.changeAdd' : 'pb.changePass', { codes: c.missing.join(', '), code: c.code })),
+    ...result.courses.filter((c) => groupOf(c.status) === 'no' && c.needs_hours != null).map((c) => t('pb.changeWait', { code: c.code, n: fmtNumber(c.needs_hours!) })),
+    ...result.courses.filter((c) => groupOf(c.status) === 'no' && c.needs_hours == null && c.missing.length).map((c) => t(c.missing.every((code) => c.with_same_term?.includes(code)) ? 'pb.changeAdd' : 'pb.changePass', { codes: c.missing.join(', '), code: c.code })),
   ];
   return (
     <div className="pb-res" role="status" style={{ color: tone.fg, background: tone.bg, borderColor: tone.line }}>
@@ -376,7 +374,7 @@ function CheckResult({ result, t, fmtNumber }: { result: PlanCheckResult; t: Tr;
           {problems.map((c) => (
             <li key={c.code}>
               <span dir="ltr" style={{ fontWeight: 600 }}>{c.code}</span> · {t(`pb.st.${groupOf(c.status)}` as 'pb.st.ok')}
-              {whyText(t, c) && <> · {whyText(t, c)}</>}
+              {whyText(t, fmtNumber, c) && <> · {whyText(t, fmtNumber, c)}</>}
             </li>
           ))}
         </ul>
@@ -452,7 +450,7 @@ function CoursePicker({
                         {!any && !!c.opens?.length && <small>{opensText(t, fmtNumber, c.opens)}</small>}
                       </span>
                       <span className="pb-opt-side">
-                        {inPlan ? t('pb.inPlan') : (g === 'no' || g === 'cond') && whyText(t, c) ? whyText(t, c) : c.credit_hours != null ? t('pl.hours', { n: fmtNumber(c.credit_hours) }) : ''}
+                        {inPlan ? t('pb.inPlan') : (g === 'no' || g === 'cond') && whyText(t, fmtNumber, c) ? whyText(t, fmtNumber, c) : c.credit_hours != null ? t('pl.hours', { n: fmtNumber(c.credit_hours) }) : ''}
                       </span>
                     </button>
                   );

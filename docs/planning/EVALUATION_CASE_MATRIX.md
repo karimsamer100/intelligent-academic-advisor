@@ -100,18 +100,18 @@ B10-004 (CSE241) now evaluates definitively: conflict CF-2023-002 was resolved i
 
 ## 5. B11 golden coverage (41 cases)
 
-Executed 17, blocked 24, fully verified 0, expectation conflicts 5, owner review 6. **B11 academic validation is not complete: no golden case is fully verified.**
+Executed 19, blocked 22, fully verified 0, expectation conflicts 3, owner review 4. **B11 academic validation is not complete: no golden case is fully verified.**
 
 | Golden case | Execution | Assessment | Owner review | Linked B10 | Reason (abridged) |
 |---|---|---|---|---|---|
-| GT18-001 | EXECUTED | EXPECTATION_CONFLICT | yes | B10-012, B10-017 | The real R18 rule set is INCOMPLETE because the adapter preserves a global prerequisite coverage gap. Plann... |
-| GT18-002 | EXECUTED | EXPECTATION_CONFLICT | yes | - | The real R18 rule set is INCOMPLETE. A satisfied visible prerequisite cannot clear the unresolved coverage,... |
+| GT18-001 | EXECUTED | ACADEMIC_RESULT_MATCH | no | B10-012, B10-017 | PHM013 requires PHM012; not passed, the real engine returns a definitive INELIGIBLE. The placement prerequi... |
+| GT18-002 | EXECUTED | ACADEMIC_RESULT_MATCH | no | - | PHM013 requires PHM012; passed, the real engine returns a definitive ELIGIBLE. The placement prerequisites ... |
 | GT18-003 | EXECUTED | ACADEMIC_RESULT_MATCH | no | B10-009 | CSE112 requires CSE111 AND CSE131; with only CSE111 passed, the real engine returns a definitive INELIGIBLE... |
 | GT18-004 | EXECUTED | ACADEMIC_RESULT_MATCH | no | - | CSE112 requires CSE111 AND CSE131; both passed, the real engine returns a definitive ELIGIBLE (R18 coverage... |
 | GT18-005 | EXECUTED | ACADEMIC_RESULT_MATCH | no | - | CSE232 requires CSE334; not passed, the real engine returns a definitive INELIGIBLE (R18 coverage is comple... |
 | GT18-006 | EXECUTED | ACADEMIC_RESULT_MATCH | no | - | CSE332 requires CSE331; passed, the real engine returns a definitive ELIGIBLE (R18 coverage is complete for... |
-| GT18-007 | BLOCKED | BLOCKED_UNSUPPORTED | no | - | The fixture supplies an earned-credit threshold for a graduation-project stage, but no current typed Planni... |
-| GT18-008 | BLOCKED | BLOCKED_UNSUPPORTED | no | - | The fixture supplies an earned-credit threshold for a graduation-project stage, but no current typed Planni... |
+| GT18-007 | EXECUTED | ACADEMIC_RESULT_MATCH | no | - | Rule R18-011 needs 130 earned credit hours before CSE491; with 129 the real engine returns a definitive INE... |
+| GT18-008 | EXECUTED | ACADEMIC_RESULT_MATCH | no | - | Rule R18-011 needs 130 earned credit hours before CSE491; with 130 the real engine returns a definitive ELI... |
 | GT18-009 | EXECUTED | ACADEMIC_RESULT_MATCH | no | B10-018 | CSE492 requires CSE491; not passed, the real engine returns a definitive INELIGIBLE (R18 coverage is comple... |
 | GT18-010 | EXECUTED | EXPECTATION_CONFLICT | yes | B10-011 | The audit executes the typed total-credit, GPA, and field-training components, but the full fixture also re... |
 | GT18-011 | EXECUTED | EXPECTATION_CONFLICT | yes | B10-010 | The audit executes the typed total-credit, GPA, and field-training components, but unsupported/metadata-onl... |
@@ -127,14 +127,14 @@ Executed 17, blocked 24, fully verified 0, expectation conflicts 5, owner review
 | GT23-006 | BLOCKED | BLOCKED_INPUT_SHAPE | no | - | The fixture supplies only requested credit hours and course count. It does not supply course identities or ... |
 | GT23-007 | BLOCKED | BLOCKED_INPUT_SHAPE | no | - | The fixture supplies only requested credit hours and course count. It does not supply course identities or ... |
 | GT23-008 | EXECUTED | EXPECTATION_CONFLICT | yes | B10-008, B10-019, B10-028, B10-030, B10-037 | Typed total-credit and GPA components execute, but unsupported/blocked requirements remain indeterminate an... |
-| GT23-009 | BLOCKED | BLOCKED_UNSUPPORTED | no | B10-020 | The fixture supplies completed-program percentage, but no current typed Planning operation evaluates the gr... |
-| GT23-010 | BLOCKED | BLOCKED_UNSUPPORTED | no | - | The fixture supplies completed-program percentage, but no current typed Planning operation evaluates the gr... |
+| GT23-009 | BLOCKED | BLOCKED_UNSUPPORTED | no | B10-020 | The 70% gate (R23-014) is applied by EligibilityService.check as earned hours, 101 of 144 (tests/test_cours... |
+| GT23-010 | BLOCKED | BLOCKED_UNSUPPORTED | no | - | The 70% gate (R23-014) is applied by EligibilityService.check as earned hours, 101 of 144 (tests/test_cours... |
 | GT23-011 | EXECUTED | PARTIAL_COMPONENT | no | - | The typed field-training component is executable and returns UNSATISFIED for 7 of 8 weeks. The overall grad... |
 | GT23-012 | BLOCKED | BLOCKED_UNSUPPORTED | no | B10-039 | The fixture supplies a semester week, but the current PlanningEngine exposes no withdrawal operation. The t... |
 | GT23-013 | BLOCKED | BLOCKED_UNSUPPORTED | no | - | The fixture supplies a semester week, but the current PlanningEngine exposes no withdrawal operation. The t... |
 | GT23-014 | BLOCKED | BLOCKED_UNSUPPORTED | no | - | The fixture supplies GPA and term type, but the current PlanningEngine exposes no academic-warning/standing... |
 | GT23-015 | BLOCKED | BLOCKED_UNSUPPORTED | no | B10-040 | The source conflict is resolved (21 CH, Final CAIE study plan, CF-2023-018), but DegreeAuditService.audit h... |
-| GT23-016 | EXECUTED | ACADEMIC_RESULT_MATCH | no | B10-021, B10-036 | CSE493 maps to CSE392 passed OR CSE392 concurrent (Final CAIE study plan, Sep 2025; CF-2023-014 resolved). ... |
+| GT23-016 | EXECUTED | ACADEMIC_RESULT_MATCH | no | B10-021, B10-036 | CSE493 maps to CSE392 passed OR CSE392 concurrent (Final CAIE study plan, Sep 2025; CF-2023-014 resolved) a... |
 | GT23-017 | BLOCKED | BLOCKED_UNSUPPORTED | no | B10-014, B10-037 | The fixture supplies prior and retake grades, but the current PlanningEngine exposes no repeat-grade policy... |
 | GT23-018 | BLOCKED | BLOCKED_UNSUPPORTED | no | - | The fixture supplies improvement-repeat count and exception state, but no current typed Planning operation ... |
 | GT23-019 | BLOCKED | BLOCKED_UNSUPPORTED | no | - | The fixture supplies tutorial/lab attendance, but attendance is not represented in the current StudentState... |
@@ -149,8 +149,8 @@ Executed 17, blocked 24, fully verified 0, expectation conflicts 5, owner review
 | Execution | Assessment | Cases |
 |---|---|---:|
 | BLOCKED | BLOCKED_INPUT_SHAPE | 6 |
-| BLOCKED | BLOCKED_UNSUPPORTED | 18 |
-| EXECUTED | ACADEMIC_RESULT_MATCH | 7 |
+| BLOCKED | BLOCKED_UNSUPPORTED | 16 |
+| EXECUTED | ACADEMIC_RESULT_MATCH | 11 |
 | EXECUTED | ACADEMIC_RESULT_MATCH_METADATA_CONFLICT | 3 |
-| EXECUTED | EXPECTATION_CONFLICT | 5 |
+| EXECUTED | EXPECTATION_CONFLICT | 3 |
 | EXECUTED | PARTIAL_COMPONENT | 2 |

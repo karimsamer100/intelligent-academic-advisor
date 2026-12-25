@@ -21,6 +21,10 @@ class PlanCourse(BaseModel):
     with_same_term: list[str] = []
     # CONDITIONAL only: courses being taken now that must be passed first.
     if_passed: list[str] = []
+    # Passed hours the course needs, and those on the record, while they are not
+    # enough. With CONDITIONAL, passing this term's courses reaches them.
+    needs_hours: int | float | None = None
+    has_hours: int | float | None = None
     # Why, as codes (e.g. PREREQUISITE_NOT_MET, MISSING_REQUIRED_DATA).
     reasons: list[str] = []
     # Later courses that need this one passed first (options only).

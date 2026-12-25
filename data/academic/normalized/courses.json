@@ -16,7 +16,7 @@
     "semester": 1,
     "course_type": "Core/Required",
     "concentration_or_track": null,
-    "prerequisites_text": "Eng/Math",
+    "prerequisites_text": null,
     "co_requisites_text": null,
     "source_id": "SRC-CESS_NEW_BYLAW_2018_PDF",
     "source_file": "CESS New Bylaw 2018.pdf",
@@ -31,7 +31,7 @@
     "conflict_ids": [],
     "development_candidate": true,
     "planner_usable": false,
-    "notes": "Verified from official bylaw study plan"
+    "notes": "Verified from official bylaw study plan. Entry condition printed in the source removed by the project owner (2026-12-25): students pass it on admission."
   },
   {
     "course_id": "R18:CESS:PHM021",
@@ -50,7 +50,7 @@
     "semester": 1,
     "course_type": "Core/Required",
     "concentration_or_track": null,
-    "prerequisites_text": "Eng/Math",
+    "prerequisites_text": null,
     "co_requisites_text": null,
     "source_id": "SRC-CESS_NEW_BYLAW_2018_PDF",
     "source_file": "CESS New Bylaw 2018.pdf",
@@ -65,7 +65,7 @@
     "conflict_ids": [],
     "development_candidate": true,
     "planner_usable": false,
-    "notes": "Verified from official bylaw study plan"
+    "notes": "Verified from official bylaw study plan. Entry condition printed in the source removed by the project owner (2026-12-25): students pass it on admission."
   },
   {
     "course_id": "R18:CESS:PHM031",
@@ -84,7 +84,7 @@
     "semester": 1,
     "course_type": "Core/Required",
     "concentration_or_track": null,
-    "prerequisites_text": "Eng/Math",
+    "prerequisites_text": null,
     "co_requisites_text": null,
     "source_id": "SRC-CESS_NEW_BYLAW_2018_PDF",
     "source_file": "CESS New Bylaw 2018.pdf",
@@ -99,7 +99,7 @@
     "conflict_ids": [],
     "development_candidate": true,
     "planner_usable": false,
-    "notes": "Verified from official bylaw study plan"
+    "notes": "Verified from official bylaw study plan. Entry condition printed in the source removed by the project owner (2026-12-25): students pass it on admission."
   },
   {
     "course_id": "R18:CESS:MDP011",
@@ -152,7 +152,7 @@
     "semester": 1,
     "course_type": "Core/Required",
     "concentration_or_track": null,
-    "prerequisites_text": "Eng",
+    "prerequisites_text": null,
     "co_requisites_text": null,
     "source_id": "SRC-CESS_NEW_BYLAW_2018_PDF",
     "source_file": "CESS New Bylaw 2018.pdf",
@@ -167,7 +167,7 @@
     "conflict_ids": [],
     "development_candidate": true,
     "planner_usable": false,
-    "notes": "Verified from official bylaw study plan"
+    "notes": "Verified from official bylaw study plan. Entry condition printed in the source removed by the project owner (2026-12-25): students pass it on admission."
   },
   {
     "course_id": "R18:CESS:CSE031",
@@ -254,7 +254,7 @@
     "semester": 2,
     "course_type": "Core/Required",
     "concentration_or_track": null,
-    "prerequisites_text": "Eng/Math",
+    "prerequisites_text": null,
     "co_requisites_text": null,
     "source_id": "SRC-CESS_NEW_BYLAW_2018_PDF",
     "source_file": "CESS New Bylaw 2018.pdf",
@@ -269,7 +269,7 @@
     "conflict_ids": [],
     "development_candidate": true,
     "planner_usable": false,
-    "notes": "Verified from official bylaw study plan"
+    "notes": "Verified from official bylaw study plan. Entry condition printed in the source removed by the project owner (2026-12-25): students pass it on admission."
   },
   {
     "course_id": "R18:CESS:PHM032",
@@ -356,7 +356,7 @@
     "semester": 2,
     "course_type": "Core/Required",
     "concentration_or_track": null,
-    "prerequisites_text": "Eng",
+    "prerequisites_text": null,
     "co_requisites_text": null,
     "source_id": "SRC-CESS_NEW_BYLAW_2018_PDF",
     "source_file": "CESS New Bylaw 2018.pdf",
@@ -371,7 +371,7 @@
     "conflict_ids": [],
     "development_candidate": true,
     "planner_usable": false,
-    "notes": "Verified from official bylaw study plan"
+    "notes": "Verified from official bylaw study plan. Entry condition printed in the source removed by the project owner (2026-12-25): students pass it on admission."
   },
   {
     "course_id": "R18:CESS:ENG011",
@@ -3382,7 +3382,7 @@
     "semester": 1,
     "course_type": "Core/Required",
     "concentration_or_track": null,
-    "prerequisites_text": "ASU041* AND PHM011*",
+    "prerequisites_text": null,
     "co_requisites_text": null,
     "source_id": "SRC-FINAL_CAIE_STUDY_PLAN_2025_PDF",
     "source_file": "Final CAIE study plan.pdf",
@@ -3397,7 +3397,7 @@
     "conflict_ids": [],
     "development_candidate": true,
     "planner_usable": false,
-    "notes": "Layout from Final CAIE study plan (Sep 2025, supersedes Bylaw 2023 study-plan table and 23P course tree); previous source Bylaw 2023.pdf p.161."
+    "notes": "Layout from Final CAIE study plan (Sep 2025, supersedes Bylaw 2023 study-plan table and 23P course tree); previous source Bylaw 2023.pdf p.161. Entry condition printed in the source removed by the project owner (2026-12-25): students pass it on admission."
   },
   {
     "course_id": "R23:CAIE:PHM122",
@@ -3416,7 +3416,7 @@
     "semester": 1,
     "course_type": "Core/Required",
     "concentration_or_track": null,
-    "prerequisites_text": "ASU041* AND PHM011*",
+    "prerequisites_text": null,
     "co_requisites_text": null,
     "source_id": "SRC-FINAL_CAIE_STUDY_PLAN_2025_PDF",
     "source_file": "Final CAIE study plan.pdf",
@@ -3431,7 +3431,7 @@
     "conflict_ids": [],
     "development_candidate": true,
     "planner_usable": false,
-    "notes": "Layout from Final CAIE study plan (Sep 2025, supersedes Bylaw 2023 study-plan table and 23P course tree); previous source Bylaw 2023.pdf p.161. Changed: total_contact_hours 5->4."
+    "notes": "Layout from Final CAIE study plan (Sep 2025, supersedes Bylaw 2023 study-plan table and 23P course tree); previous source Bylaw 2023.pdf p.161. Changed: total_contact_hours 5->4. Entry condition printed in the source removed by the project owner (2026-12-25): students pass it on admission."
   },
   {
     "course_id": "R23:CAIE:PHM131",
@@ -3450,7 +3450,7 @@
     "semester": 1,
     "course_type": "Core/Required",
     "concentration_or_track": null,
-    "prerequisites_text": "ASU041* AND PHM011*",
+    "prerequisites_text": null,
     "co_requisites_text": null,
     "source_id": "SRC-FINAL_CAIE_STUDY_PLAN_2025_PDF",
     "source_file": "Final CAIE study plan.pdf",
@@ -3465,7 +3465,7 @@
     "conflict_ids": [],
     "development_candidate": true,
     "planner_usable": false,
-    "notes": "Layout from Final CAIE study plan (Sep 2025, supersedes Bylaw 2023 study-plan table and 23P course tree); previous source Bylaw 2023.pdf p.161."
+    "notes": "Layout from Final CAIE study plan (Sep 2025, supersedes Bylaw 2023 study-plan table and 23P course tree); previous source Bylaw 2023.pdf p.161. Entry condition printed in the source removed by the project owner (2026-12-25): students pass it on admission."
   },
   {
     "course_id": "R23:CAIE:PHM114",
@@ -3688,7 +3688,7 @@
     "semester": 2,
     "course_type": "Core/Required",
     "concentration_or_track": null,
-    "prerequisites_text": "ASU041* AND PHM011*",
+    "prerequisites_text": null,
     "co_requisites_text": null,
     "source_id": "SRC-FINAL_CAIE_STUDY_PLAN_2025_PDF",
     "source_file": "Final CAIE study plan.pdf",
@@ -3703,7 +3703,7 @@
     "conflict_ids": [],
     "development_candidate": true,
     "planner_usable": false,
-    "notes": "Layout from Final CAIE study plan (Sep 2025, supersedes Bylaw 2023 study-plan table and 23P course tree); previous source Bylaw 2023.pdf p.161. Changed: total_contact_hours 5->4."
+    "notes": "Layout from Final CAIE study plan (Sep 2025, supersedes Bylaw 2023 study-plan table and 23P course tree); previous source Bylaw 2023.pdf p.161. Changed: total_contact_hours 5->4. Entry condition printed in the source removed by the project owner (2026-12-25): students pass it on admission."
   },
   {
     "course_id": "R23:CAIE:PHM123",
@@ -3793,7 +3793,7 @@
     "semester": 2,
     "course_type": "Core/Required",
     "concentration_or_track": null,
-    "prerequisites_text": "ASU041*",
+    "prerequisites_text": null,
     "co_requisites_text": null,
     "source_id": "SRC-FINAL_CAIE_STUDY_PLAN_2025_PDF",
     "source_file": "Final CAIE study plan.pdf",
@@ -3808,7 +3808,7 @@
     "conflict_ids": [],
     "development_candidate": true,
     "planner_usable": false,
-    "notes": "Layout from Final CAIE study plan (Sep 2025, supersedes Bylaw 2023 study-plan table and 23P course tree); previous source Bylaw 2023.pdf p.161."
+    "notes": "Layout from Final CAIE study plan (Sep 2025, supersedes Bylaw 2023 study-plan table and 23P course tree); previous source Bylaw 2023.pdf p.161. Entry condition printed in the source removed by the project owner (2026-12-25): students pass it on admission."
   },
   {
     "course_id": "R23:CAIE:CSE142",

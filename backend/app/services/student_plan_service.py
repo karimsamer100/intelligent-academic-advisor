@@ -106,6 +106,7 @@ class StudentPlanService:
                     "missing": _codes(result.get("missing_requirements")),
                     "with_same_term": _same_term_codes(result),
                     "if_passed": _codes(result.get("conditions")),
+                    **_hour_condition(result),
                     "reasons": _reasons(result),
                     "opens": opens.get(code, []),
                 }
@@ -163,6 +164,7 @@ class StudentPlanService:
                     "missing": _codes(c.get("missing_requirements")),
                     "with_same_term": _same_term_codes(c),
                     "if_passed": _codes(c.get("conditions")),
+                    **_hour_condition(c),
                     "reasons": _reasons(c),
                 }
                 for c in result.get("courses") or []
@@ -189,6 +191,22 @@ def _required_codes(expression: Any) -> set[str]:
 def _codes(items: Any) -> list[str]:
     found = [i["course_code"] for i in items or [] if isinstance(i, dict) and i.get("course_code")]
     return list(dict.fromkeys(found))
+
+
+def _hour_condition(result: dict[str, Any]) -> dict[str, int | float | None]:
+    """The passed hours a course needs and the student has; null when it is met."""
+
+    for item in (*(result.get("missing_requirements") or []), *(result.get("conditions") or [])):
+        if item.get("minimum_hours"):
+            return {"needs_hours": _number(item["minimum_hours"]), "has_hours": _number(item.get("earned_hours"))}
+    return {"needs_hours": None, "has_hours": None}
+
+
+def _number(value: str | None) -> int | float | None:
+    if value is None:
+        return None
+    number = float(value)
+    return int(number) if number.is_integer() else number
 
 
 def _same_term_codes(result: dict[str, Any]) -> list[str]:

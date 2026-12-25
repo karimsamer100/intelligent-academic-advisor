@@ -31,6 +31,7 @@ from app.tools.errors import (
 )
 from app.tools.interface import AcademicTool
 from app.tools.projections import project_semester_basket
+from app.tools.registered_hours import with_registered_hours
 
 MAX_BASKET_COURSES = 8
 
@@ -99,12 +100,12 @@ class CheckSemesterBasketTool(AcademicTool[CheckSemesterBasketArguments]):
             self._student_repository,
             self.name,
         )
+        available_courses = self._academic_data.list_courses(
+            regulation=student.regulation,
+            program=student.program,
+        )
         available_codes = tuple(
-            course.identity.course_code
-            for course in self._academic_data.list_courses(
-                regulation=student.regulation,
-                program=student.program,
-            )
+            course.identity.course_code for course in available_courses
         )
 
         identities: list[CourseIdentity] = []
@@ -152,7 +153,7 @@ class CheckSemesterBasketTool(AcademicTool[CheckSemesterBasketArguments]):
             term_type=TermType.MAIN,
         )
         request = SemesterValidationRequest(
-            student=student,
+            student=with_registered_hours(student, available_courses),
             semester=ProposedSemester(
                 term_type=TermType.MAIN,
                 courses=tuple(

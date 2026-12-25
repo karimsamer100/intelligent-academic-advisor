@@ -36,6 +36,7 @@ from app.orchestration.verdicts import (
     _eligibility_kind_values,
     _basket_load_reason_variants,
     basket_load_blocks_confirmation,
+    hour_requirement_variants,
     _provisional_rule_variants,
     ar_courses,
     ar_credit_hours,
@@ -467,6 +468,9 @@ def _basket_headline_variants(
 def _requirement_variants(
     reg: str, subject: str, item: dict[str, str], *, conditional: bool
 ) -> dict[str, str]:
+    hours = hour_requirement_variants(subject, item)
+    if hours is not None:
+        return _v(reg, *((text,) for text in hours))
     code = _string_value(item.get("course_code"))
     type_en, type_ar, type_eg = _labels(_string_value(item.get("type")) or "REQUIREMENT")
     type_en = type_en.lower()

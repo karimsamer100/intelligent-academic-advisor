@@ -161,3 +161,45 @@ describe('plan details', () => {
     expect(here.path).toBe('/plan');
   });
 });
+
+describe('the hours a course needs', () => {
+  const project = (over: Record<string, unknown>) => {
+    server.on('GET /student/plan/options', ok({ regulation: 'R23', program: 'CAIE', max_courses: 8, authoritative: false, notice: '', courses: [course('CSE246'), course('CSE392', { status: 'NOT_ELIGIBLE', needs_hours: 101, has_hours: 60, ...over })] }));
+  };
+  const picker = async () => {
+    fireEvent.click(await screen.findByRole('button', { name: 'Add a course to slot 1' }));
+    return within(screen.getByRole('dialog'));
+  };
+
+  it('shows how many hours are needed and how many are passed', async () => {
+    project({});
+    open('/plan');
+    const option = (await picker()).getByRole('button', { name: /CSE392/ }) as HTMLButtonElement;
+    expect(option.textContent).toContain('Needs 101 passed hours (60 so far)');
+    expect(option.disabled).toBe(true);
+  });
+
+  it('shows the missing course and the missing hours together', async () => {
+    project({ missing: ['CSE141'] });
+    open('/plan');
+    expect((await picker()).getByRole('button', { name: /CSE392/ }).textContent).toContain('Needs CSE141 · Needs 101 passed hours (60 so far)');
+  });
+
+  it('says when this term’s courses would be enough', async () => {
+    project({ status: 'CONDITIONAL', has_hours: 95 });
+    open('/plan');
+    const option = (await picker()).getByRole('button', { name: /CSE392/ }) as HTMLButtonElement;
+    expect(option.textContent).toContain('If you pass this term’s courses (needs 101 passed hours)');
+    expect(option.disabled).toBe(false);
+  });
+
+  it('tells the student to take the course out when the plan is checked', async () => {
+    server.on('GET /student/plan', plan('CSE392'));
+    project({});
+    server.on('POST /student/plan/check', checkResult({ status: 'INVALID', courses: [course('CSE392', { status: 'NOT_ELIGIBLE', missing: [], needs_hours: 101, has_hours: 60 })] }));
+    open('/plan');
+    await waitFor(() => expect(within(board()).getByText('CSE392')).toBeTruthy());
+    fireEvent.click(screen.getAllByRole('button', { name: 'Check this plan' })[0]);
+    expect((await screen.findAllByText('Take out CSE392 for now. It opens after 101 passed hours.')).length).toBeGreaterThan(0);
+  });
+});

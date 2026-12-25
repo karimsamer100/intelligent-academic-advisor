@@ -193,24 +193,23 @@ class ReviewEntryValidationTests(unittest.TestCase):
 
 
 class ShippedDataTests(unittest.TestCase):
-    def test_cse121_is_unknown_with_provenance_and_no_special_casing(self):
+    def test_cse121_is_reviewed_with_provenance_and_no_special_casing(self):
         rec = next(r for r in j('normalized/rule_coverage.json') if r['coverage_id'] == f'COV-PRE-{CSE121}')
-        self.assertEqual(rec['coverage_status'], 'UNKNOWN')
-        self.assertEqual((rec['source_id'], rec['source_page']), ('SRC-BYLAW_2023_PDF', 161))
+        self.assertEqual(rec['coverage_status'], 'COMPLETE_NO_RULES')
+        self.assertEqual((rec['source_id'], rec['source_page']), ('SRC-BYLAW_2023_PDF', 557))
         self.assertNotIn(CSE121, (ROOT / 'scripts/lib/coverage.py').read_text(encoding='utf-8'))
 
-    def test_every_rowless_course_is_unknown_and_nothing_is_reviewed_or_approved(self):
+    def test_every_rowless_course_is_reviewed_and_nothing_is_approved(self):
         rows = {p['course_id'] for p in j('normalized/prerequisites.json')}
         cov = j('normalized/rule_coverage.json')
         rowless = {c['course_id'] for c in j('normalized/courses.json') if c['record_type'] == 'COURSE' and c['course_id'] not in rows}
-        self.assertEqual({r['course_id'] for r in cov if r['coverage_status'] == 'UNKNOWN'}, rowless)
-        self.assertEqual(len(rowless), 29)
+        self.assertEqual({r['course_id'] for r in cov if r['coverage_status'] == 'COMPLETE_NO_RULES'}, rowless)
+        self.assertEqual(len(rowless), 59)
         r23 = {c for c in rowless if c.startswith('R23:CAIE:')}
-        self.assertEqual(len(r23), 11)
+        self.assertEqual(len(r23), 35)
         for r in cov:
-            self.assertNotEqual(r['coverage_status'], 'COMPLETE_NO_RULES')
             self.assertNotEqual(r['approval_status'], 'APPROVED')
-            self.assertIsNone(r['reviewed_by'])
+            self.assertEqual(bool(r['reviewed_by'] and r['reviewed_at']), r['course_id'] in rowless)
 
     def test_every_coverage_record_matches_the_schema(self):
         from jsonschema import Draft202012Validator
@@ -220,8 +219,9 @@ class ShippedDataTests(unittest.TestCase):
     def test_schema_rejects_unevidenced_no_rules(self):
         from jsonschema import Draft202012Validator
         validator = Draft202012Validator(j('schemas/rule_coverage.schema.json'))
-        rec = next(r for r in j('normalized/rule_coverage.json') if r['coverage_status'] == 'UNKNOWN')
-        rec['coverage_status'] = 'COMPLETE_NO_RULES'
+        rec = next(r for r in j('normalized/rule_coverage.json') if r['coverage_status'] == 'COMPLETE_NO_RULES')
+        self.assertFalse(list(validator.iter_errors(rec)))
+        rec.update(coverage_basis='NO_RECORD_FOUND', reviewed_by=None, reviewed_at=None)
         self.assertTrue(list(validator.iter_errors(rec)))
 
     def test_tracked_backend_copy_is_identical_to_the_pipeline_output(self):
@@ -270,7 +270,8 @@ class PipelineIntegrationTests(unittest.TestCase):
     def test_regeneration_is_deterministic_and_does_not_change_other_datasets(self):
         pkg = self.pkg('determinism')
         before = {n: (pkg / f'normalized/{n}.json').read_bytes() for n in ('courses', 'prerequisites', 'academic_rules', 'rule_coverage')}
-        for _ in range(2): self.run_script(pkg, 'scripts/transform/build_normalized.py')
+        for _ in range(2):
+            self.run_script(pkg, 'scripts/transform/build_normalized.py'); self.run_script(pkg, 'scripts/transform/apply_approvals.py')
         after = {n: (pkg / f'normalized/{n}.json').read_bytes() for n in before}
         self.assertEqual({k: hashlib.sha256(v).hexdigest() for k, v in before.items()}, {k: hashlib.sha256(v).hexdigest() for k, v in after.items()})
         self.assertEqual(self.jj(pkg, 'normalized/rule_coverage.json'), j('normalized/rule_coverage.json'))
@@ -303,8 +304,9 @@ class PipelineIntegrationTests(unittest.TestCase):
 
     def test_incomplete_coverage_cannot_be_approved(self):
         pkg = self.pkg('approve-unknown')
-        self.set_approvals(pkg, approvals=[{'entity_type': 'COVERAGE', 'entity_id': f'COV-PRE-{CSE121}', 'status': 'APPROVED',
-                                            'approved_by': 'A', 'approved_at': '2026-01-02'}])
+        self.set_approvals(pkg, coverage_reviews=[], approvals=[{'entity_type': 'COVERAGE', 'entity_id': f'COV-PRE-{CSE121}', 'status': 'APPROVED',
+                                                                 'approved_by': 'A', 'approved_at': '2026-01-02'}])
+        self.run_script(pkg, 'scripts/transform/build_normalized.py')  # back to UNKNOWN: nobody reviewed it
         proc = self.run_script(pkg, 'scripts/transform/apply_approvals.py', check=False)
         self.assertNotEqual(proc.returncode, 0)
         self.assertIn('cannot be approved', proc.stderr + proc.stdout)
@@ -332,11 +334,11 @@ class PipelineIntegrationTests(unittest.TestCase):
         self.assertEqual(manifest['prerequisite_coverage'], {**summarize_coverage(normalized)['PREREQUISITE'], 'NOT_RECORDED': 0})
         self.assertEqual(manifest['prerequisite_coverage']['COMPLETE_NO_RULES'], 1)
         self.assertEqual(manifest['corequisite_coverage']['NOT_RECORDED'], manifest['total_course_record_count'])
-        self.assertEqual(manifest['total_course_record_count'], 169)
+        self.assertEqual(manifest['total_course_record_count'], 188)
         self.assertEqual(manifest['release_status'], 'BLOCKED'); self.assertFalse(manifest['release_eligible'])
         exclusions = self.jj(pkg, 'reports/verified_export_exclusions.json')['datasets']['rule_coverage']
         self.assertEqual(exclusions['exported'] + exclusions['excluded'], exclusions['total'])
-        self.assertIn('NOT_APPROVED:BLOCKED', exclusions['reasons'])
+        self.assertIn('NOT_APPROVED:SOURCE_VERIFIED', exclusions['reasons'])
         # Deterministic content hashes.
         self.run_script(pkg, 'scripts/export/export_verified.py')
         self.assertEqual(self.jj(pkg, 'verified/dataset_manifest.json')['dataset_hashes'], manifest['dataset_hashes'])

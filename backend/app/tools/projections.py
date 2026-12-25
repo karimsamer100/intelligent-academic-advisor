@@ -20,9 +20,11 @@ from app.planning.domain.conditions import (
     AllConditions,
     AnyConditions,
     CourseMustBePassedCondition,
+    CreditsMustBeEarnedCondition,
     FutureCondition,
 )
 from app.planning.domain.course import Course, CourseIdentity
+from app.planning.domain.evaluation import EvaluationOutcome
 from app.planning.domain.eligibility import (
     CourseEligibilityRuleSet,
     EligibilityResult,
@@ -110,10 +112,14 @@ def project_eligibility(
     statements = tuple(coverage_statements)
     coverage_payload: dict[str, Any] = {}
     if statements:
+        prerequisites = _eligibility_coverage_status(
+            _statement_for(statements, "PREREQUISITE")
+        )
+        if prerequisites == "COMPLETE_NO_RULES" and result.rule_results:
+            # No prerequisite course, but the hour rule before the project applies.
+            prerequisites = "COMPLETE_WITH_RULES"
         coverage_payload["rule_coverage"] = {
-            "prerequisites": _eligibility_coverage_status(
-                _statement_for(statements, "PREREQUISITE")
-            ),
+            "prerequisites": prerequisites,
             "corequisites": _eligibility_coverage_status(
                 _statement_for(statements, "COREQUISITE")
             ),
@@ -618,6 +624,8 @@ def _eligibility_missing_requirements(
     seen: set[tuple[str, str]] = set()
 
     for rule_result in result.rule_results:
+        if rule_result.outcome is EvaluationOutcome.SATISFIED:
+            continue  # nor does one met this way beside another rule that is not
         for node in _walk_trace(rule_result.decision_trace.root):
             if (
                 node.code in _COURSE_TRACE_CODES
@@ -632,6 +640,16 @@ def _eligibility_missing_requirements(
                         "course_code": node.subject.course_code,
                     },
                 )
+            elif (
+                node.code is TraceCode.MIN_EARNED_CREDITS
+                and node.status in _NON_SATISFIED_STATUSES
+                # Met by passing this term's courses: told once, as a condition.
+                and node.status is not DecisionStatus.CONDITIONAL
+            ):
+                hours = {"type": node.code.value, "minimum_hours": _hours(node.expected_value)}
+                if node.actual_value is not None:
+                    hours["earned_hours"] = _hours(node.actual_value)
+                _append_requirement(requirements, seen, hours)
 
     return requirements[:_MAX_LIST_ITEMS]
 
@@ -653,9 +671,22 @@ def _condition_course_requirements(
             "type": condition.condition_type,
             "course_code": condition.course.course_code,
         }
+    elif isinstance(condition, CreditsMustBeEarnedCondition):
+        yield {
+            "type": condition.condition_type,
+            "minimum_hours": _hours(condition.minimum),
+            "earned_hours": _hours(condition.earned),
+            "registered_hours": _hours(condition.registered),
+        }
     elif isinstance(condition, (AllConditions, AnyConditions)):
         for child in condition.children:
             yield from _condition_course_requirements(child)
+
+
+def _hours(value: object) -> str:
+    """Whole hours without a decimal point; the requirement items are text."""
+
+    return str(int(value)) if isinstance(value, float) and value.is_integer() else str(value)
 
 
 def _append_requirement(
@@ -663,7 +694,7 @@ def _append_requirement(
     seen: set[tuple[str, str]],
     value: dict[str, str],
 ) -> None:
-    key = (value["type"], value["course_code"])
+    key = (value["type"], value.get("course_code", ""))
     if key not in seen:
         seen.add(key)
         values.append(value)

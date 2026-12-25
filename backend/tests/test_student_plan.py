@@ -37,8 +37,8 @@ def test_options_lists_unpassed_courses_with_deterministic_status(demo: Harness,
     assert "ELIGIBLE" in statuses and "NOT_ELIGIBLE" in statuses
     # eligible first, blocked later
     assert statuses.index("ELIGIBLE") < statuses.index("NOT_ELIGIBLE")
-    blocked = next(c for c in body["courses"] if c["status"] == "NOT_ELIGIBLE")
-    assert blocked["missing"]  # says what is missing
+    blocked = [c for c in body["courses"] if c["status"] == "NOT_ELIGIBLE"]
+    assert all(c["missing"] or c["needs_hours"] for c in blocked)  # says what is missing
 
 
 def test_check_runs_the_basket_validator_and_is_never_authoritative(demo: Harness, student) -> None:

@@ -64,8 +64,6 @@
     "requirement_type": "ZERO_CREDIT_COMPLETION",
     "requirement_group": "Graduation",
     "required_courses": [
-      "ASU011",
-      "PHM011",
       "ENG111"
     ],
     "required_credit_hours": null,
