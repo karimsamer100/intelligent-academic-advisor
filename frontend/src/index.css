@@ -579,7 +579,7 @@ textarea::placeholder,input::placeholder{color:#5A657D;opacity:1}
 .pb-opt:hover:not(:disabled){border-color:#5A3B66;background:#F5EFF4}
 .pb-opt:disabled{background:#F5F6F9;color:#8A93A6;cursor:not-allowed}
 /* A long reason moves under the course instead of squeezing its name. */
-.pb-opt-main{flex:1 1 150px;display:flex;flex-direction:column;gap:1px;min-width:0}
+.pb-opt-main{flex:1 1 150px;display:flex;flex-direction:column;align-items:flex-start;gap:1px;min-width:0}
 .pb-opt-main strong{font-size:14px}
 .pb-opt-main span{font-size:13px;color:inherit;opacity:.9}
 .pb-opt-side{flex:0 1 auto;max-width:100%;font-size:12.5px;color:#5A657D;text-align:start}
