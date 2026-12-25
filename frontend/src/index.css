@@ -575,13 +575,14 @@ textarea::placeholder,input::placeholder{color:#5A657D;opacity:1}
 .pb-dlg-in header .pb-x{top:0}
 .pb-list{overflow:auto;display:flex;flex-direction:column;gap:14px;min-height:0}
 .pb-list h3{margin:0 0 6px;font-size:13px;font-weight:600;color:#353B49}
-.pb-opt{width:100%;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px;border:1px solid #E3E6EE;border-radius:10px;background:#FFFFFF;text-align:start;margin-bottom:6px}
+.pb-opt{width:100%;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 12px;padding:10px 12px;border:1px solid #E3E6EE;border-radius:10px;background:#FFFFFF;text-align:start;margin-bottom:6px}
 .pb-opt:hover:not(:disabled){border-color:#5A3B66;background:#F5EFF4}
 .pb-opt:disabled{background:#F5F6F9;color:#8A93A6;cursor:not-allowed}
-.pb-opt-main{display:flex;flex-direction:column;gap:1px;min-width:0}
+/* A long reason moves under the course instead of squeezing its name. */
+.pb-opt-main{flex:1 1 150px;display:flex;flex-direction:column;gap:1px;min-width:0}
 .pb-opt-main strong{font-size:14px}
 .pb-opt-main span{font-size:13px;color:inherit;opacity:.9}
-.pb-opt-side{flex:none;font-size:12.5px;color:#5A657D;text-align:end}
+.pb-opt-side{flex:0 1 auto;max-width:100%;font-size:12.5px;color:#5A657D;text-align:start}
 @media (prefers-reduced-motion:reduce){.pb-empty{transition:none}}
 
 /* Sources, receipt and attached plan */
