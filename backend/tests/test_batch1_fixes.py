@@ -127,7 +127,9 @@ def test_a_same_term_prerequisite_gives_the_same_answer_everywhere(static) -> No
 
 
 def test_a_same_term_prerequisite_is_open_once_passed(static) -> None:
-    course = options(static, OneStudent(record(["CSE392"])))["CSE493"]
+    data = record(["CSE392"])
+    data["terms"][0].update(cumulative_hours=101.0, passed_hours=101.0)  # the 70% rule
+    course = options(static, OneStudent(data))["CSE493"]
     assert course["status"] == "ELIGIBLE" and not course["missing"]
     assert not course["with_same_term"]
 

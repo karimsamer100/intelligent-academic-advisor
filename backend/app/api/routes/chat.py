@@ -24,7 +24,6 @@ router = APIRouter(tags=["chat"])
 @router.post(
     "/chat",
     response_model=ChatResponse,
-    response_model_exclude_unset=True,
     summary="Send one message in a chat session",
     responses={
         403: {"model": ErrorResponse, "description": "No backend-bound student identity"},

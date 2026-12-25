@@ -2446,6 +2446,39 @@ def _requirement_code_variants(
     )
 
 
+def hour_requirement_variants(
+    subject: str | None, item: dict[str, str]
+) -> tuple[str, str, str] | None:
+    """EN / MSA / Egyptian sentences for an earned-hours item; None for any other item."""
+
+    need = _string_value(item.get("minimum_hours"))
+    if not need:
+        return None
+    have = _string_value(item.get("earned_hours"))
+    now = _string_value(item.get("registered_hours"))
+    ar_need = ar_credit_hours(float(need))
+    eg_need = ar_credit_hours(float(need), egyptian=True)
+    course_en, course_ar, course_eg = (
+        (subject, subject, subject) if subject else ("This course", "هذا المقرر", "المقرر ده")
+    )
+    en = f"{course_en} opens after at least {need} passed credit hours."
+    ar = f"يُفتح {course_ar} بعد اجتياز {ar_need} على الأقل."
+    eg = f"{course_eg} بيفتح بعد ما تنجح في {eg_need} على الأقل."
+    if have is None:
+        en += " Your record does not show your passed hours."
+        ar += " سجلك لا يوضح عدد ساعاتك المجتازة."
+        eg += " سجلك مش موضح عدد الساعات اللي نجحت فيها."
+    else:
+        en += f" Your record shows {have}."
+        ar += f" سجلك يوضح {have}."
+        eg += f" سجلك فيه {have}."
+    if now is not None:
+        en += f" Passing your courses this term ({now} {"hour" if float(now) == 1 else "hours"}) gets you there."
+        ar += f" النجاح في مقررات هذا الفصل ({ar_credit_hours(float(now))}) يكمل العدد المطلوب."
+        eg += f" لو نجحت في مواد الترم ده ({ar_credit_hours(float(now), egyptian=True)}) هتكمل العدد المطلوب."
+    return en, ar, eg
+
+
 def _requirement_detail(
     item: dict[str, str],
     language: ResponseLanguage,
@@ -2453,6 +2486,9 @@ def _requirement_detail(
     conditional: bool,
     subject: str | None = None,
 ) -> str:
+    hours = hour_requirement_variants(subject, item)
+    if hours is not None:
+        return _localized(language, *hours)
     course_code = _string_value(item.get("course_code"))
     type_en, type_ar, type_eg = _labels(_string_value(item.get("type")) or "REQUIREMENT")
     item_type = type_en.lower()

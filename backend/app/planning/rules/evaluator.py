@@ -9,6 +9,7 @@ from ..domain.conditions import (
     AllConditions,
     AnyConditions,
     CourseMustBePassedCondition,
+    CreditsMustBeEarnedCondition,
     FutureCondition,
 )
 from ..domain.context import EligibilityContext, EvaluationHorizon
@@ -356,6 +357,31 @@ class RuleEvaluator:
 
         if isinstance(expression, MinEarnedCreditsExpression):
             actual = student.earned_credit_hours
+            registered = student.registered_credit_hours
+            if (
+                context.horizon is EvaluationHorizon.PROJECTED
+                and actual is not None
+                and registered is not None
+                and actual < expression.minimum <= actual + registered
+            ):
+                return cls._leaf(
+                    rule_id,
+                    path,
+                    TraceCode.MIN_EARNED_CREDITS,
+                    expected_value=expression.minimum,
+                    actual_value=actual,
+                    outcome=EvaluationOutcome.INDETERMINATE,
+                    reason_codes=(ReasonCode.CONDITIONAL_REQUIREMENT,),
+                    conditions=(
+                        CreditsMustBeEarnedCondition(
+                            minimum=expression.minimum,
+                            earned=actual,
+                            registered=registered,
+                            rule_id=rule_id,
+                            expression_path=path,
+                        ),
+                    ),
+                )
             return cls._numeric_leaf(
                 rule_id,
                 path,

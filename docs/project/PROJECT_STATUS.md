@@ -27,8 +27,8 @@
 ## Known limits
 
 - **Results are never authoritative.** The app says so and points to the advisor.
-- **Data gaps that stay "needs review":** entry conditions of a few foundation courses (R23 ASU041/PHM011, R18 placement
-  tests), and prerequisites of ASUx24 and MDP114. Details: `data/academic/review/KNOWN_ISSUES.md`.
+- **Course data:** every course has reviewed prerequisites. The placement courses (Technical English, Basic Mathematics)
+  are left out on purpose. Decisions and sources: `data/academic/review/KNOWN_ISSUES.md`.
 - **Not modeled:** which courses are offered next term, timetables, seats.
 - **Gemini is for synthetic students only.** The chat refuses others with `403 CHAT_NOT_AVAILABLE`; real students need a
   local model or the faculty's approval.

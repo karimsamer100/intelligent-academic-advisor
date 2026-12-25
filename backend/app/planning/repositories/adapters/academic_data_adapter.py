@@ -55,6 +55,7 @@ from .academic_json_loader import (
 from .rule_coverage_gate import assess_rule_coverage
 from .academic_requirement_mapper import map_elective_pool, map_program_requirement
 from .eligibility_coverage import inspect_eligibility_coverage
+from .graduation_project_rule import graduation_project_rules
 
 
 _DEVELOPMENT_DATASET_VERSION = "academic-data-normalized-development"
@@ -634,6 +635,12 @@ class JsonAcademicDataAdapter:
             incomplete = incomplete or rule_incomplete
             if mapped_rule is not None:
                 rules.append(mapped_rule)
+
+        rules.extend(
+            graduation_project_rules(
+                course_id, self._academic_rules, self._program_requirements
+            )
+        )
 
         reason_codes.extend(prerequisite_coverage.reason_codes)
         coverage_diagnostics = inspect_eligibility_coverage(

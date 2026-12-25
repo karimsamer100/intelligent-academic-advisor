@@ -42,6 +42,10 @@ from app.planning.repositories.adapters.academic_data_adapter import (
     JsonAcademicDataAdapter,
 )
 from app.planning.rules.evaluator import RuleEvaluator
+from tests.planning.test_rule_coverage_adapter import (
+    _unreviewed,
+    _with_placement_conditions,
+)
 
 
 def test_source_mode_is_separate_from_execution_mode(
@@ -306,14 +310,15 @@ def test_cse493_allows_cse392_passed_or_concurrent_from_final_study_plan(
 
     assert lookup.value is not None
     assert lookup.value.status is RuleSetStatus.COMPLETE
-    assert len(lookup.value.rules) == 1
-    expression = lookup.value.rules[0].expression
+    prerequisite, hours = lookup.value.rules
+    assert (hours.rule_id, hours.expression.minimum) == ("R23-014", 101)
+    expression = prerequisite.expression
     assert isinstance(expression, OrExpression)
     assert isinstance(expression.children[0], CoursePassedExpression)
     assert isinstance(expression.children[1], CourseConcurrentExpression)
     assert expression.children[0].course == cse392
     assert expression.children[1].course == cse392
-    assert lookup.value.rules[0].approval_status is ApprovalStatus.SOURCE_VERIFIED
+    assert prerequisite.approval_status is ApprovalStatus.SOURCE_VERIFIED
     assert not any(
         diagnostic.code is AcademicDataDiagnosticCode.CONFLICT_PRESENT
         for diagnostic in lookup.diagnostics
@@ -321,13 +326,15 @@ def test_cse493_allows_cse392_passed_or_concurrent_from_final_study_plan(
 
 
 def test_conditional_and_entry_prerequisites_remain_unsupported(
-    academic_data_root: Path,
+    tmp_path: Path, academic_data_root: Path
 ) -> None:
-    adapter = _load_normalized(academic_data_root)
+    adapter = _load_normalized(
+        _with_placement_conditions(tmp_path, academic_data_root)
+    )
 
     conditional = adapter.get_eligibility_rules(CourseIdentity.parse("R23:CAIE:PHM111"))
     entry_requirement = adapter.get_eligibility_rules(
-        CourseIdentity.parse("R18:CESS:PHM012")
+        CourseIdentity.parse("R18:CESS:MDP081")
     )
 
     assert conditional.value is not None
@@ -352,10 +359,9 @@ def test_conditional_and_entry_prerequisites_remain_unsupported(
 
 
 def test_missing_prerequisite_row_is_incomplete_not_complete_empty(
-    academic_data_root: Path,
+    tmp_path: Path, academic_data_root: Path
 ) -> None:
-    # MDP114 (ASU elective pool) has no located course specification.
-    adapter = _load_normalized(academic_data_root)
+    adapter = _load_normalized(_unreviewed(tmp_path, academic_data_root))
     lookup = adapter.get_eligibility_rules(CourseIdentity.parse("R23:CAIE:MDP114"))
 
     assert lookup.value is not None
@@ -364,32 +370,56 @@ def test_missing_prerequisite_row_is_incomplete_not_complete_empty(
     assert ReasonCode.MISSING_REQUIRED_DATA in lookup.value.reason_codes
 
 
-def test_r18_placement_prerequisites_gate_only_faculty_requirement_courses(
-    academic_data_root: Path,
+def test_a_global_prerequisite_gates_only_the_courses_it_names(
+    tmp_path: Path, academic_data_root: Path
 ) -> None:
-    # CESS Bylaw 2018 p.5: Technical English (ASU011) and Basic Mathematics
-    # (PHM011), exemptible by placement test, gate the Faculty requirement
-    # courses listed on pp.5-6 only; specialization courses are unaffected.
-    adapter = _load_normalized(academic_data_root)
-    faculty = adapter.get_eligibility_rules(CourseIdentity.parse("R18:CESS:MDP011"))
-    specialization = adapter.get_eligibility_rules(
-        CourseIdentity.parse("R18:CESS:CSE111")
+    adapter = _load_normalized(
+        _with_placement_conditions(tmp_path, academic_data_root)
     )
+    named = adapter.get_eligibility_rules(CourseIdentity.parse("R18:CESS:MDP011"))
+    other = adapter.get_eligibility_rules(CourseIdentity.parse("R18:CESS:CSE111"))
 
-    assert faculty.value is not None
-    assert faculty.value.status is RuleSetStatus.INCOMPLETE
+    assert named.value is not None
+    assert named.value.status is RuleSetStatus.INCOMPLETE
     assert {
         diagnostic.record_id
-        for diagnostic in faculty.diagnostics
+        for diagnostic in named.diagnostics
         if diagnostic.code is AcademicDataDiagnosticCode.ELIGIBILITY_COVERAGE_GAP
-    } == {"R18-016", "R18-022"}
-    assert specialization.value is not None
-    assert specialization.value.status is RuleSetStatus.COMPLETE
-    assert specialization.value.rules == ()
-    assert not any(
-        diagnostic.code is AcademicDataDiagnosticCode.ELIGIBILITY_COVERAGE_GAP
-        for diagnostic in specialization.diagnostics
+    } == {"R18-TEST-GLOBAL"}
+    assert other.value is not None
+    assert other.value.status is RuleSetStatus.COMPLETE
+    assert other.value.rules == ()
+
+
+@pytest.mark.parametrize(
+    "course_id",
+    [
+        "R23:CAIE:PHM111",
+        "R23:CAIE:PHM121",
+        "R23:CAIE:PHM122",
+        "R23:CAIE:PHM131",
+        "R23:CAIE:PHM141",
+        "R18:CESS:PHM012",
+        "R18:CESS:PHM021",
+        "R18:CESS:PHM022",
+        "R18:CESS:PHM031",
+        "R18:CESS:PHM041",
+        "R18:CESS:MDP081",
+        "R18:CESS:MDP011",
+    ],
+)
+def test_first_year_courses_have_no_prerequisite(
+    academic_data_root: Path, course_id: str
+) -> None:
+    # Project owner, 2026-12-25: nobody takes the placement courses.
+    rule_set = (
+        _load_normalized(academic_data_root)
+        .get_eligibility_rules(CourseIdentity.parse(course_id))
+        .value
     )
+    assert rule_set is not None
+    assert rule_set.status is RuleSetStatus.COMPLETE
+    assert rule_set.rules == ()
 
 
 def test_supported_r23_prerequisite_can_be_complete_when_coverage_is_known(

@@ -1,5 +1,6 @@
 import { createContext, useContext, type ReactNode } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { PageBoundary } from './PageBoundary';
 import { type ReviewCase } from '../api';
 import { useAdvisorCases } from '../data';
 import { useAuth } from '../auth/AuthProvider';
@@ -58,6 +59,7 @@ function AdvisorNav({ open, vertical }: { open: number; vertical: boolean }) {
 
 export function AdvisorLayout() {
   const { t, locale } = useI18n();
+  const { pathname } = useLocation();
   const { account, signOut } = useAuth();
   const navigate = useNavigate();
   const cases = useAdvisorCases();
@@ -124,7 +126,9 @@ export function AdvisorLayout() {
           </nav>
         </header>
         <main id="main" className="min-w-0 flex-1">
-          <Outlet />
+          <PageBoundary page={pathname}>
+              <Outlet />
+            </PageBoundary>
         </main>
       </div>
     </AdvisorDataContext.Provider>

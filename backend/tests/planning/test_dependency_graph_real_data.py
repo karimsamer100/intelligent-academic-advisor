@@ -22,6 +22,7 @@ from app.planning.repositories.adapters.academic_data_types import (
     AcademicDataConfig,
     AcademicDataSourceMode,
 )
+from tests.planning.test_rule_coverage_adapter import _with_placement_conditions
 
 
 def _adapter(academic_data_root: Path) -> JsonAcademicDataAdapter:
@@ -149,10 +150,13 @@ def test_real_cse486_depends_only_on_probability_and_statistics(
     assert dependencies[0].approval_status is ApprovalStatus.SOURCE_VERIFIED
 
 
-def test_real_conditional_prerequisites_remain_external_not_course_edges(
-    academic_data_root: Path,
+def test_conditional_prerequisites_remain_external_not_course_edges(
+    tmp_path: Path, academic_data_root: Path
 ) -> None:
-    result = _build_for(_adapter(academic_data_root), "R23:CAIE:PHM111")
+    result = _build_for(
+        _adapter(_with_placement_conditions(tmp_path, academic_data_root)),
+        "R23:CAIE:PHM111",
+    )
     target = _identity("R23:CAIE:PHM111")
     definition = result.graph.definition_for(target)
 
@@ -169,10 +173,13 @@ def test_real_conditional_prerequisites_remain_external_not_course_edges(
     )
 
 
-def test_real_entry_requirement_does_not_create_a_course_dependency(
-    academic_data_root: Path,
+def test_an_entry_requirement_does_not_create_a_course_dependency(
+    tmp_path: Path, academic_data_root: Path
 ) -> None:
-    result = _build_for(_adapter(academic_data_root), "R18:CESS:MDP081")
+    result = _build_for(
+        _adapter(_with_placement_conditions(tmp_path, academic_data_root)),
+        "R18:CESS:MDP081",
+    )
     target = _identity("R18:CESS:MDP081")
 
     assert result.graph.direct_dependencies(target) == ()

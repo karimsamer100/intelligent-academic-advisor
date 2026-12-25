@@ -34,6 +34,7 @@ from tests.planning.test_rule_coverage_adapter import (
     _record,
     _reviewed_no_rules,
     _shipped,
+    _unreviewed,
     _verified,
     _with,
 )
@@ -56,9 +57,9 @@ def _project(adapter: JsonAcademicDataAdapter, course_id: str) -> dict[str, Any]
 
 
 def test_unknown_is_reported_as_unknown_never_as_absence(
-    academic_data_root: Path,
+    tmp_path: Path, academic_data_root: Path
 ) -> None:
-    result = _project(_load(academic_data_root), CSE121)
+    result = _project(_load(_unreviewed(tmp_path, academic_data_root)), CSE121)
 
     assert result["prerequisites"]["status"] == "UNKNOWN"
     assert result["coverage"]["prerequisites"] == "UNKNOWN"
@@ -267,9 +268,9 @@ def _eligibility_projection(adapter: JsonAcademicDataAdapter, course_id: str) ->
 
 
 def test_eligibility_projection_reports_unknown_coverage_explicitly(
-    academic_data_root: Path,
+    tmp_path: Path, academic_data_root: Path
 ) -> None:
-    projection = _eligibility_projection(_load(academic_data_root), CSE121)
+    projection = _eligibility_projection(_load(_unreviewed(tmp_path, academic_data_root)), CSE121)
 
     assert projection["rule_coverage"] == {"prerequisites": "UNKNOWN", "corequisites": "NOT_RECORDED"}
     assert projection["decision"] == "HUMAN_REVIEW_REQUIRED"

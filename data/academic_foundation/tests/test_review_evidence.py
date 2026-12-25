@@ -72,13 +72,14 @@ class PackageTests(unittest.TestCase):
 
     def test_states_come_from_the_datasets_and_nothing_is_approved(self):
         by_code = {r['code']: r for r in self.records}
-        self.assertEqual(by_code['CSE121']['prerequisite_coverage']['coverage_status'], 'UNKNOWN')
-        self.assertEqual(by_code['CSE141']['prerequisite_coverage']['coverage_status'], 'UNKNOWN')
+        self.assertEqual(by_code['CSE121']['prerequisite_coverage']['coverage_status'], 'COMPLETE_NO_RULES')
+        self.assertEqual(by_code['CSE141']['prerequisite_coverage']['coverage_status'], 'COMPLETE_NO_RULES')
         self.assertEqual(by_code['CSE221']['prerequisite_coverage']['coverage_status'], 'COMPLETE_WITH_RULES')
         for record in self.records:
             self.assertNotEqual(record['course']['approval_status'], 'APPROVED')
             self.assertNotEqual(record['prerequisite_coverage']['approval_status'], 'APPROVED')
-            self.assertIsNone(record['prerequisite_coverage']['reviewed_by'])
+            coverage = record['prerequisite_coverage']
+            self.assertEqual(bool(coverage['reviewed_by']), coverage['coverage_status'] == 'COMPLETE_NO_RULES')
             self.assertEqual(record['conflicts'], [])
 
     def test_document_decides_nothing_and_applies_nothing(self):

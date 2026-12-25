@@ -208,9 +208,9 @@ meaning.
 | Prerequisite coverage | Regulation 2018 | Regulation 2023 |
 |---|---:|---:|
 | `COMPLETE_WITH_RULES` | 66 | 63 |
-| `COMPLETE_NO_RULES` (reviewed) | 18 | 28 |
-| `UNSUPPORTED` | 6 | 5 |
-| `UNKNOWN` | 0 | 2 (ASUx24, MDP114) |
+| `COMPLETE_NO_RULES` (reviewed) | 24 | 35 |
+| `UNSUPPORTED` | 0 | 0 |
+| `UNKNOWN` | 0 | 0 |
 
 ## 8. Git tracking and reproducibility
 
@@ -258,6 +258,6 @@ Workflow for a data change: edit `configs/approvals.yaml` (reviews/approvals) ->
 
 ## 9. Remaining gaps
 
-* Conditional foundation-entry prerequisites stay `UNSUPPORTED`, and ASUx24 and MDP114 stay `UNKNOWN`: see
+* Prerequisite coverage has no gap since the owner decisions of 2026-12-25: see
   `data/academic/review/KNOWN_ISSUES.md`.
 * Corequisites are `NOT_RECORDED` for every course; strict development-mode corequisite coverage is an owner decision.

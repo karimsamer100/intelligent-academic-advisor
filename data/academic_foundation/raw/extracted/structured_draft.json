@@ -20,7 +20,7 @@
       "semester": 1,
       "course_type": "Core/Required",
       "concentration": null,
-      "prerequisites_text": "Eng/Math",
+      "prerequisites_text": null,
       "co_requisites_text": null,
       "source_file": "CESS New Bylaw 2018.pdf",
       "source_page_pdf": 8,
@@ -30,7 +30,8 @@
       "has_known_conflict": false,
       "conflict_fields": null,
       "planner_ready": true,
-      "academic_approval_status": "PENDING_HUMAN_VALIDATION"
+      "academic_approval_status": "PENDING_HUMAN_VALIDATION",
+      "notes": "Verified from official bylaw study plan. Entry condition printed in the source removed by the project owner (2026-12-25): students pass it on admission."
     },
     {
       "course_id": "R18:CESS:PHM021",
@@ -49,7 +50,7 @@
       "semester": 1,
       "course_type": "Core/Required",
       "concentration": null,
-      "prerequisites_text": "Eng/Math",
+      "prerequisites_text": null,
       "co_requisites_text": null,
       "source_file": "CESS New Bylaw 2018.pdf",
       "source_page_pdf": 8,
@@ -59,7 +60,8 @@
       "has_known_conflict": false,
       "conflict_fields": null,
       "planner_ready": true,
-      "academic_approval_status": "PENDING_HUMAN_VALIDATION"
+      "academic_approval_status": "PENDING_HUMAN_VALIDATION",
+      "notes": "Verified from official bylaw study plan. Entry condition printed in the source removed by the project owner (2026-12-25): students pass it on admission."
     },
     {
       "course_id": "R18:CESS:PHM031",
@@ -78,7 +80,7 @@
       "semester": 1,
       "course_type": "Core/Required",
       "concentration": null,
-      "prerequisites_text": "Eng/Math",
+      "prerequisites_text": null,
       "co_requisites_text": null,
       "source_file": "CESS New Bylaw 2018.pdf",
       "source_page_pdf": 8,
@@ -88,7 +90,8 @@
       "has_known_conflict": false,
       "conflict_fields": null,
       "planner_ready": true,
-      "academic_approval_status": "PENDING_HUMAN_VALIDATION"
+      "academic_approval_status": "PENDING_HUMAN_VALIDATION",
+      "notes": "Verified from official bylaw study plan. Entry condition printed in the source removed by the project owner (2026-12-25): students pass it on admission."
     },
     {
       "course_id": "R18:CESS:MDP011",
@@ -136,7 +139,7 @@
       "semester": 1,
       "course_type": "Core/Required",
       "concentration": null,
-      "prerequisites_text": "Eng",
+      "prerequisites_text": null,
       "co_requisites_text": null,
       "source_file": "CESS New Bylaw 2018.pdf",
       "source_page_pdf": 8,
@@ -146,7 +149,8 @@
       "has_known_conflict": false,
       "conflict_fields": null,
       "planner_ready": true,
-      "academic_approval_status": "PENDING_HUMAN_VALIDATION"
+      "academic_approval_status": "PENDING_HUMAN_VALIDATION",
+      "notes": "Verified from official bylaw study plan. Entry condition printed in the source removed by the project owner (2026-12-25): students pass it on admission."
     },
     {
       "course_id": "R18:CESS:CSE031",
@@ -223,7 +227,7 @@
       "semester": 2,
       "course_type": "Core/Required",
       "concentration": null,
-      "prerequisites_text": "Eng/Math",
+      "prerequisites_text": null,
       "co_requisites_text": null,
       "source_file": "CESS New Bylaw 2018.pdf",
       "source_page_pdf": 8,
@@ -233,7 +237,8 @@
       "has_known_conflict": false,
       "conflict_fields": null,
       "planner_ready": true,
-      "academic_approval_status": "PENDING_HUMAN_VALIDATION"
+      "academic_approval_status": "PENDING_HUMAN_VALIDATION",
+      "notes": "Verified from official bylaw study plan. Entry condition printed in the source removed by the project owner (2026-12-25): students pass it on admission."
     },
     {
       "course_id": "R18:CESS:PHM032",
@@ -310,7 +315,7 @@
       "semester": 2,
       "course_type": "Core/Required",
       "concentration": null,
-      "prerequisites_text": "Eng",
+      "prerequisites_text": null,
       "co_requisites_text": null,
       "source_file": "CESS New Bylaw 2018.pdf",
       "source_page_pdf": 8,
@@ -320,7 +325,8 @@
       "has_known_conflict": false,
       "conflict_fields": null,
       "planner_ready": true,
-      "academic_approval_status": "PENDING_HUMAN_VALIDATION"
+      "academic_approval_status": "PENDING_HUMAN_VALIDATION",
+      "notes": "Verified from official bylaw study plan. Entry condition printed in the source removed by the project owner (2026-12-25): students pass it on admission."
     },
     {
       "course_id": "R18:CESS:ENG011",
@@ -2891,7 +2897,7 @@
       "semester": 1,
       "course_type": "Core/Required",
       "concentration": null,
-      "prerequisites_text": "ASU041* AND PHM011*",
+      "prerequisites_text": null,
       "co_requisites_text": null,
       "source_file": "Final CAIE study plan.pdf",
       "source_page_pdf": 1,
@@ -2902,7 +2908,7 @@
       "conflict_fields": null,
       "planner_ready": true,
       "academic_approval_status": "PENDING_HUMAN_VALIDATION",
-      "notes": "Layout from Final CAIE study plan (Sep 2025, supersedes Bylaw 2023 study-plan table and 23P course tree); previous source Bylaw 2023.pdf p.161."
+      "notes": "Layout from Final CAIE study plan (Sep 2025, supersedes Bylaw 2023 study-plan table and 23P course tree); previous source Bylaw 2023.pdf p.161. Entry condition printed in the source removed by the project owner (2026-12-25): students pass it on admission."
     },
     {
       "course_id": "R23:CAIE:PHM122",
@@ -2921,7 +2927,7 @@
       "semester": 1,
       "course_type": "Core/Required",
       "concentration": null,
-      "prerequisites_text": "ASU041* AND PHM011*",
+      "prerequisites_text": null,
       "co_requisites_text": null,
       "source_file": "Final CAIE study plan.pdf",
       "source_page_pdf": 1,
@@ -2932,7 +2938,7 @@
       "conflict_fields": null,
       "planner_ready": true,
       "academic_approval_status": "PENDING_HUMAN_VALIDATION",
-      "notes": "Layout from Final CAIE study plan (Sep 2025, supersedes Bylaw 2023 study-plan table and 23P course tree); previous source Bylaw 2023.pdf p.161. Changed: total_contact_hours 5->4."
+      "notes": "Layout from Final CAIE study plan (Sep 2025, supersedes Bylaw 2023 study-plan table and 23P course tree); previous source Bylaw 2023.pdf p.161. Changed: total_contact_hours 5->4. Entry condition printed in the source removed by the project owner (2026-12-25): students pass it on admission."
     },
     {
       "course_id": "R23:CAIE:PHM131",
@@ -2951,7 +2957,7 @@
       "semester": 1,
       "course_type": "Core/Required",
       "concentration": null,
-      "prerequisites_text": "ASU041* AND PHM011*",
+      "prerequisites_text": null,
       "co_requisites_text": null,
       "source_file": "Final CAIE study plan.pdf",
       "source_page_pdf": 1,
@@ -2962,7 +2968,7 @@
       "conflict_fields": null,
       "planner_ready": true,
       "academic_approval_status": "PENDING_HUMAN_VALIDATION",
-      "notes": "Layout from Final CAIE study plan (Sep 2025, supersedes Bylaw 2023 study-plan table and 23P course tree); previous source Bylaw 2023.pdf p.161."
+      "notes": "Layout from Final CAIE study plan (Sep 2025, supersedes Bylaw 2023 study-plan table and 23P course tree); previous source Bylaw 2023.pdf p.161. Entry condition printed in the source removed by the project owner (2026-12-25): students pass it on admission."
     },
     {
       "course_id": "R23:CAIE:PHM114",
@@ -3160,7 +3166,7 @@
       "semester": 2,
       "course_type": "Core/Required",
       "concentration": null,
-      "prerequisites_text": "ASU041* AND PHM011*",
+      "prerequisites_text": null,
       "co_requisites_text": null,
       "source_file": "Final CAIE study plan.pdf",
       "source_page_pdf": 1,
@@ -3171,7 +3177,7 @@
       "conflict_fields": null,
       "planner_ready": true,
       "academic_approval_status": "PENDING_HUMAN_VALIDATION",
-      "notes": "Layout from Final CAIE study plan (Sep 2025, supersedes Bylaw 2023 study-plan table and 23P course tree); previous source Bylaw 2023.pdf p.161. Changed: total_contact_hours 5->4."
+      "notes": "Layout from Final CAIE study plan (Sep 2025, supersedes Bylaw 2023 study-plan table and 23P course tree); previous source Bylaw 2023.pdf p.161. Changed: total_contact_hours 5->4. Entry condition printed in the source removed by the project owner (2026-12-25): students pass it on admission."
     },
     {
       "course_id": "R23:CAIE:PHM123",
@@ -3250,7 +3256,7 @@
       "semester": 2,
       "course_type": "Core/Required",
       "concentration": null,
-      "prerequisites_text": "ASU041*",
+      "prerequisites_text": null,
       "co_requisites_text": null,
       "source_file": "Final CAIE study plan.pdf",
       "source_page_pdf": 1,
@@ -3261,7 +3267,7 @@
       "conflict_fields": null,
       "planner_ready": true,
       "academic_approval_status": "PENDING_HUMAN_VALIDATION",
-      "notes": "Layout from Final CAIE study plan (Sep 2025, supersedes Bylaw 2023 study-plan table and 23P course tree); previous source Bylaw 2023.pdf p.161."
+      "notes": "Layout from Final CAIE study plan (Sep 2025, supersedes Bylaw 2023 study-plan table and 23P course tree); previous source Bylaw 2023.pdf p.161. Entry condition printed in the source removed by the project owner (2026-12-25): students pass it on admission."
     },
     {
       "course_id": "R23:CAIE:CSE142",
@@ -6073,90 +6079,6 @@
   ],
   "prerequisite_relations": [
     {
-      "relation_id": "PR-2018-0001",
-      "regulation": 2018,
-      "program": "CESS",
-      "course_id": "R18:CESS:PHM012",
-      "course_code": "PHM012",
-      "prerequisite_course_id": null,
-      "prerequisite_code": "Eng/Math",
-      "source_prerequisite_code": "Eng/Math",
-      "relation_type": "ENTRY_REQUIREMENT",
-      "logic": "ALL",
-      "condition_note": "\"Eng\" = ASU011 Technical English Language and \"Math\" = PHM011 Basic Mathematics; CESS Bylaw 2018 p.5: placement tests exempt students who pass them, and these courses are prerequisites for all Faculty requirement courses. Exemption status is not in the student record, so this stays unsupported (human review).",
-      "source_file": "CESS New Bylaw 2018.pdf",
-      "source_page_pdf": 8,
-      "source_verification_status": "Verified from official bylaw study plan",
-      "data_status": "SOURCE_VERIFIED",
-      "planner_ready": true,
-      "academic_approval_status": "PENDING_HUMAN_VALIDATION",
-      "notes": null,
-      "integration_ready": true
-    },
-    {
-      "relation_id": "PR-2018-0002",
-      "regulation": 2018,
-      "program": "CESS",
-      "course_id": "R18:CESS:PHM021",
-      "course_code": "PHM021",
-      "prerequisite_course_id": null,
-      "prerequisite_code": "Eng/Math",
-      "source_prerequisite_code": "Eng/Math",
-      "relation_type": "ENTRY_REQUIREMENT",
-      "logic": "ALL",
-      "condition_note": "\"Eng\" = ASU011 Technical English Language and \"Math\" = PHM011 Basic Mathematics; CESS Bylaw 2018 p.5: placement tests exempt students who pass them, and these courses are prerequisites for all Faculty requirement courses. Exemption status is not in the student record, so this stays unsupported (human review).",
-      "source_file": "CESS New Bylaw 2018.pdf",
-      "source_page_pdf": 8,
-      "source_verification_status": "Verified from official bylaw study plan",
-      "data_status": "SOURCE_VERIFIED",
-      "planner_ready": true,
-      "academic_approval_status": "PENDING_HUMAN_VALIDATION",
-      "notes": null,
-      "integration_ready": true
-    },
-    {
-      "relation_id": "PR-2018-0003",
-      "regulation": 2018,
-      "program": "CESS",
-      "course_id": "R18:CESS:PHM031",
-      "course_code": "PHM031",
-      "prerequisite_course_id": null,
-      "prerequisite_code": "Eng/Math",
-      "source_prerequisite_code": "Eng/Math",
-      "relation_type": "ENTRY_REQUIREMENT",
-      "logic": "ALL",
-      "condition_note": "\"Eng\" = ASU011 Technical English Language and \"Math\" = PHM011 Basic Mathematics; CESS Bylaw 2018 p.5: placement tests exempt students who pass them, and these courses are prerequisites for all Faculty requirement courses. Exemption status is not in the student record, so this stays unsupported (human review).",
-      "source_file": "CESS New Bylaw 2018.pdf",
-      "source_page_pdf": 8,
-      "source_verification_status": "Verified from official bylaw study plan",
-      "data_status": "SOURCE_VERIFIED",
-      "planner_ready": true,
-      "academic_approval_status": "PENDING_HUMAN_VALIDATION",
-      "notes": null,
-      "integration_ready": true
-    },
-    {
-      "relation_id": "PR-2018-0004",
-      "regulation": 2018,
-      "program": "CESS",
-      "course_id": "R18:CESS:PHM041",
-      "course_code": "PHM041",
-      "prerequisite_course_id": null,
-      "prerequisite_code": "Eng",
-      "source_prerequisite_code": "Eng",
-      "relation_type": "ENTRY_REQUIREMENT",
-      "logic": "ALL",
-      "condition_note": "\"Eng\" = ASU011 Technical English Language; CESS Bylaw 2018 p.5: placement tests exempt students who pass them, and these courses are prerequisites for all Faculty requirement courses. Exemption status is not in the student record, so this stays unsupported (human review).",
-      "source_file": "CESS New Bylaw 2018.pdf",
-      "source_page_pdf": 8,
-      "source_verification_status": "Verified from official bylaw study plan",
-      "data_status": "SOURCE_VERIFIED",
-      "planner_ready": true,
-      "academic_approval_status": "PENDING_HUMAN_VALIDATION",
-      "notes": null,
-      "integration_ready": true
-    },
-    {
       "relation_id": "PR-2018-0005",
       "regulation": 2018,
       "program": "CESS",
@@ -6178,27 +6100,6 @@
       "integration_ready": true
     },
     {
-      "relation_id": "PR-2018-0006",
-      "regulation": 2018,
-      "program": "CESS",
-      "course_id": "R18:CESS:PHM022",
-      "course_code": "PHM022",
-      "prerequisite_course_id": null,
-      "prerequisite_code": "Eng/Math",
-      "source_prerequisite_code": "Eng/Math",
-      "relation_type": "ENTRY_REQUIREMENT",
-      "logic": "ALL",
-      "condition_note": "\"Eng\" = ASU011 Technical English Language and \"Math\" = PHM011 Basic Mathematics; CESS Bylaw 2018 p.5: placement tests exempt students who pass them, and these courses are prerequisites for all Faculty requirement courses. Exemption status is not in the student record, so this stays unsupported (human review).",
-      "source_file": "CESS New Bylaw 2018.pdf",
-      "source_page_pdf": 8,
-      "source_verification_status": "Verified from official bylaw study plan",
-      "data_status": "SOURCE_VERIFIED",
-      "planner_ready": true,
-      "academic_approval_status": "PENDING_HUMAN_VALIDATION",
-      "notes": null,
-      "integration_ready": true
-    },
-    {
       "relation_id": "PR-2018-0007",
       "regulation": 2018,
       "program": "CESS",
@@ -6210,27 +6111,6 @@
       "relation_type": "PREREQUISITE",
       "logic": "ALL",
       "condition_note": null,
-      "source_file": "CESS New Bylaw 2018.pdf",
-      "source_page_pdf": 8,
-      "source_verification_status": "Verified from official bylaw study plan",
-      "data_status": "SOURCE_VERIFIED",
-      "planner_ready": true,
-      "academic_approval_status": "PENDING_HUMAN_VALIDATION",
-      "notes": null,
-      "integration_ready": true
-    },
-    {
-      "relation_id": "PR-2018-0008",
-      "regulation": 2018,
-      "program": "CESS",
-      "course_id": "R18:CESS:MDP081",
-      "course_code": "MDP081",
-      "prerequisite_course_id": null,
-      "prerequisite_code": "Eng",
-      "source_prerequisite_code": "Eng",
-      "relation_type": "ENTRY_REQUIREMENT",
-      "logic": "ALL",
-      "condition_note": "\"Eng\" = ASU011 Technical English Language; CESS Bylaw 2018 p.5: placement tests exempt students who pass them, and these courses are prerequisites for all Faculty requirement courses. Exemption status is not in the student record, so this stays unsupported (human review).",
       "source_file": "CESS New Bylaw 2018.pdf",
       "source_page_pdf": 8,
       "source_verification_status": "Verified from official bylaw study plan",
@@ -7774,132 +7654,6 @@
       "integration_ready": true
     },
     {
-      "relation_id": "PR-2023-0082",
-      "regulation": 2023,
-      "program": "CAIE",
-      "course_id": "R23:CAIE:PHM111",
-      "course_code": "PHM111",
-      "prerequisite_course_id": null,
-      "prerequisite_code": "ASU041",
-      "source_prerequisite_code": "ASU041*",
-      "relation_type": "CONDITIONAL_PREREQUISITE",
-      "logic": "ALL",
-      "condition_note": "Only if applicable according to regulations announced by the Faculty Council based on Article (15), per source footnote.",
-      "source_file": "Final CAIE study plan.pdf",
-      "source_page_pdf": 1,
-      "source_verification_status": "Verified from Final CAIE study plan (Sep 2025)",
-      "data_status": "SOURCE_VERIFIED",
-      "planner_ready": true,
-      "academic_approval_status": "PENDING_HUMAN_VALIDATION",
-      "notes": "Also listed in Bylaw 2023.pdf p.161.",
-      "integration_ready": true
-    },
-    {
-      "relation_id": "PR-2023-0083",
-      "regulation": 2023,
-      "program": "CAIE",
-      "course_id": "R23:CAIE:PHM111",
-      "course_code": "PHM111",
-      "prerequisite_course_id": null,
-      "prerequisite_code": "PHM011",
-      "source_prerequisite_code": "PHM011*",
-      "relation_type": "CONDITIONAL_PREREQUISITE",
-      "logic": "ALL",
-      "condition_note": "Only if applicable according to regulations announced by the Faculty Council based on Article (15), per source footnote.",
-      "source_file": "Final CAIE study plan.pdf",
-      "source_page_pdf": 1,
-      "source_verification_status": "Verified from Final CAIE study plan (Sep 2025)",
-      "data_status": "SOURCE_VERIFIED",
-      "planner_ready": true,
-      "academic_approval_status": "PENDING_HUMAN_VALIDATION",
-      "notes": "Also listed in Bylaw 2023.pdf p.161.",
-      "integration_ready": true
-    },
-    {
-      "relation_id": "PR-2023-0084",
-      "regulation": 2023,
-      "program": "CAIE",
-      "course_id": "R23:CAIE:PHM122",
-      "course_code": "PHM122",
-      "prerequisite_course_id": null,
-      "prerequisite_code": "ASU041",
-      "source_prerequisite_code": "ASU041*",
-      "relation_type": "CONDITIONAL_PREREQUISITE",
-      "logic": "ALL",
-      "condition_note": "Only if applicable according to regulations announced by the Faculty Council based on Article (15), per source footnote.",
-      "source_file": "Final CAIE study plan.pdf",
-      "source_page_pdf": 1,
-      "source_verification_status": "Verified from Final CAIE study plan (Sep 2025)",
-      "data_status": "SOURCE_VERIFIED",
-      "planner_ready": true,
-      "academic_approval_status": "PENDING_HUMAN_VALIDATION",
-      "notes": "Also listed in Bylaw 2023.pdf p.161.",
-      "integration_ready": true
-    },
-    {
-      "relation_id": "PR-2023-0085",
-      "regulation": 2023,
-      "program": "CAIE",
-      "course_id": "R23:CAIE:PHM122",
-      "course_code": "PHM122",
-      "prerequisite_course_id": null,
-      "prerequisite_code": "PHM011",
-      "source_prerequisite_code": "PHM011*",
-      "relation_type": "CONDITIONAL_PREREQUISITE",
-      "logic": "ALL",
-      "condition_note": "Only if applicable according to regulations announced by the Faculty Council based on Article (15), per source footnote.",
-      "source_file": "Final CAIE study plan.pdf",
-      "source_page_pdf": 1,
-      "source_verification_status": "Verified from Final CAIE study plan (Sep 2025)",
-      "data_status": "SOURCE_VERIFIED",
-      "planner_ready": true,
-      "academic_approval_status": "PENDING_HUMAN_VALIDATION",
-      "notes": "Also listed in Bylaw 2023.pdf p.161.",
-      "integration_ready": true
-    },
-    {
-      "relation_id": "PR-2023-0086",
-      "regulation": 2023,
-      "program": "CAIE",
-      "course_id": "R23:CAIE:PHM131",
-      "course_code": "PHM131",
-      "prerequisite_course_id": null,
-      "prerequisite_code": "ASU041",
-      "source_prerequisite_code": "ASU041*",
-      "relation_type": "CONDITIONAL_PREREQUISITE",
-      "logic": "ALL",
-      "condition_note": "Only if applicable according to regulations announced by the Faculty Council based on Article (15), per source footnote.",
-      "source_file": "Final CAIE study plan.pdf",
-      "source_page_pdf": 1,
-      "source_verification_status": "Verified from Final CAIE study plan (Sep 2025)",
-      "data_status": "SOURCE_VERIFIED",
-      "planner_ready": true,
-      "academic_approval_status": "PENDING_HUMAN_VALIDATION",
-      "notes": "Also listed in Bylaw 2023.pdf p.161.",
-      "integration_ready": true
-    },
-    {
-      "relation_id": "PR-2023-0087",
-      "regulation": 2023,
-      "program": "CAIE",
-      "course_id": "R23:CAIE:PHM131",
-      "course_code": "PHM131",
-      "prerequisite_course_id": null,
-      "prerequisite_code": "PHM011",
-      "source_prerequisite_code": "PHM011*",
-      "relation_type": "CONDITIONAL_PREREQUISITE",
-      "logic": "ALL",
-      "condition_note": "Only if applicable according to regulations announced by the Faculty Council based on Article (15), per source footnote.",
-      "source_file": "Final CAIE study plan.pdf",
-      "source_page_pdf": 1,
-      "source_verification_status": "Verified from Final CAIE study plan (Sep 2025)",
-      "data_status": "SOURCE_VERIFIED",
-      "planner_ready": true,
-      "academic_approval_status": "PENDING_HUMAN_VALIDATION",
-      "notes": "Also listed in Bylaw 2023.pdf p.161.",
-      "integration_ready": true
-    },
-    {
       "relation_id": "PR-2023-0088",
       "regulation": 2023,
       "program": "CAIE",
@@ -7942,48 +7696,6 @@
       "integration_ready": true
     },
     {
-      "relation_id": "PR-2023-0090",
-      "regulation": 2023,
-      "program": "CAIE",
-      "course_id": "R23:CAIE:PHM121",
-      "course_code": "PHM121",
-      "prerequisite_course_id": null,
-      "prerequisite_code": "ASU041",
-      "source_prerequisite_code": "ASU041*",
-      "relation_type": "CONDITIONAL_PREREQUISITE",
-      "logic": "ALL",
-      "condition_note": "Only if applicable according to regulations announced by the Faculty Council based on Article (15), per source footnote.",
-      "source_file": "Final CAIE study plan.pdf",
-      "source_page_pdf": 1,
-      "source_verification_status": "Verified from Final CAIE study plan (Sep 2025)",
-      "data_status": "SOURCE_VERIFIED",
-      "planner_ready": true,
-      "academic_approval_status": "PENDING_HUMAN_VALIDATION",
-      "notes": "Also listed in Bylaw 2023.pdf p.161.",
-      "integration_ready": true
-    },
-    {
-      "relation_id": "PR-2023-0091",
-      "regulation": 2023,
-      "program": "CAIE",
-      "course_id": "R23:CAIE:PHM121",
-      "course_code": "PHM121",
-      "prerequisite_course_id": null,
-      "prerequisite_code": "PHM011",
-      "source_prerequisite_code": "PHM011*",
-      "relation_type": "CONDITIONAL_PREREQUISITE",
-      "logic": "ALL",
-      "condition_note": "Only if applicable according to regulations announced by the Faculty Council based on Article (15), per source footnote.",
-      "source_file": "Final CAIE study plan.pdf",
-      "source_page_pdf": 1,
-      "source_verification_status": "Verified from Final CAIE study plan (Sep 2025)",
-      "data_status": "SOURCE_VERIFIED",
-      "planner_ready": true,
-      "academic_approval_status": "PENDING_HUMAN_VALIDATION",
-      "notes": "Also listed in Bylaw 2023.pdf p.161.",
-      "integration_ready": true
-    },
-    {
       "relation_id": "PR-2023-0092",
       "regulation": 2023,
       "program": "CAIE",
@@ -8016,27 +7728,6 @@
       "relation_type": "PREREQUISITE",
       "logic": "ALL",
       "condition_note": null,
-      "source_file": "Final CAIE study plan.pdf",
-      "source_page_pdf": 1,
-      "source_verification_status": "Verified from Final CAIE study plan (Sep 2025)",
-      "data_status": "SOURCE_VERIFIED",
-      "planner_ready": true,
-      "academic_approval_status": "PENDING_HUMAN_VALIDATION",
-      "notes": "Also listed in Bylaw 2023.pdf p.161.",
-      "integration_ready": true
-    },
-    {
-      "relation_id": "PR-2023-0094",
-      "regulation": 2023,
-      "program": "CAIE",
-      "course_id": "R23:CAIE:PHM141",
-      "course_code": "PHM141",
-      "prerequisite_course_id": null,
-      "prerequisite_code": "ASU041",
-      "source_prerequisite_code": "ASU041*",
-      "relation_type": "CONDITIONAL_PREREQUISITE",
-      "logic": "ALL",
-      "condition_note": "Only if applicable according to regulations announced by the Faculty Council based on Article (15), per source footnote.",
       "source_file": "Final CAIE study plan.pdf",
       "source_page_pdf": 1,
       "source_verification_status": "Verified from Final CAIE study plan (Sep 2025)",
@@ -9800,7 +9491,8 @@
       "notes": null,
       "rule_type": "GRAD_PROJECT_ELIGIBILITY",
       "conditions": {
-        "event": "GRAD_PROJECT_REGISTRATION"
+        "event": "GRAD_PROJECT_REGISTRATION",
+        "course_codes": "CSE491,CSE492"
       },
       "result": {
         "min_earned_credit_hours": 130
@@ -9900,30 +9592,6 @@
       },
       "result": {
         "max_credit_hours": 68
-      },
-      "critical_for_planner": true
-    },
-    {
-      "rule_id": "R18-016",
-      "regulation": 2018,
-      "program_scope": "CESS",
-      "category": "Prerequisite",
-      "rule_name": "Technical English prerequisite",
-      "condition": "Faculty requirement courses",
-      "threshold_or_value": "ASU011",
-      "unit": "course",
-      "effect": "Technical English Language is a prerequisite for all Faculty requirements courses.",
-      "source_file": "CESS New Bylaw 2018.pdf",
-      "source_page_pdf": 5,
-      "verification_status": "Source-verified draft",
-      "notes": "Faculty requirement courses as listed in CESS Bylaw 2018 pp.5-6 (Basic Science, Basic Engineering and their elective pools). Students who pass the English placement test are exempt from ASU011; exemption is not in the student record, so only these courses need human review for this rule.",
-      "rule_type": "GLOBAL_COURSE_PREREQUISITE",
-      "conditions": {
-        "course_scope": "FACULTY_REQUIREMENTS",
-        "course_codes": "PHM011,ENG111,PHM012,PHM013,PHM021,PHM022,PHM031,PHM032,PHM041,PHM111,MDP081,MDP011,CEP011,CSE031,ENG011,MDP151,EPM211,CES151,MDP231,ARC471,ARC463,UPL271,UPL471,EPM119,CEI261,CES171,MDP232,ARC371,EPM411,CSE441,CES271"
-      },
-      "result": {
-        "required_course_code": "ASU011"
       },
       "critical_for_planner": true
     },
@@ -10372,10 +10040,11 @@
       "source_file": "Bylaw 2023 Brief-ICHEP.pdf",
       "source_page_pdf": 13,
       "verification_status": "Source-verified draft",
-      "notes": null,
+      "notes": "Applied to every CAIE graduation course (project studies, both project parts and the thesis) by the project owner, 2026-12-25. 70% of 144 CH is 100.8, so 101 whole credit hours.",
       "rule_type": "GRAD_PROJECT_ELIGIBILITY",
       "conditions": {
-        "event": "GRAD_PROJECT_REGISTRATION"
+        "event": "GRAD_PROJECT_REGISTRATION",
+        "course_codes": "CSE392,CSE493,CSE494,ASUx31"
       },
       "result": {
         "min_program_completion_percent": 70
@@ -11220,30 +10889,6 @@
       "critical_for_planner": true
     },
     {
-      "rule_id": "R18-022",
-      "regulation": 2018,
-      "program_scope": "CESS",
-      "category": "Prerequisite",
-      "rule_name": "Basic Mathematics prerequisite",
-      "condition": "Faculty requirement courses",
-      "threshold_or_value": "PHM011",
-      "unit": "course",
-      "effect": "Basic Mathematics is a prerequisite for all Faculty requirements courses (students who pass the Mathematics placement test are exempt).",
-      "source_file": "CESS New Bylaw 2018.pdf",
-      "source_page_pdf": 5,
-      "verification_status": "Source-verified draft",
-      "notes": "CESS Bylaw 2018 p.5. Same course scope as R18-016 (Faculty requirement courses, pp.5-6). Placement exemption is not in the student record, so these courses need human review for this rule.",
-      "rule_type": "GLOBAL_COURSE_PREREQUISITE",
-      "conditions": {
-        "course_scope": "FACULTY_REQUIREMENTS",
-        "course_codes": "PHM011,ENG111,PHM012,PHM013,PHM021,PHM022,PHM031,PHM032,PHM041,PHM111,MDP081,MDP011,CEP011,CSE031,ENG011,MDP151,EPM211,CES151,MDP231,ARC471,ARC463,UPL271,UPL471,EPM119,CEI261,CES171,MDP232,ARC371,EPM411,CSE441,CES271"
-      },
-      "result": {
-        "required_course_code": "PHM011"
-      },
-      "critical_for_planner": true
-    },
-    {
       "rule_id": "R18-023",
       "regulation": 2018,
       "program_scope": "CESS",
@@ -11443,15 +11088,13 @@
       "maximum_value": null,
       "unit": "courses",
       "logic_or_selection_rule": "All zero-credit courses must be passed.",
-      "course_codes_or_pool": "ASU011; PHM011; ENG111",
+      "course_codes_or_pool": "ENG111",
       "source_file": "CESS New Bylaw 2018.pdf",
       "source_page_pdf": 5,
       "verification_status": "Source-verified draft",
       "notes": "Zero-credit list shown in program requirements; planner should cross-check all zero-credit rows in Courses Unified.",
       "requirement_type": "ZERO_CREDIT_COMPLETION",
       "required_courses": [
-        "ASU011",
-        "PHM011",
         "ENG111"
       ],
       "required_credit_hours": null,
@@ -16809,72 +16452,6 @@
       "source_2": "CESS New Bylaw 2018.pdf (course metadata only)",
       "status": "IN REVIEW",
       "required_action": "Visual arrow cross-check completed against supplied course tree; obtain final human academic sign-off before production use."
-    },
-    {
-      "priority": "MEDIUM",
-      "regulation": 2018,
-      "item_type": "ENTRY_REQUIREMENT_MEANING",
-      "course_code": "PHM012",
-      "issue": "Study plan prerequisite/entry label is 'Eng/Math', not a course code.",
-      "source_1": "CESS New Bylaw 2018.pdf (PDF p.8)",
-      "source_2": null,
-      "status": "OPEN",
-      "required_action": "Define exact machine-readable meaning before planner enforcement."
-    },
-    {
-      "priority": "MEDIUM",
-      "regulation": 2018,
-      "item_type": "ENTRY_REQUIREMENT_MEANING",
-      "course_code": "PHM021",
-      "issue": "Study plan prerequisite/entry label is 'Eng/Math', not a course code.",
-      "source_1": "CESS New Bylaw 2018.pdf (PDF p.8)",
-      "source_2": null,
-      "status": "OPEN",
-      "required_action": "Define exact machine-readable meaning before planner enforcement."
-    },
-    {
-      "priority": "MEDIUM",
-      "regulation": 2018,
-      "item_type": "ENTRY_REQUIREMENT_MEANING",
-      "course_code": "PHM031",
-      "issue": "Study plan prerequisite/entry label is 'Eng/Math', not a course code.",
-      "source_1": "CESS New Bylaw 2018.pdf (PDF p.8)",
-      "source_2": null,
-      "status": "OPEN",
-      "required_action": "Define exact machine-readable meaning before planner enforcement."
-    },
-    {
-      "priority": "MEDIUM",
-      "regulation": 2018,
-      "item_type": "ENTRY_REQUIREMENT_MEANING",
-      "course_code": "PHM041",
-      "issue": "Study plan prerequisite/entry label is 'Eng', not a course code.",
-      "source_1": "CESS New Bylaw 2018.pdf (PDF p.8)",
-      "source_2": null,
-      "status": "OPEN",
-      "required_action": "Define exact machine-readable meaning before planner enforcement."
-    },
-    {
-      "priority": "MEDIUM",
-      "regulation": 2018,
-      "item_type": "ENTRY_REQUIREMENT_MEANING",
-      "course_code": "PHM022",
-      "issue": "Study plan prerequisite/entry label is 'Eng/Math', not a course code.",
-      "source_1": "CESS New Bylaw 2018.pdf (PDF p.8)",
-      "source_2": null,
-      "status": "OPEN",
-      "required_action": "Define exact machine-readable meaning before planner enforcement."
-    },
-    {
-      "priority": "MEDIUM",
-      "regulation": 2018,
-      "item_type": "ENTRY_REQUIREMENT_MEANING",
-      "course_code": "MDP081",
-      "issue": "Study plan prerequisite/entry label is 'Eng', not a course code.",
-      "source_1": "CESS New Bylaw 2018.pdf (PDF p.8)",
-      "source_2": null,
-      "status": "OPEN",
-      "required_action": "Define exact machine-readable meaning before planner enforcement."
     },
     {
       "priority": "HIGH",

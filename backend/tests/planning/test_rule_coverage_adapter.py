@@ -40,9 +40,9 @@ from app.planning.repositories.adapters.academic_data_types import (
 )
 from app.planning.rules.evaluator import RuleEvaluator
 
-CSE121 = "R23:CAIE:MDP114"  # shipped data: no prerequisite row (UNKNOWN coverage)
-# (CSE121 itself now ships a reviewed COMPLETE_NO_RULES record; MDP114, an ASU elective
-# with no located course specification, is the shipped UNKNOWN example.)
+CSE121 = "R23:CAIE:MDP114"  # shipped data: no prerequisite row
+# (Every shipped course is reviewed since 2026-12-25; ``_unreviewed`` puts this one back
+# to the UNKNOWN statement the pipeline writes for a course nobody reviewed.)
 CSE142 = "R23:CAIE:CSE142"  # shipped data: one complete prerequisite rule
 CSE241 = "R23:CAIE:CSE241"
 SOURCE_ID = "SRC-BYLAW_2023_PDF"
@@ -104,6 +104,108 @@ def _with(
     out = [r for r in shipped if r["coverage_id"] != replacement["coverage_id"]]
     out.append(replacement)
     return out
+
+
+def _unknown(record: dict[str, Any]) -> dict[str, Any]:
+    """The statement the pipeline writes for a course with no row and no review."""
+
+    record.update(
+        {
+            "coverage_status": "UNKNOWN",
+            "coverage_basis": "NO_RECORD_FOUND",
+            "rule_ids": [],
+            "evidence_note": "Synthetic test record: nothing was extracted.",
+            "extraction_method": "NO_RELATION_ROW",
+            "reviewed_by": None,
+            "reviewed_at": None,
+            "verification_status": "NEEDS_VERIFICATION",
+            "approval_status": "PENDING_ACADEMIC_REVIEW",
+        }
+    )
+    return record
+
+
+def _unreviewed(
+    tmp_path: Path, academic_data_root: Path, *course_ids: str
+) -> Path:
+    """The shipped dataset with these courses back to UNKNOWN coverage."""
+
+    coverage = _shipped(academic_data_root)
+    for course_id in course_ids or (CSE121,):
+        coverage = _with(coverage, _unknown(_record(coverage, course_id)))
+    return _package(tmp_path, academic_data_root, coverage)
+
+
+def _with_placement_conditions(tmp_path: Path, academic_data_root: Path) -> Path:
+    """The shipped dataset plus the printed entry conditions the owner removed.
+
+    PHM111 (R23) and MDP081 (R18) get back a condition that no student record can
+    answer, and R18 gets a prerequisite that covers a list of courses.  The shipped
+    data has none of these since 2026-12-25; the adapter must still fail closed.
+    """
+
+    codes = {"R23:CAIE:PHM111", "R18:CESS:MDP081"}
+    root = _package(
+        tmp_path,
+        academic_data_root,
+        [r for r in _shipped(academic_data_root) if r["course_id"] not in codes],
+    )
+    rows_path = root / "normalized" / "prerequisites.json"
+    rows = json.loads(rows_path.read_text(encoding="utf-8"))
+    template = rows[0]
+    for course_id, kind, expression in (
+        (
+            "R23:CAIE:PHM111",
+            "CONDITIONAL_PREREQUISITE",
+            {
+                "type": "AND",
+                "conditions": [
+                    {
+                        "type": "CONDITIONAL_COURSE_PASSED",
+                        "course_id": None,
+                        "course_code": code,
+                        "external_reference": True,
+                        "condition_note": "Synthetic: waived by a placement test.",
+                    }
+                    for code in ("ASU041", "PHM011")
+                ],
+            },
+        ),
+        (
+            "R18:CESS:MDP081",
+            "ENTRY_REQUIREMENT",
+            {"type": "ENTRY_REQUIREMENT", "code": "Eng"},
+        ),
+    ):
+        regulation, program, _ = course_id.split(":")
+        rows.append(
+            {
+                **template,
+                "prerequisite_rule_id": f"PRE-{course_id}",
+                "course_id": course_id,
+                "regulation": 2000 + int(regulation[1:]),
+                "program": program,
+                "rule_type": kind,
+                "expression": expression,
+                "source_text": "synthetic entry condition",
+                "conflict_ids": [],
+            }
+        )
+    rows_path.write_text(json.dumps(rows), encoding="utf-8")
+
+    rules_path = root / "normalized" / "academic_rules.json"
+    rules = json.loads(rules_path.read_text(encoding="utf-8"))
+    rules.append(
+        {
+            **next(r for r in rules if r["rule_id"] == "R18-011"),
+            "rule_id": "R18-TEST-GLOBAL",
+            "rule_type": "GLOBAL_COURSE_PREREQUISITE",
+            "conditions": {"course_codes": "MDP011,MDP081"},
+            "result": {"required_course_code": "ASU011"},
+        }
+    )
+    rules_path.write_text(json.dumps(rules), encoding="utf-8")
+    return root
 
 
 def _reviewed_no_rules(record: dict[str, Any], **overrides: Any) -> dict[str, Any]:
@@ -187,7 +289,7 @@ def test_empty_coverage_array_does_not_establish_no_rules(
 
 
 def test_null_prerequisite_text_does_not_establish_no_rules(
-    academic_data_root: Path,
+    tmp_path: Path, academic_data_root: Path
 ) -> None:
     courses = json.loads(
         (academic_data_root / "normalized" / "courses.json").read_text(
@@ -197,14 +299,14 @@ def test_null_prerequisite_text_does_not_establish_no_rules(
     course = next(c for c in courses if c["course_id"] == CSE121)
     assert course["prerequisites_text"] is None
 
-    adapter = _load(academic_data_root)
+    adapter = _load(_unreviewed(tmp_path, academic_data_root))
     assert _lookup(adapter, CSE121).value.status is RuleSetStatus.INCOMPLETE
 
 
 def test_unknown_coverage_is_explicit_incomplete_with_provenance(
-    academic_data_root: Path,
+    tmp_path: Path, academic_data_root: Path
 ) -> None:
-    adapter = _load(academic_data_root)
+    adapter = _load(_unreviewed(tmp_path, academic_data_root))
 
     lookup = _lookup(adapter, CSE121)
 
@@ -219,9 +321,9 @@ def test_unknown_coverage_is_explicit_incomplete_with_provenance(
 
 
 def test_unknown_coverage_course_still_requires_human_review(
-    academic_data_root: Path,
+    tmp_path: Path, academic_data_root: Path
 ) -> None:
-    adapter = _load(academic_data_root)
+    adapter = _load(_unreviewed(tmp_path, academic_data_root))
 
     result = _check(adapter, CSE121)
 
@@ -700,12 +802,6 @@ def test_corequisite_no_rules_without_review_fails_closed(
 # --------------------------------------------------------------------------
 
 
-# CESS Bylaw 2018 pp.5-6 Faculty requirement courses in the CESS study plan.
-R18_PLACEMENT_GATED = frozenset(
-    {"CEP011", "CSE031", "ENG011", "EPM119", "MDP011"}
-)
-
-
 def test_shipped_coverage_changes_only_reviewed_no_rule_courses(
     tmp_path: Path, academic_data_root: Path
 ) -> None:
@@ -720,7 +816,6 @@ def test_shipped_coverage_changes_only_reviewed_no_rule_courses(
 
     compared = 0
     changed = set()
-    gated = set()
     for regulation, program in (
         (Regulation.R18, Program("CESS")),
         (Regulation.R23, Program("CAIE")),
@@ -734,15 +829,10 @@ def test_shipped_coverage_changes_only_reviewed_no_rule_courses(
             if course.identity.course_id in reviewed_none:
                 # A reviewed, source-cited "no prerequisites" statement is the only
                 # thing that may turn a missing rule set into a complete empty one.
-                if course.identity.course_code in R18_PLACEMENT_GATED:
-                    # Still gated by the CESS 2018 English/Mathematics placement
-                    # prerequisites (R18-016, R18-022): never complete.
-                    assert new.status is RuleSetStatus.INCOMPLETE
-                    assert new.rules == ()
-                    gated.add(course.identity.course_id)
-                    continue
                 assert new.status is RuleSetStatus.COMPLETE
-                assert new.rules == ()
+                # Only the hours before a graduation course may still apply.
+                assert {rule.rule_id for rule in new.rules} <= {"R18-011", "R23-014"}
+                assert new.rules == old.rules
                 assert old.status is not RuleSetStatus.COMPLETE
                 changed.add(course.identity.course_id)
                 continue
@@ -752,14 +842,7 @@ def test_shipped_coverage_changes_only_reviewed_no_rule_courses(
                 old.reason_codes,
             ), course.identity.course_id
     assert compared == 188
-    assert changed | gated == reviewed_none
-    assert gated == {
-        "R18:CESS:CEP011",
-        "R18:CESS:CSE031",
-        "R18:CESS:ENG011",
-        "R18:CESS:EPM119",
-        "R18:CESS:MDP011",
-    }
+    assert changed == reviewed_none
 
 
 def test_coverage_artifact_changes_dataset_fingerprint_only_when_present(
@@ -840,8 +923,7 @@ def test_shipped_coverage_artifact_satisfies_the_contract(
         if r["relation_kind"] == "PREREQUISITE"
         and r["coverage_status"] == "COMPLETE_NO_RULES"
     }
-    assert unknown == rowless - reviewed_none
-    assert CSE121 in unknown
+    assert unknown == rowless - reviewed_none == set()
     assert "R23:CAIE:CSE121" in reviewed_none
 
 
@@ -860,7 +942,7 @@ def test_shipped_coverage_validates_against_json_schema(
     assert not [e.message for r in shipped for e in validator.iter_errors(r)]
 
     # The schema itself rejects an unevidenced COMPLETE_NO_RULES statement.
-    unevidenced = _record(shipped, CSE121)
+    unevidenced = _unknown(_record(shipped, CSE121))
     unevidenced["coverage_status"] = "COMPLETE_NO_RULES"
     assert list(validator.iter_errors(unevidenced))
     assert not list(

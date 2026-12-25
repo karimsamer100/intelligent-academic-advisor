@@ -346,6 +346,9 @@ export interface PlanCourse {
   with_same_term?: string[];
   /** CONDITIONAL only: courses being taken now that must be passed first. */
   if_passed?: string[];
+  /** Passed hours the course needs, while the student has fewer (`has_hours`). */
+  needs_hours?: number | null;
+  has_hours?: number | null;
   /** Why, as backend reason codes. */
   reasons?: string[];
   /** Later courses that need this one passed first (plan options only). */

@@ -14,20 +14,24 @@ CSE382, CSE486 needs PHM113 only. CSE481 has no prerequisite (final study plan).
 All 20 conflicts are resolved (`configs/approvals.yaml`); CF-2018-001 (Regulation 2018
 level boundaries) follows the CESS Bylaw 2018 p.4 text: a level opens every 34 CH (20% of 170).
 
-Still open (fail closed, human review):
+Entry conditions (project owner, karim, 2026-12-25): the placement courses (Technical English
+ASU041/ASU011, Basic Mathematics PHM011) are not in the system. Students pass them on admission,
+nobody takes them and the SIS never shows them, so the first-year courses that printed them as a
+prerequisite (R23 PHM111, PHM121, PHM122, PHM131, PHM141; R18 PHM012, PHM021, PHM022, PHM031,
+PHM041, MDP081) have none, and the R18 placement rules (R18-016, R18-022) were removed. ASUx24 and
+MDP114, which have no course specification page, were confirmed as having no prerequisite too.
+Nothing is open now; a course without a reviewed record still goes to human review.
 
-1. Conditional foundation-entry prerequisites stay UNSUPPORTED: R23 ASU041*/PHM011*
-   ("depending on the announced rules from the Faculty Council") and R18 "Eng"/"Eng/Math"
-   (ASU011 Technical English / PHM011 Basic Mathematics, exempt by placement test). The
-   R18 placement rules (R18-016, R18-022) gate only the Faculty requirement courses listed
-   in CESS Bylaw 2018 pp.5-6, so every specialization course is evaluated normally.
-2. Rule coverage: ASUx24 and MDP114 (R23 ASU elective pool) have no located course
-   specification, so their prerequisite coverage stays UNKNOWN.
+Graduation courses (project owner, 2026-12-25): R23-014 (70% of the program) applies to CSE392,
+CSE493, CSE494 and ASUx31. 70% of 144 is 100.8, so they open at 101 earned hours. R18-011 (130
+earned hours) applies to CSE491 and CSE492. Their own prerequisites apply as well: CSE494 also
+needs CSE493. Both rules are APPROVED for planning use.
 
-The 28 Regulation 2023 `COMPLETE_NO_RULES` coverage records cite the empty Prerequisites
-field of each Bylaw 2023 course specification page (CSE481: the final study plan). The 18
-Regulation 2018 ones cite the empty Pre-requisites cell of the CESS Bylaw 2018 study plan
-(pp.8-10) or, for the four "Selected Topics" electives, the electives course tree. Corequisites: the only concurrent rule in the sources is CSE493
+The 35 Regulation 2023 `COMPLETE_NO_RULES` coverage records cite the empty Prerequisites
+field of each Bylaw 2023 course specification page (CSE481: the final study plan) or the owner
+decision above. The 24 Regulation 2018 ones cite the empty Pre-requisites cell of the CESS Bylaw
+2018 study plan (pp.8-10), the electives course tree for the four "Selected Topics" electives, or
+the same decision. Corequisites: the only concurrent rule in the sources is CSE493
 ("CSE392 or concurrent"), encoded inside its prerequisite expression.
 
 Credit load: R23-006..010 (Bylaw 2023 Brief-ICHEP p.12: 21/18/14 CH by GPA, summer 9/8)

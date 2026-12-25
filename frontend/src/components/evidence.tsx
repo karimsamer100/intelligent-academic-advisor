@@ -3,6 +3,7 @@ import type { AnswerReceipt, CasePlan, SourceText } from '../api';
 import { getSourceText } from '../data';
 import { useI18n, type Locale } from '../i18n/I18nProvider';
 import { sourceName, uniqueCitations, type CitationRef } from '../lib/answer';
+import { needsText } from '../lib/planCourse';
 import { loadLines } from '../lib/planHours';
 import { SCREEN_ICONS } from './screen';
 import { Glyph } from './shell';
@@ -122,7 +123,7 @@ export function AttachedPlan({ plan }: { plan: CasePlan }) {
       <ul className="ev-plan">
         {plan.courses.map((c) => {
           const g = group(c.status);
-          const why = c.if_passed?.length ? t('pb.ifPassed', { codes: c.if_passed.join(', ') }) : c.missing.length ? t('pb.needs', { codes: c.missing.join(', ') }) : '';
+          const why = needsText({ t, fmtNumber }, c);
           return (
             <li key={c.code}>
               <strong dir="ltr">{c.code}</strong>

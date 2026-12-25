@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { PageBoundary } from './PageBoundary';
 import { isApiError, type SessionSummaryItem, type StudentProfileExtras, type StudentSummaryResponse } from '../api';
 import { useAuth } from '../auth/AuthProvider';
 import { deleteSession, getHealth, useProfileExtras, useSessions, useStudentSummary } from '../data';
@@ -329,7 +330,9 @@ export function StudentLayout() {
           </div>
           )}
           <main id="main" className="flex min-w-0 flex-1 flex-col">
-            <Outlet />
+            <PageBoundary page={pathname}>
+              <Outlet />
+            </PageBoundary>
           </main>
           <BottomTabs />
         </div>

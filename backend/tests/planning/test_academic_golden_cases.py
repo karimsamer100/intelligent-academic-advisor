@@ -200,6 +200,14 @@ def _student_for_case(
             gpa=state["gpa"],
             earned_credit_hours=state["completed_credit_hours"],
         )
+    elif "earned_credit_hours" in state:
+        snapshot = AcademicSnapshot(
+            student_id=student_id,
+            regulation=regulation,
+            program=program,
+            gpa=3.0,  # not part of the hour-threshold cases
+            earned_credit_hours=state["earned_credit_hours"],
+        )
     built = StudentStateBuilder().build(
         StudentStateBuildInput(
             student_id=student_id,
@@ -261,6 +269,8 @@ def _assert_eligibility_result(
     academic_match = True
     if "eligible" in expected:
         academic_match = academic_match and result.eligible is expected["eligible"]
+    if "threshold_satisfied" in expected:
+        assert result.eligible is expected["threshold_satisfied"]
     if "expected_human_review" in case:
         academic_match = academic_match and (
             result.requires_human_review is case["expected_human_review"]
@@ -389,9 +399,9 @@ def test_all_requested_course_scopes_remain_regulation_and_program_bound(
 
 def test_coverage_summary_matches_case_classifications() -> None:
     cases = COVERAGE["cases"]
-    assert sum(item["execution_status"] == "EXECUTED" for item in cases) == 17
-    assert sum(item["execution_status"] == "BLOCKED" for item in cases) == 24
-    assert sum(item["assessment"] == "EXPECTATION_CONFLICT" for item in cases) == 5
+    assert sum(item["execution_status"] == "EXECUTED" for item in cases) == 19
+    assert sum(item["execution_status"] == "BLOCKED" for item in cases) == 22
+    assert sum(item["assessment"] == "EXPECTATION_CONFLICT" for item in cases) == 3
     assert sum(item["assessment"] == "PARTIAL_COMPONENT" for item in cases) == 2
     assert (
         sum(
@@ -400,7 +410,7 @@ def test_coverage_summary_matches_case_classifications() -> None:
         )
         == 3
     )
-    assert sum(item["owner_review_required"] for item in cases) == 6
+    assert sum(item["owner_review_required"] for item in cases) == 4
 
 
 def test_executable_eligibility_is_repeatable(

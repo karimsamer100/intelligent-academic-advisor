@@ -579,6 +579,8 @@ Do not expand `CourseIdentity` so widely that SLOT records become ordinary cours
 
 # 10. Entry / placement requirements
 
+> Settled 2026-12-25 by the project owner: the placement courses are not in the system and the first-year courses have no prerequisite. See `data/academic/review/KNOWN_ISSUES.md`.
+
 ## 10.1 Starred first-year conditions are not normal prerequisites — WORKING DECISION
 
 Current CAIE tree contains values such as:

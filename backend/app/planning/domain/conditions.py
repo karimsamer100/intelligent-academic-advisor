@@ -50,6 +50,28 @@ class CourseMustBePassedCondition(FutureCondition):
 
 
 @dataclass(frozen=True, slots=True)
+class CreditsMustBeEarnedCondition(FutureCondition):
+    """Enough hours only once the courses being taken now are passed."""
+
+    minimum: int | float
+    earned: int | float
+    registered: int | float
+    rule_id: str | None = None
+    expression_path: str = "root"
+    condition_type: ClassVar[str] = "CREDITS_MUST_BE_EARNED"
+
+    def to_dict(self) -> dict[str, object]:
+        return {
+            "type": self.condition_type,
+            "minimum": self.minimum,
+            "earned": self.earned,
+            "registered": self.registered,
+            "rule_id": self.rule_id,
+            "expression_path": self.expression_path,
+        }
+
+
+@dataclass(frozen=True, slots=True)
 class AllConditions(FutureCondition):
     """All child future conditions must hold."""
 

@@ -28,7 +28,7 @@ class DataFoundationTests(unittest.TestCase):
                     self.assertFalse(set(x.get('conflict_ids',[])) & active)
     def test_source_count_and_files(self):
         d=yaml.safe_load((ROOT/'configs/documents.yaml').read_text())
-        self.assertEqual(len(d['sources']),19)
+        self.assertEqual(len(d['sources']),20)
         if not (ROOT/'raw'/'documents').is_dir():
             self.skipTest('source PDFs are not tracked and are absent in this checkout; registry count verified, file presence not checked')
         for s in d['sources']:

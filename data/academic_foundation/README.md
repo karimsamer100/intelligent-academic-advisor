@@ -38,8 +38,8 @@ Planning Engine / backend database
 - 207 course/study-plan records.
   - 99 Regulation 2018 / CESS.
   - 108 Regulation 2023 / CAIE.
-- 140 machine-readable prerequisite/entry-requirement rules built from 165 extracted relation rows.
-- 76 machine-readable academic rules.
+- 129 machine-readable prerequisite rules.
+- 74 machine-readable academic rules.
 - 26 program/graduation requirements.
 - 13 elective-pool definitions.
 - 48 UEL modules.

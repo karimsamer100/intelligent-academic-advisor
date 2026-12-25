@@ -39,6 +39,7 @@ from app.tools.projections import (
 )
 from app.tools.registry import ToolRegistry
 from app.tools.semester_basket import CheckSemesterBasketTool
+from tests.planning.test_rule_coverage_adapter import _unreviewed
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[3]
 SYNTHETIC_STUDENTS = REPOSITORY_ROOT / "evals" / "academic" / "synthetic_students.json"
@@ -47,10 +48,14 @@ TOOL = "check_semester_basket"
 
 @pytest.fixture(scope="module")
 def static_dependencies() -> AdvisorStaticDependencies:
+    return _static_dependencies(REPOSITORY_ROOT / "data" / "academic")
+
+
+def _static_dependencies(academic_data: Path) -> AdvisorStaticDependencies:
     return build_advisor_static_dependencies(
         Settings(
             _env_file=None,
-            academic_data_path=REPOSITORY_ROOT / "data" / "academic",
+            academic_data_path=academic_data,
             student_data_path=REPOSITORY_ROOT / "data" / "students" / "students.json",
         )
     )
@@ -58,6 +63,10 @@ def static_dependencies() -> AdvisorStaticDependencies:
 
 @pytest.fixture(scope="module")
 def registry(static_dependencies: AdvisorStaticDependencies) -> ToolRegistry:
+    return _registry(static_dependencies)
+
+
+def _registry(static_dependencies: AdvisorStaticDependencies) -> ToolRegistry:
     return build_academic_tool_registry(
         planning_service=static_dependencies.planning_service,
         rag_service=RAGService(),
@@ -151,9 +160,15 @@ def test_fully_ineligible_r23_basket(registry) -> None:
     assert {issue["course_code"] for issue in result["violations"]} == {"CSE221", "CSE341"}
 
 
-def test_human_review_r23_basket(registry) -> None:
-    # ASU electives with no located course specification: prerequisite coverage UNKNOWN.
-    result = basket(registry, "SYN-R23-NEW-001", "ASUx24", "MDP114")
+def test_human_review_r23_basket(tmp_path: Path) -> None:
+    # Two electives nobody reviewed: prerequisite coverage UNKNOWN.
+    data = _unreviewed(
+        tmp_path,
+        REPOSITORY_ROOT / "data" / "academic",
+        "R23:CAIE:ASUx24",
+        "R23:CAIE:MDP114",
+    )
+    result = basket(_registry(_static_dependencies(data)), "SYN-R23-NEW-001", "ASUx24", "MDP114")
 
     assert result["status"] == "HUMAN_REVIEW_REQUIRED"
     assert result["requires_human_review"] is True

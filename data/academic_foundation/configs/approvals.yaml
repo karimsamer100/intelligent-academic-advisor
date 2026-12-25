@@ -503,6 +503,136 @@ coverage_reviews:
   evidence_note: 'CESS electives course tree (UG2018IDCESS, updated): CSE489 Selected Topics in Data Science is drawn with no prerequisite arrow, unlike every other elective in its concentration.'
   reviewed_by: 'Source check: CESS electives course tree'
   reviewed_at: '2026-12-21'
+- course_id: R18:CESS:MDP081
+  relation_kind: PREREQUISITE
+  coverage_status: COMPLETE_NO_RULES
+  coverage_basis: ACADEMIC_REVIEW_CONFIRMED_NONE
+  source_id: SRC-CESS_NEW_BYLAW_2018_PDF
+  source_file: CESS New Bylaw 2018.pdf
+  source_page: 8
+  evidence_note: 'No prerequisite in practice. The source prints an entry condition (Technical English, zero-credit, waived by a placement test); the project owner confirmed that students pass it on admission, that nobody takes it, and that it never appears in the SIS.'
+  reviewed_by: karim (project owner review)
+  reviewed_at: '2026-12-25'
+- course_id: R18:CESS:PHM012
+  relation_kind: PREREQUISITE
+  coverage_status: COMPLETE_NO_RULES
+  coverage_basis: ACADEMIC_REVIEW_CONFIRMED_NONE
+  source_id: SRC-CESS_NEW_BYLAW_2018_PDF
+  source_file: CESS New Bylaw 2018.pdf
+  source_page: 8
+  evidence_note: 'No prerequisite in practice. The source prints an entry condition (Technical English and Basic Mathematics, zero-credit, waived by a placement test); the project owner confirmed that students pass it on admission, that nobody takes it, and that it never appears in the SIS.'
+  reviewed_by: karim (project owner review)
+  reviewed_at: '2026-12-25'
+- course_id: R18:CESS:PHM021
+  relation_kind: PREREQUISITE
+  coverage_status: COMPLETE_NO_RULES
+  coverage_basis: ACADEMIC_REVIEW_CONFIRMED_NONE
+  source_id: SRC-CESS_NEW_BYLAW_2018_PDF
+  source_file: CESS New Bylaw 2018.pdf
+  source_page: 8
+  evidence_note: 'No prerequisite in practice. The source prints an entry condition (Technical English and Basic Mathematics, zero-credit, waived by a placement test); the project owner confirmed that students pass it on admission, that nobody takes it, and that it never appears in the SIS.'
+  reviewed_by: karim (project owner review)
+  reviewed_at: '2026-12-25'
+- course_id: R18:CESS:PHM022
+  relation_kind: PREREQUISITE
+  coverage_status: COMPLETE_NO_RULES
+  coverage_basis: ACADEMIC_REVIEW_CONFIRMED_NONE
+  source_id: SRC-CESS_NEW_BYLAW_2018_PDF
+  source_file: CESS New Bylaw 2018.pdf
+  source_page: 8
+  evidence_note: 'No prerequisite in practice. The source prints an entry condition (Technical English and Basic Mathematics, zero-credit, waived by a placement test); the project owner confirmed that students pass it on admission, that nobody takes it, and that it never appears in the SIS.'
+  reviewed_by: karim (project owner review)
+  reviewed_at: '2026-12-25'
+- course_id: R18:CESS:PHM031
+  relation_kind: PREREQUISITE
+  coverage_status: COMPLETE_NO_RULES
+  coverage_basis: ACADEMIC_REVIEW_CONFIRMED_NONE
+  source_id: SRC-CESS_NEW_BYLAW_2018_PDF
+  source_file: CESS New Bylaw 2018.pdf
+  source_page: 8
+  evidence_note: 'No prerequisite in practice. The source prints an entry condition (Technical English and Basic Mathematics, zero-credit, waived by a placement test); the project owner confirmed that students pass it on admission, that nobody takes it, and that it never appears in the SIS.'
+  reviewed_by: karim (project owner review)
+  reviewed_at: '2026-12-25'
+- course_id: R18:CESS:PHM041
+  relation_kind: PREREQUISITE
+  coverage_status: COMPLETE_NO_RULES
+  coverage_basis: ACADEMIC_REVIEW_CONFIRMED_NONE
+  source_id: SRC-CESS_NEW_BYLAW_2018_PDF
+  source_file: CESS New Bylaw 2018.pdf
+  source_page: 8
+  evidence_note: 'No prerequisite in practice. The source prints an entry condition (Technical English, zero-credit, waived by a placement test); the project owner confirmed that students pass it on admission, that nobody takes it, and that it never appears in the SIS.'
+  reviewed_by: karim (project owner review)
+  reviewed_at: '2026-12-25'
+- course_id: R23:CAIE:PHM111
+  relation_kind: PREREQUISITE
+  coverage_status: COMPLETE_NO_RULES
+  coverage_basis: ACADEMIC_REVIEW_CONFIRMED_NONE
+  source_id: SRC-FINAL_CAIE_STUDY_PLAN_2025_PDF
+  source_file: Final CAIE study plan.pdf
+  source_page: 1
+  evidence_note: 'No prerequisite in practice. The source prints an entry condition (Technical English and Basic Mathematics, zero-credit, waived by a placement test); the project owner confirmed that students pass it on admission, that nobody takes it, and that it never appears in the SIS.'
+  reviewed_by: karim (project owner review)
+  reviewed_at: '2026-12-25'
+- course_id: R23:CAIE:PHM121
+  relation_kind: PREREQUISITE
+  coverage_status: COMPLETE_NO_RULES
+  coverage_basis: ACADEMIC_REVIEW_CONFIRMED_NONE
+  source_id: SRC-FINAL_CAIE_STUDY_PLAN_2025_PDF
+  source_file: Final CAIE study plan.pdf
+  source_page: 1
+  evidence_note: 'No prerequisite in practice. The source prints an entry condition (Technical English and Basic Mathematics, zero-credit, waived by a placement test); the project owner confirmed that students pass it on admission, that nobody takes it, and that it never appears in the SIS.'
+  reviewed_by: karim (project owner review)
+  reviewed_at: '2026-12-25'
+- course_id: R23:CAIE:PHM122
+  relation_kind: PREREQUISITE
+  coverage_status: COMPLETE_NO_RULES
+  coverage_basis: ACADEMIC_REVIEW_CONFIRMED_NONE
+  source_id: SRC-FINAL_CAIE_STUDY_PLAN_2025_PDF
+  source_file: Final CAIE study plan.pdf
+  source_page: 1
+  evidence_note: 'No prerequisite in practice. The source prints an entry condition (Technical English and Basic Mathematics, zero-credit, waived by a placement test); the project owner confirmed that students pass it on admission, that nobody takes it, and that it never appears in the SIS.'
+  reviewed_by: karim (project owner review)
+  reviewed_at: '2026-12-25'
+- course_id: R23:CAIE:PHM131
+  relation_kind: PREREQUISITE
+  coverage_status: COMPLETE_NO_RULES
+  coverage_basis: ACADEMIC_REVIEW_CONFIRMED_NONE
+  source_id: SRC-FINAL_CAIE_STUDY_PLAN_2025_PDF
+  source_file: Final CAIE study plan.pdf
+  source_page: 1
+  evidence_note: 'No prerequisite in practice. The source prints an entry condition (Technical English and Basic Mathematics, zero-credit, waived by a placement test); the project owner confirmed that students pass it on admission, that nobody takes it, and that it never appears in the SIS.'
+  reviewed_by: karim (project owner review)
+  reviewed_at: '2026-12-25'
+- course_id: R23:CAIE:PHM141
+  relation_kind: PREREQUISITE
+  coverage_status: COMPLETE_NO_RULES
+  coverage_basis: ACADEMIC_REVIEW_CONFIRMED_NONE
+  source_id: SRC-FINAL_CAIE_STUDY_PLAN_2025_PDF
+  source_file: Final CAIE study plan.pdf
+  source_page: 1
+  evidence_note: 'No prerequisite in practice. The source prints an entry condition (Technical English, zero-credit, waived by a placement test); the project owner confirmed that students pass it on admission, that nobody takes it, and that it never appears in the SIS.'
+  reviewed_by: karim (project owner review)
+  reviewed_at: '2026-12-25'
+- course_id: R23:CAIE:ASUx24
+  relation_kind: PREREQUISITE
+  coverage_status: COMPLETE_NO_RULES
+  coverage_basis: ACADEMIC_REVIEW_CONFIRMED_NONE
+  source_id: SRC-BYLAW_2023_PDF
+  source_file: Bylaw 2023.pdf
+  source_page: 41
+  evidence_note: 'Bylaw 2023 lists the course in the ASU elective pool (p.41) with no course specification page; the project owner answered that it has no prerequisite.'
+  reviewed_by: karim (project owner review)
+  reviewed_at: '2026-12-25'
+- course_id: R23:CAIE:MDP114
+  relation_kind: PREREQUISITE
+  coverage_status: COMPLETE_NO_RULES
+  coverage_basis: ACADEMIC_REVIEW_CONFIRMED_NONE
+  source_id: SRC-BYLAW_2023_PDF
+  source_file: Bylaw 2023.pdf
+  source_page: 41
+  evidence_note: 'Bylaw 2023 lists the course in the ASU elective pool (p.41) with no course specification page; the project owner answered that it has no prerequisite.'
+  reviewed_by: karim (project owner review)
+  reviewed_at: '2026-12-25'
 approvals:
 - entity_type: ACADEMIC_RULE
   entity_id: R23-006
@@ -592,6 +722,18 @@ approvals:
   approved_by: karim (project owner review)
   approved_at: '2026-12-22'
   note: Field training of 12 weeks (CESS Bylaw 2018 p.11) approved by the project owner for planning use. Answers stay non-authoritative.
+- entity_type: ACADEMIC_RULE
+  entity_id: R23-014
+  status: APPROVED
+  approved_by: karim (project owner review)
+  approved_at: '2026-12-25'
+  note: 70% of the program hours (101 of 144) before CSE392, CSE493, CSE494 and ASUx31 (Bylaw 2023 Brief-ICHEP p.13) approved by the project owner for planning use. Answers stay non-authoritative.
+- entity_type: ACADEMIC_RULE
+  entity_id: R18-011
+  status: APPROVED
+  approved_by: karim (project owner review)
+  approved_at: '2026-12-25'
+  note: 130 earned hours before the graduation project (CESS Bylaw 2018 p.11) approved by the project owner for planning use. Answers stay non-authoritative.
 conflict_resolutions:
 - conflict_id: CF-2023-001
   status: RESOLVED

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ADVISOR, here, kase, normalServer, open, reply, signInAs, snapshot } from './support/app';
+import { ADVISOR, course, here, kase, normalServer, open, reply, signInAs, snapshot } from './support/app';
 import { remembered } from '../lib/remembered';
 import { fail, held, ok, type FakeServer } from './support/fakeServer';
 
@@ -22,6 +22,13 @@ afterEach(() => {
 const replyBox = () => screen.findByLabelText(/^Reply to/);
 const noteBox = () => screen.findByLabelText(/Private note/);
 const go = (path: string) => act(async () => void here.go(path));
+
+it('advisor: the attached plan says how many hours a course needs', async () => {
+  const courses = [course('CSE392', { status: 'NOT_ELIGIBLE', needs_hours: 101, has_hours: 60 })];
+  server.on('GET /advisor/cases/A', ok(kase('A', 1, { plan: { checked_at: '2026-12-01T10:00:00Z', status: 'INVALID', total_credit_hours: 1, max_credit_hours: 18, max_course_count: 7, courses } })));
+  open('/advisor/cases/A');
+  expect(await screen.findByText('Needs 101 passed hours (60 so far)')).toBeTruthy();
+});
 
 describe('advisor: two cases one after the other', () => {
   it('a slow note save of case A never changes case B, and the reply goes to B', async () => {
